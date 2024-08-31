@@ -1104,6 +1104,7 @@ impl DbConnection for MysqlConnection {
         bitrate_max: u32,
         has_geo_info: Option<bool>,
         has_extended_info: Option<bool>,
+        is_hls: Option<bool>,
         is_https: Option<bool>,
         order: &str,
         reverse: bool,
@@ -1139,6 +1140,16 @@ impl DbConnection for MysqlConnection {
                     query.push_str(" AND ExtendedInfo=1");
                 } else {
                     query.push_str(" AND ExtendedInfo=0");
+                }
+            }
+            None => {}
+        }
+        match is_hls {
+            Some(is_hls) => {
+                if is_hls {
+                    query.push_str(" AND Hls=1");
+                } else {
+                    query.push_str(" AND Hls=0");
                 }
             }
             None => {}
