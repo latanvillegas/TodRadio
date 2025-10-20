@@ -15,7 +15,7 @@ listen-port = 8080
 ## How many concurrent threads used by socket
 threads = 5
 ## Documentation url to be used if automatic way is not working (HTTP/1.0)
-server-url = "https://de1.api.radio-browser.info"
+server-url = "https://all.api.radio-browser.info"
 
 ## Cache support
 ## =============
