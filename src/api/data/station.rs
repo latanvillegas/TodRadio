@@ -400,6 +400,17 @@ impl Station {
         j
     }
 
+    pub fn serialize_to_geomap(stations: Vec<Station>) -> Vec<(String, String, Option<f64>, Option<f64>)> {
+        stations.into_iter().map(|station| {
+            (
+                station.stationuuid,
+                station.name,
+                station.geo_lat,
+                station.geo_long,
+            )
+        }).collect()
+    }
+
     pub fn get_response(list: Vec<Station>, format: &str) -> Result<ApiResponse, Box<dyn Error>> {
         Ok(match format {
             "csv" => ApiResponse::Text(Station::serialize_to_csv(list)?),
@@ -409,6 +420,7 @@ impl Station {
             "pls" => ApiResponse::Text(Station::serialize_to_pls(list, false)),
             "xspf" => ApiResponse::Text(Station::serialize_to_xspf(list)?),
             "ttl" => ApiResponse::Text(Station::serialize_to_ttl(list)),
+            "geomap" => ApiResponse::Text(serde_json::to_string(Station::serialize_to_geomap(list))),
             _ => ApiResponse::UnknownContentType,
         })
     }
