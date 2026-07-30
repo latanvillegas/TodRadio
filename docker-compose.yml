@@ -15,6 +15,11 @@ services:
        - CACHETTL=60sec
        - CACHEURL=redis://cacheserver:6379
        - HOST=0.0.0.0
+
+    labels:
+      - "traefik.http.middlewares.radio-auth.basicauth.users=ioannis:$$2y$$05$$YOUR_COMPLETE_HASH"
+      - "traefik.http.middlewares.radio-auth.basicauth.realm=Radio API"
+      - "traefik.http.middlewares.radio-auth.basicauth.removeheader=true"
   cacheserver:
     image: redis
     networks:
