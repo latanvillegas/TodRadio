@@ -4,14 +4,19 @@ services:
       context: .
       args:
         RUST_VERSION: stable
+
+    image: segleralex/radiobrowser-api-rust:0.7.42
     restart: unless-stopped
+
     depends_on:
       dbserver:
         condition: service_healthy
       cacheserver:
         condition: service_started
+
     expose:
       - "8080"
+
     environment:
       DATABASE_URL: mysql://radiouser:${DB_PASSWORD}@dbserver:3306/radio
       CACHETYPE: redis
@@ -23,25 +28,35 @@ services:
       MIRROR_PULL_INTERVAL: 5mins
       ENABLE_CHECK: "false"
 
+    labels:
+      - "traefik.http.middlewares.radio-auth.basicauth.users=ioannis:$$2y$$05$$YWStv6fEKHBE3ubuxrNRGu3t314rYWLIuAS6Ou2ctyJg4F82V5W/y"
+      - "traefik.http.middlewares.radio-auth.basicauth.realm=Radio API"
+      - "traefik.http.middlewares.radio-auth.basicauth.removeheader=true"
+
   cacheserver:
     image: redis:7-alpine
     restart: unless-stopped
+
     volumes:
       - redis_data:/data
 
   dbserver:
     image: mariadb:10.11
     restart: unless-stopped
+
     environment:
       MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
       MARIADB_DATABASE: radio
       MARIADB_USER: radiouser
       MARIADB_PASSWORD: ${DB_PASSWORD}
+
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
+
     volumes:
       - mariadb_data:/var/lib/mysql
+
     healthcheck:
       test:
         - CMD
