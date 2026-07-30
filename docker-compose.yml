@@ -1,40 +1,57 @@
-version: "3.0"
 services:
   api:
-    build: ./
-    image: segleralex/radiobrowser-api-rust:0.7.42
-    deploy:
-      replicas: 1
-    networks:
-      - mynet
-    ports:
-      - 8080:8080
+    build:
+      context: .
+      args:
+        RUST_VERSION: stable
+    restart: unless-stopped
+    depends_on:
+      dbserver:
+        condition: service_healthy
+      cacheserver:
+        condition: service_started
+    expose:
+      - "8080"
     environment:
-       - DATABASE_URL=mysql://radiouser:password@dbserver/radio
-       - CACHETYPE=redis
-       - CACHETTL=60sec
-       - CACHEURL=redis://cacheserver:6379
-       - HOST=0.0.0.0
+      DATABASE_URL: mysql://radiouser:${DB_PASSWORD}@dbserver:3306/radio
+      CACHETYPE: redis
+      CACHETTL: 60sec
+      CACHEURL: redis://cacheserver:6379
+      HOST: 0.0.0.0
+      LOG_DIR: /var/log/radiobrowser
+      MIRROR: https://de1.api.radio-browser.info
+      MIRROR_PULL_INTERVAL: 5mins
+      ENABLE_CHECK: "false"
+
   cacheserver:
-    image: redis
-    networks:
-      - mynet
-  dbserver:
-    image: mariadb:10.4
-    deploy:
-      replicas: 1
-    environment:
-       - MYSQL_ROOT_PASSWORD=12345678
-       - MYSQL_USER=radiouser
-       - MYSQL_PASSWORD=password
-       - MYSQL_DATABASE=radio
-    networks:
-      - mynet
+    image: redis:7-alpine
+    restart: unless-stopped
     volumes:
-      - ./dbdata:/var/lib/mysql
-    command: ["mysqld","--character-set-server=utf8mb4","--collation-server=utf8mb4_unicode_ci"]
-networks:
-  mynet:
-    driver: "overlay"
-    driver_opts:
-      encrypted: ""
+      - redis_data:/data
+
+  dbserver:
+    image: mariadb:10.11
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      MARIADB_DATABASE: radio
+      MARIADB_USER: radiouser
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - mariadb_data:/var/lib/mysql
+    healthcheck:
+      test:
+        - CMD
+        - healthcheck.sh
+        - --connect
+        - --innodb_initialized
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  mariadb_data:
+  redis_data:
