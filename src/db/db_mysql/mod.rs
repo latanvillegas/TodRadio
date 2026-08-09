@@ -1145,23 +1145,29 @@ impl DbConnectionWrite for MysqlConnection {
         }
         let query_in = list_station_uuid_query.join(",");
 
-        let mut majority_vote: HashMap<String, bool> = HashMap::new();
+        // majority vote in my opinion was not a good idea. I think now that as long as there is at least a single server that produced a working connect, it should be marked as ok.
+        let mut last_check_ok_vote: HashMap<String, bool> = HashMap::new();
         if list.len() > 0 {
-            // calculate majority vote for checks
+            // check if at least one check exists that tells us the stream is ok
+            // we only mark streams as not ok, that do have:
+            // 1) at least 1 check AND
+            // 2) all of the checks are negative
             let result = transaction.exec_iter(
-                format!("SELECT StationUuid,ROUND(AVG(CheckOk)) AS result FROM StationCheck WHERE StationUuid IN ({uuids}) GROUP BY StationUuid", uuids = query_in),
+                //format!("SELECT StationUuid,ROUND(AVG(CheckOk)) AS result FROM StationCheck WHERE StationUuid IN ({uuids}) GROUP BY StationUuid", uuids = query_in),
+                format!("SELECT StationUuid,MAX(CheckOk) AS result FROM StationCheck WHERE StationUuid IN ({uuids}) GROUP BY StationUuid", uuids = query_in),
                 list_station_uuid
             )?;
 
             for row in result {
                 let (stationuuid, result): (String, u8) = mysql::from_row_opt(row?)?;
-                majority_vote.insert(stationuuid, result == 1);
+                last_check_ok_vote.insert(stationuuid, result == 1);
             }
         }
 
         {
             for item in list {
-                let vote = majority_vote.get(&item.station_uuid).unwrap_or(&true);
+                // if there is no vote in the list, keep the station (default=true)
+                let last_check_ok = last_check_ok_vote.get(&item.station_uuid).unwrap_or(&true);
 
                 let mut params: Vec<(String, Value)> = vec![
                     (String::from("one"), Value::from(1)),
@@ -1169,7 +1175,7 @@ impl DbConnectionWrite for MysqlConnection {
                     (String::from("bitrate"), Value::from(item.bitrate)),
                     (String::from("hls"), Value::from(item.hls)),
                     (String::from("stationuuid"), Value::from(&item.station_uuid)),
-                    (String::from("vote"), Value::from(vote)),
+                    (String::from("vote"), Value::from(last_check_ok)),
                     (String::from("ssl_error"), Value::from(item.ssl_error)),
                 ];
 
