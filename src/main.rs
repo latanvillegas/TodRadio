@@ -223,7 +223,7 @@ where
         {
             once_refresh_caches = false;
             last_time_refresh_caches = Instant::now();
-            let result = refresh::refresh_all_caches(conn_readwrite.clone());
+            let result = refresh::refresh_all_caches(conn_readwrite.clone(), config.max_cache_item_len);
             match result {
                 Ok(_) => {}
                 Err(err) => {

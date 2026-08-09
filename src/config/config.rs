@@ -349,6 +349,10 @@ pub struct ConfigOptions {
     /// Enable syncing of check information when pulling from other RadioBrowser servers
     #[arg(long, env = "ENABLE_CHECK_SYNC", default_value_t = true, action = clap::ArgAction::Set)]
     pub enable_check_sync: bool,
+
+    /// Max character length of a tag
+    #[arg(long, env = "MAX_LEN_TAG", default_value_t = 40)]
+    pub max_cache_item_len: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -435,4 +439,5 @@ pub struct Config {
     pub sub_command: ConfigSubCommand,
     pub api_ip_blacklist: Vec<String>,
     pub api_ip_blacklist_message: String,
+    pub max_cache_item_len: usize,
 }

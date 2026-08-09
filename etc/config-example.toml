@@ -35,6 +35,8 @@
 #cache-url = "memcache://localhost:11211"
 ## Time to live for cache items
 #cache-ttl = "600secs"
+## Max character len of cache items
+# max-cache-item-len = 40
 
 ## Database
 ## ========

@@ -14,6 +14,7 @@ pub fn refresh_cache_items<C>(
     cache_table_name: &str,
     cache_column_name: &str,
     station_column_name: &str,
+    max_cache_item_len: usize,
 ) -> Result<RefreshCacheStatus>
 where
     C: DbConnection + DbConnectionWrite,
@@ -21,7 +22,6 @@ where
     let items_cached = pool.get_cached_items(cache_table_name, cache_column_name)?;
     let items_current = pool.get_stations_multi_items(station_column_name)?;
     let mut changed = 0;
-    let max_cache_item_len = 110;
 
     let mut to_delete = vec![];
     for item_cached in items_cached.keys() {
@@ -34,7 +34,7 @@ where
     let mut to_insert: HashMap<&String, (u32, u32)> = HashMap::new();
     for item_current in items_current.keys() {
         if !items_cached.contains_key(item_current) {
-            if item_current.len() < max_cache_item_len {
+            if item_current.chars().count() < max_cache_item_len {
                 to_insert.insert(
                     item_current,
                     *items_current.get(item_current).unwrap_or(&(0, 0)),
@@ -75,13 +75,13 @@ where
     })
 }
 
-pub fn refresh_all_caches<C>(pool: C) -> Result<()>
+pub fn refresh_all_caches<C>(pool: C, max_cache_item_len: usize) -> Result<()>
 where
     C: DbConnection + DbConnectionWrite + Clone,
 {
     trace!("REFRESH START");
-    let tags = refresh_cache_items(pool.clone(), "TagCache", "TagName", "Tags")?;
-    let languages = refresh_cache_items(pool, "LanguageCache", "LanguageName", "Language")?;
+    let tags = refresh_cache_items(pool.clone(), "TagCache", "TagName", "Tags", max_cache_item_len)?;
+    let languages = refresh_cache_items(pool, "LanguageCache", "LanguageName", "Language", max_cache_item_len)?;
     debug!(
         "Refresh(Tags={}->{} changed={}, Languages={}->{} changed={})",
         tags.old_items,

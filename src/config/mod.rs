@@ -289,6 +289,7 @@ fn build_config_from_options(options: &config::ConfigOptions) -> Result<Config, 
                 }
             ).collect(),
         api_ip_blacklist_message: options.api_ip_blacklist_message.clone(),
+        max_cache_item_len: options.max_cache_item_len,
     };
     
     Ok(config)
@@ -346,6 +347,8 @@ fn load_config_from_file(config_file_path: &str, config: &mut Config) -> anyhow:
     update_config_number_usize(&toml_config, "favicon-size-optimum", &mut config.favicon_size_optimum)?;
     update_config_number_u32(&toml_config, "server-info-check-chunksize", &mut config.check_servers_chunksize)?;
     update_config_number_usize(&toml_config, "backup-keep-count", &mut config.backup_keep_count)?;
+    update_config_number_usize(&toml_config, "max-cache-item-len", &mut config.max_cache_item_len)?;
+    
 
     // Booleans
     update_config_bool(&toml_config, "prometheus-exporter", &mut config.prometheus_exporter)?;
