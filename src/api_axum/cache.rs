@@ -20,7 +20,8 @@ fn compute_cache_key(path: &str, query: &str, body: &str) -> String {
     hasher.update(b"\n");
     hasher.update(body.as_bytes());
     let result = hasher.finalize();
-    format!("cache:{}:{:x}", path, result)
+    let hash_string = hex::encode(result);
+    format!("cache:{}:{}", path, hash_string)
 }
 
 // Cache middleware
