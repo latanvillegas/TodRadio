@@ -18,20 +18,20 @@ csv = "1.4.0"
 dns-lookup = "3.0.1"
 fern = { version = "0.7.1", features = ["colored"] }
 flate2 = { version = "1.1.9" }
-futures = { version = "0.3.33" }
+futures = { version = "0.3.34" }
 handlebars = "6.4.3" 
 hostname = "0.4.2"
 humantime = "2.4.0"
 icecast-stats = { version = "0.2.3" }
 log = "0.4.33"
 memcache = "0.20.0"
-mysql = { version = "27.0.0", features = ["chrono"] }
+mysql = { version = "28.0.0", features = ["chrono"] }
 native-tls = "0.2.18"
 once_cell = "1.21.4"
 percent-encoding = "2.3.2"
 prometheus = { version = "0.14.0" }
 rayon = "1.12.0"
-redis = { version = "1.5.0" }
+redis = { version = "1.6.0" }
 regex = "1.13.1"
 reqwest = { version = "0.13.4", features = ["blocking", "json"] }
 rss = "2.1.0"
@@ -47,7 +47,7 @@ tokio = { version = "1.53.1", features = ["macros", "rt-multi-thread"] }
 toml = "1.1.4+spec-1.1.0"
 tower-http = { version = "0.7.0", features = ["cors"] }
 url = "2.5.8"
-uuid = { version = "1.24.0", features = ["serde", "v4"] }
+uuid = { version = "1.24.1", features = ["serde", "v4"] }
 website-icon-extract = "0.5.6"
 xml_writer = "0.4.0"
 
