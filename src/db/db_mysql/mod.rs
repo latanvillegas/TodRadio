@@ -837,19 +837,33 @@ impl DbConnectionWrite for MysqlConnection {
         Ok(())
     }
 
-    fn delete_old_checks(&mut self, seconds: u64) -> Result<()> {
+    fn delete_old_checks(&mut self, seconds: u64, chunksize: u64) -> Result<()> {
         trace!("delete_old_checks()");
-        let delete_old_checks_history_query = "DELETE FROM StationCheckHistory WHERE CheckTime < UTC_TIMESTAMP() - INTERVAL :seconds SECOND";
         let mut conn = self.pool.get_conn()?;
-        conn.exec_drop(delete_old_checks_history_query, params!(seconds))?;
+        loop{
+            trace!("delete_old_checks() chunk {chunksize}", chunksize = chunksize);
+            let delete_old_checks_history_query = format!("DELETE FROM StationCheckHistory WHERE CheckTime < UTC_TIMESTAMP() - INTERVAL :seconds SECOND LIMIT {chunksize}", chunksize = chunksize);
+            conn.exec_drop(delete_old_checks_history_query, params!(seconds))?;
+            if conn.affected_rows() == 0 {
+                break;
+            }
+        }
+        trace!("delete_old_checks() DONE");
         Ok(())
     }
 
-    fn delete_old_clicks(&mut self, seconds: u64) -> Result<()> {
+    fn delete_old_clicks(&mut self, seconds: u64, chunksize: u64) -> Result<()> {
         trace!("delete_old_clicks()");
-        let delete_old_clicks_query = "DELETE FROM StationClick WHERE ClickTimestamp < UTC_TIMESTAMP() - INTERVAL :seconds SECOND";
         let mut conn = self.pool.get_conn()?;
-        conn.exec_drop(delete_old_clicks_query, params!(seconds))?;
+        loop {
+            trace!("delete_old_clicks() chunk {chunksize}", chunksize = chunksize);
+            let delete_old_clicks_query = format!("DELETE FROM StationClick WHERE ClickTimestamp < UTC_TIMESTAMP() - INTERVAL :seconds SECOND LIMIT {chunksize}", chunksize = chunksize);
+            conn.exec_drop(delete_old_clicks_query, params!(seconds))?;
+            if conn.affected_rows() == 0 {
+                break;
+            }
+        }
+        trace!("delete_old_clicks() DONE");
         Ok(())
     }
 

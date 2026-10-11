@@ -22,6 +22,8 @@ pub fn do_cleanup<C>(
 where
     C: DbConnection + DbConnectionWrite,
 {
+    let delete_chunksize = 10000;
+
     let checks_hour = conn_readwrite.get_station_count_todo(1)?;
     let checks_day = conn_readwrite.get_station_count_todo(24)?;
     let stations_broken = conn_readwrite.get_station_count_broken()?;
@@ -51,10 +53,10 @@ where
             conn_readwrite.delete_from_history_more_than_entries(max_station_history)?;
         }
         if checks_timeout > 0 {
-            conn_readwrite.delete_old_checks(checks_timeout)?;
+            conn_readwrite.delete_old_checks(checks_timeout, delete_chunksize)?;
         }
         if clicks_timeout > 0 {
-            conn_readwrite.delete_old_clicks(clicks_timeout)?;
+            conn_readwrite.delete_old_clicks(clicks_timeout, delete_chunksize)?;
         }
         if unused_streaming_server_timeout > 0 {
             conn_readwrite.delete_unused_streaming_servers(unused_streaming_server_timeout)?;

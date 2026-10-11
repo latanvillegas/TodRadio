@@ -43,8 +43,8 @@ pub trait DbConnectionWrite {
     fn delete_never_working(&mut self, seconds: u64) -> Result<()>;
     fn delete_were_working(&mut self, seconds: u64) -> Result<()>;
     fn delete_stations(&self, stationuuids: &[String]) -> Result<()>;
-    fn delete_old_checks(&mut self, seconds: u64) -> Result<()>;
-    fn delete_old_clicks(&mut self, seconds: u64) -> Result<()>;
+    fn delete_old_checks(&mut self, seconds: u64, chunksize: u64) -> Result<()>;
+    fn delete_old_clicks(&mut self, seconds: u64, chunksize: u64) -> Result<()>;
     fn delete_from_history_more_than_entries(&mut self, entries: u64) -> Result<()>;
     fn delete_removed_from_history(&mut self) -> Result<()>;
     fn delete_unused_streaming_servers(&mut self, seconds: u64) -> Result<()>;
