@@ -6,7 +6,7 @@ stages:
 variables:
   PKG_DIST: "radiobrowser-dist-${CI_COMMIT_TAG}.tar.gz"
   PACKAGE_REGISTRY_URL: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/releases/${CI_COMMIT_TAG}"
-  RUST_VERSION: "1.92.0"
+  RUST_VERSION: "1.99.1"
 
 build:release:
   image: "rust:latest"
