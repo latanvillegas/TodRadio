@@ -339,6 +339,7 @@ fn load_config_from_file(config_file_path: &str, config: &mut Config) -> anyhow:
     update_config_number_u64(&toml_config, "chunk-size-changes", &mut config.chunk_size_changes)?;
     update_config_number_u64(&toml_config, "chunk-size-checks", &mut config.chunk_size_checks)?;
     update_config_number_u64(&toml_config, "chunk-size-clicks", &mut config.chunk_size_clicks)?;
+    update_config_number_u64(&toml_config, "chunk-size-duplicates", &mut config.chunk_size_duplicates)?;
     update_config_number_u64(&toml_config, "max-station-history", &mut config.max_station_history)?;
     update_config_number_u64(&toml_config, "api-default-limit", &mut config.api_default_limit)?;
     update_config_number_u64(&toml_config, "api-max-limit", &mut config.api_max_limit)?;
