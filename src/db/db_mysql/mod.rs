@@ -1390,12 +1390,35 @@ impl DbConnectionWrite for MysqlConnection {
     }
 }
 
+pub struct UrlDuplicates{
+    pub url: String,
+    pub duplicates: u32,
+}
+
 impl DbConnection for MysqlConnection {
     // Simple ping method for health checks - executes SELECT 1 query
     fn ping(&self) -> Result<()> {
         let mut conn = self.pool.get_conn()?;
         conn.query_drop("SELECT 1")?;
         Ok(())
+    }
+
+    fn find_duplicates_url(&mut self, limit: u32) -> Result<Vec<UrlDuplicates>> {
+        let query = format!("SELECT Url,count(Url) AS duplications FROM Station GROUP BY Url HAVING duplications>1 ORDER BY duplications DESC LIMIT {limit}", limit = limit);
+        let mut conn = self.pool.get_conn()?;
+        let list = conn.exec_map(
+            query,
+            (),
+            |(
+                url,
+                duplicates,
+            )| {
+                UrlDuplicates {
+                    url,
+                    duplicates,
+                }
+            })?;
+        Ok(list)
     }
 
     fn select_station_check_steps_by_stations(

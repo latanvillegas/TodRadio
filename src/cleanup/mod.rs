@@ -1,7 +1,10 @@
 use crate::{
     DbConnection,
     config::{get_cache_iso_3166_2, get_station_list_to_delete, get_station_list_to_update},
-    db::{DbConnectionWrite, models::DbStationItemEditor},
+    db::{
+        DbConnectionWrite,
+        models::{DbStationItem, DbStationItemEditor},
+    },
 };
 use anyhow::Result;
 use std::collections::HashMap;
@@ -34,9 +37,16 @@ where
     let stations_deletable_were_working =
         conn_readwrite.get_deletable_were_working(broken_stations_timeout)?;
 
+    // find duplicates, keep a single one out of the list
+    let duplicates: Vec<String> = find_duplicates(&mut conn_readwrite, 100)?
+        .into_iter()
+        .inspect(|i| info!("Delete duplicate: {} {} {}", i.stationuuid, i.name, i.url))
+        .map(|x| x.stationuuid)
+        .collect();
     update_stations_by_uuid(&mut conn_readwrite)?;
 
     if delete {
+        conn_readwrite.delete_stations(&duplicates)?;
         delete_stations_by_uuid(&conn_readwrite)?;
         conn_readwrite.delete_removed_from_history()?;
         if broken_stations_never_working_timeout > 0 {
@@ -46,7 +56,9 @@ where
             if recheck_stations {
                 conn_readwrite.delete_were_working(broken_stations_timeout)?;
             } else {
-                warn!("Do not delete broken stations because recheck is disabled. (Never working stations delete not affected.)")
+                warn!(
+                    "Do not delete broken stations because recheck is disabled. (Never working stations delete not affected.)"
+                )
             }
         }
         if max_station_history > 0 {
@@ -69,16 +81,92 @@ where
     calc_country_subdivision_field(&mut conn_readwrite)?;
 
     info!(
-        "STATS: {} Checks/Hour, {} Checks/Day, {} Working stations, {} Broken stations, {} to do, deletable {} + {}",
+        "STATS: {} Checks/Hour, {} Checks/Day, {} Working stations, {} Broken stations, {} to do, deletable {} + {}, duplicates_deleted {}",
         checks_hour,
         checks_day,
         stations_working,
         stations_broken,
         stations_todo,
         stations_deletable_never_worked,
-        stations_deletable_were_working
+        stations_deletable_were_working,
+        duplicates.len(),
     );
     Ok(())
+}
+
+fn find_duplicates<C>(conn_readwrite: &mut C, limit: u32) -> Result<Vec<DbStationItem>>
+where
+    C: DbConnection + DbConnectionWrite,
+{
+    debug!("find_duplicates(limit={limit})", limit = limit);
+    // get list of stations that should not be deleted because they are in the main list
+    let station_list_to_update: Vec<DbStationItemEditor> = match get_station_list_to_update() {
+        Some(mutex) => match mutex.lock() {
+            Ok(map) => map.clone(),
+            Err(err) => {
+                warn!(
+                    "Unable to get station update list from shared memory: {}",
+                    err
+                );
+                vec![]
+            }
+        },
+        None => vec![],
+    };
+    let uuid_list_to_keep: Vec<String> = station_list_to_update
+        .into_iter()
+        .map(|i| i.stationuuid)
+        .collect();
+    debug!(
+        "find_duplicates() stations_to_keep {}",
+        uuid_list_to_keep.len()
+    );
+
+    let mut list_to_delete = vec![];
+    let list = conn_readwrite.find_duplicates_url(limit)?;
+    for item in list {
+        debug!("Searching duplicates for url='{url}'", url = item.url);
+        // find variants of the url
+        let mut result: Vec<_> = conn_readwrite.get_stations_by_column_multiple(
+            "Url",
+            Some(item.url),
+            true,
+            "clickcount",
+            false,
+            false,
+            0,
+            1000,
+        )?;
+
+        // search the variant to keep
+        let mut found_uuid_to_keep = None;
+        for station in result.iter() {
+            if uuid_list_to_keep.contains(&station.stationuuid) {
+                // keep this one, delete all others
+                found_uuid_to_keep = Some(station.stationuuid.clone());
+                debug!(
+                    "Found duplicate to keep in override list: uuid={uuid}",
+                    uuid = station.stationuuid
+                );
+            }
+        }
+        if let Some(found_uuid_to_keep) = found_uuid_to_keep {
+            // delete all but the found uuid
+            let result_len_before = result.len();
+            let result: Vec<_> = result
+                .into_iter()
+                .filter(|i| !i.stationuuid.eq(&found_uuid_to_keep)).collect();
+            debug!("Delete {} from {}", result.len(), result_len_before);
+            list_to_delete.extend(result);
+        } else {
+            // delete all but the first entry
+            let result_len_before = result.len();
+            result.swap_remove(0);
+            debug!("Delete {} from {}", result.len(), result_len_before);
+            list_to_delete.extend(result);
+        }
+    }
+    Ok(list_to_delete)
 }
 
 pub fn update_stations_by_uuid<C>(conn: &mut C) -> Result<()>
