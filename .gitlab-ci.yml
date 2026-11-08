@@ -48,7 +48,7 @@ build:deb:
           #- "20.04"
           - "22.04"
           - "24.04"
-          - "25.10"
+          - "26.04"
 
 build:docker:
   image: docker:latest
@@ -89,7 +89,7 @@ release:
     #PKG_DEB_1: "radiobrowser-api-rust_${CI_COMMIT_TAG}_ubuntu_20.04_amd64.deb"
     PKG_DEB_2: "radiobrowser-api-rust_${CI_COMMIT_TAG}_ubuntu_22.04_amd64.deb"
     PKG_DEB_3: "radiobrowser-api-rust_${CI_COMMIT_TAG}_ubuntu_24.04_amd64.deb"
-    PKG_DEB_4: "radiobrowser-api-rust_${CI_COMMIT_TAG}_ubuntu_25.10_amd64.deb"
+    PKG_DEB_4: "radiobrowser-api-rust_${CI_COMMIT_TAG}_ubuntu_26.04_amd64.deb"
   script:
     - |
       release-cli create --name "Release $CI_COMMIT_TAG" --tag-name $CI_COMMIT_TAG \
