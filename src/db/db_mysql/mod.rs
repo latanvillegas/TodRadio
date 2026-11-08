@@ -1392,7 +1392,7 @@ impl DbConnectionWrite for MysqlConnection {
 
 pub struct UrlDuplicates{
     pub url: String,
-    pub duplicates: u32,
+    pub duplicates: u64,
 }
 
 impl DbConnection for MysqlConnection {
@@ -1403,7 +1403,7 @@ impl DbConnection for MysqlConnection {
         Ok(())
     }
 
-    fn find_duplicates_url(&mut self, limit: u32) -> Result<Vec<UrlDuplicates>> {
+    fn find_duplicates_url(&mut self, limit: u64) -> Result<Vec<UrlDuplicates>> {
         let query = format!("SELECT Url,count(Url) AS duplications FROM Station GROUP BY Url HAVING duplications>1 ORDER BY duplications DESC LIMIT {limit}", limit = limit);
         let mut conn = self.pool.get_conn()?;
         let list = conn.exec_map(

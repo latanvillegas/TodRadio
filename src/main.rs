@@ -160,6 +160,7 @@ where
                 config.unused_streaming_server_timeout.as_secs(),
                 config.max_station_history,
                 config.recheck_stations,
+                config.chunk_size_duplicates,
             );
             if let Err(error) = result {
                 error!("Error: {}", error);

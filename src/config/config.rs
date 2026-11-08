@@ -270,6 +270,10 @@ pub struct ConfigOptions {
     #[arg(long, env = "CHUNK_SIZE_CLICKS", default_value_t = 10000)]
     pub chunk_size_clicks: u64,
 
+    /// Chunk size for duplicates search
+    #[arg(long, env = "CHUNK_SIZE_DUPLICATES", default_value_t = 100)]
+    pub chunk_size_duplicates: u64,
+
     /// Keep only last x station history items
     #[arg(long, env = "MAX_STATION_HISTORY", default_value_t = 10)]
     pub max_station_history: u64,
@@ -414,6 +418,7 @@ pub struct Config {
     pub chunk_size_changes: u64,
     pub chunk_size_checks: u64,
     pub chunk_size_clicks: u64,
+    pub chunk_size_duplicates: u64,
     pub max_duplicates: usize,
     pub check_servers: bool,
     pub check_servers_chunksize: u32,

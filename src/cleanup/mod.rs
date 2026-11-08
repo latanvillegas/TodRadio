@@ -21,6 +21,7 @@ pub fn do_cleanup<C>(
     unused_streaming_server_timeout: u64,
     max_station_history: u64,
     recheck_stations: bool,
+    chunksize_duplicates: u64,
 ) -> Result<()>
 where
     C: DbConnection + DbConnectionWrite,
@@ -38,7 +39,7 @@ where
         conn_readwrite.get_deletable_were_working(broken_stations_timeout)?;
 
     // find duplicates, keep a single one out of the list
-    let duplicates: Vec<String> = find_duplicates(&mut conn_readwrite, 100)?
+    let duplicates: Vec<String> = find_duplicates(&mut conn_readwrite, chunksize_duplicates)?
         .into_iter()
         .inspect(|i| info!("Delete duplicate: {} {} {}", i.stationuuid, i.name, i.url))
         .map(|x| x.stationuuid)
@@ -94,7 +95,7 @@ where
     Ok(())
 }
 
-fn find_duplicates<C>(conn_readwrite: &mut C, limit: u32) -> Result<Vec<DbStationItem>>
+fn find_duplicates<C>(conn_readwrite: &mut C, limit: u64) -> Result<Vec<DbStationItem>>
 where
     C: DbConnection + DbConnectionWrite,
 {

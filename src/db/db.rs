@@ -114,7 +114,7 @@ pub trait DbConnection {
     fn get_clicks(&self, stationuuid: Option<String>, clickuuid: Option<String>, seconds: u64, limit: u64) -> Result<Vec<StationClickItem>>;
     
     fn get_duplicated_stations(&self, column_key: &str, max_duplicates: usize) -> Result<Vec<String>>;
-    fn find_duplicates_url(&mut self, limit: u32) -> Result<Vec<UrlDuplicates>>;
+    fn find_duplicates_url(&mut self, limit: u64) -> Result<Vec<UrlDuplicates>>;
     fn get_stations_multi_items(&self, column_name: &str) -> Result<HashMap<String, (u32,u32)>>;
     fn get_cached_items(&self, table_name: &str, column_name: &str) -> Result<HashMap<String, (u32, u32)>>;
     
