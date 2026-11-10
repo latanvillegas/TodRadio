@@ -400,7 +400,8 @@ impl DbConnectionWrite for MysqlConnection {
                         VALUES(:name, :url, :homepage, :favicon, :country, :countrycode, :state, :iso_3166_2, :language, :languagecodes, :tags, :changeuuid, :stationuuid, :geo_lat, :geo_long, '', UTC_TIMESTAMP())");
 
         let name = name.ok_or(DbError::AddStationError(String::from("name is empty")))?;
-        let url = url.map(|x| fix_url(&x, false)).transpose()?;
+        let url = url.ok_or(DbError::AddStationError(String::from("url is empty")))?;
+        let url = fix_url(&url, false)?;
         let homepage = homepage.map(|x| fix_url(&x, true)).transpose()?;
 
         if countrycode.len() != 2 {
@@ -412,6 +413,18 @@ impl DbConnectionWrite for MysqlConnection {
         if name.len() > 400 {
             return Err(DbError::AddStationError(String::from(
                 "name is longer than 400 chars",
+            )))?;
+        }
+
+        let existing: Option<String> = transaction.exec_first(
+            "SELECT StationUuid FROM Station WHERE Url=:url LIMIT 1",
+            params! { "url" => &url },
+        )?;
+        if let Some(existing_uuid) = existing {
+            info!("Somebody tried to add a duplicate of a station uuid={uuid} url={url}", uuid = existing_uuid, url = url);
+            return Err(DbError::AddStationError(format!(
+                "a station with the same url already exists: {}",
+                existing_uuid
             )))?;
         }
 
