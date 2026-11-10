@@ -37,6 +37,8 @@
 #cache-ttl = "600secs"
 ## Max character len of cache items
 # max-cache-item-len = 40
+## Max character len of url, homepage and favicon of added stations
+# max-url-len = 1000
 
 ## Database
 ## ========

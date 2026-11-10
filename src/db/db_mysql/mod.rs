@@ -386,6 +386,7 @@ impl DbConnectionWrite for MysqlConnection {
         tags: Option<String>,
         geo_lat: Option<f64>,
         geo_long: Option<f64>,
+        max_url_len: usize,
     ) -> Result<String> {
         let mut transaction = self.pool.start_transaction(TxOpts::default())?;
 
@@ -415,6 +416,10 @@ impl DbConnectionWrite for MysqlConnection {
                 "name is longer than 400 chars",
             )))?;
         }
+
+        check_max_len("url", Some(&url), max_url_len)?;
+        check_max_len("homepage", homepage.as_deref(), max_url_len)?;
+        check_max_len("favicon", favicon.as_deref(), max_url_len)?;
 
         let existing: Option<String> = transaction.exec_first(
             "SELECT StationUuid FROM Station WHERE Url=:url LIMIT 1",
@@ -2808,6 +2813,18 @@ fn filter_order_1_n(order: &str) -> Result<&str> {
         "stationcount" => Ok("stationcount"),
         _ => return Err(DbError::IllegalOrderError(String::from(order)))?,
     }
+}
+
+fn check_max_len(field: &str, value: Option<&str>, max: usize) -> anyhow::Result<()> {
+    if let Some(value) = value {
+        if value.chars().count() > max {
+            return Err(DbError::AddStationError(format!(
+                "{} is longer than {} chars",
+                field, max
+            )))?;
+        }
+    }
+    Ok(())
 }
 
 fn fix_url(u: &str, allow_empty: bool) -> anyhow::Result<String> {

@@ -221,7 +221,7 @@ fn build_config_from_options(options: &config::ConfigOptions) -> Result<Config, 
         backup_keep_count: options.backup_keep_count,
         concurrency: options.concurrency,
         connection_string: options.database.clone(),
-        connection_readonly_string: if options.database_readonly.trim().is_empty() { options.database.clone() } else { options.database_readonly.clone() },
+        connection_readonly_string: options.database_readonly.clone(),
         delete: options.delete,
         enable_check: options.enable_check,
         no_migrations: options.no_migrations,
@@ -291,6 +291,7 @@ fn build_config_from_options(options: &config::ConfigOptions) -> Result<Config, 
             ).collect(),
         api_ip_blacklist_message: options.api_ip_blacklist_message.clone(),
         max_cache_item_len: options.max_cache_item_len,
+        max_url_len: options.max_url_len,
     };
     
     Ok(config)
@@ -317,7 +318,7 @@ fn load_config_from_file(config_file_path: &str, config: &mut Config) -> anyhow:
     update_config_string(&toml_config, "useragent", &mut config.useragent)?;
     update_config_string(&toml_config, "cache-url", &mut config.cache_url)?;
     update_config_string(&toml_config, "database", &mut config.connection_string)?;
-    update_config_string(&toml_config, "database-readonly", &mut config.connection_readonly_string)?;
+    update_config_option_string(&toml_config, "database-readonly", &mut config.connection_readonly_string)?;
     update_config_string(&toml_config, "prometheus-exporter-prefix", &mut config.prometheus_exporter_prefix)?;
     update_config_string(&toml_config, "replace-language-file", &mut config.language_replace_filepath)?;
     update_config_string(&toml_config, "replace-tag-file", &mut config.tag_replace_filepath)?;
@@ -350,6 +351,7 @@ fn load_config_from_file(config_file_path: &str, config: &mut Config) -> anyhow:
     update_config_number_u32(&toml_config, "server-info-check-chunksize", &mut config.check_servers_chunksize)?;
     update_config_number_usize(&toml_config, "backup-keep-count", &mut config.backup_keep_count)?;
     update_config_number_usize(&toml_config, "max-cache-item-len", &mut config.max_cache_item_len)?;
+    update_config_number_usize(&toml_config, "max-url-len", &mut config.max_url_len)?;
     
 
     // Booleans
@@ -445,6 +447,23 @@ fn update_config_string(config: &toml::Value, key: &str, value: &mut String) -> 
         if setting.is_str() {
             if let Some(setting_str) = setting.as_str() {
                 *value = setting_str.to_string();
+                return Ok(true);
+            }
+        } else {
+            return Err(ConfigError::TypeError(
+                key.into(),
+                setting.to_string(),
+            ))?;
+        }
+    }
+    Ok(false)
+}
+
+fn update_config_option_string(config: &toml::Value, key: &str, value: &mut Option<String>) -> anyhow::Result<bool> {
+    if let Some(setting) = config.get(key) {
+        if setting.is_str() {
+            if let Some(setting_str) = setting.as_str() {
+                *value = Some(setting_str.to_string());
                 return Ok(true);
             }
         } else {

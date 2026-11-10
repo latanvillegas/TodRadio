@@ -340,7 +340,7 @@ fn mainloop() -> Result<()> {
                     match connection {
                         Ok(connection) => {
                             let connection_readonly =
-                                db::MysqlConnection::new(&config2.connection_readonly_string);
+                                db::MysqlConnection::new(&config2.clone().connection_readonly_string.unwrap_or(config2.connection_string.clone()));
                             match connection_readonly {
                                 Ok(connection_readonly) => {
                                     match mainloopitem(connection, connection_readonly, config2) {
@@ -382,7 +382,7 @@ fn mainloop() -> Result<()> {
             match connection {
                 Ok(connection) => {
                     let connection_readonly =
-                        db::MysqlConnection::new(&config2.connection_readonly_string);
+                        db::MysqlConnection::new(&config2.clone().connection_readonly_string.unwrap_or(config2.connection_string.clone()));
                     match connection_readonly {
                         Ok(connection_readonly) => {
                             mainloopitem(connection, connection_readonly, config2)?;

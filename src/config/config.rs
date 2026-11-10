@@ -107,8 +107,8 @@ pub struct ConfigOptions {
     pub database: String,
 
     /// Database connection url
-    #[arg(long, env = "DATABASE_READONLY_URL", default_value = "")]
-    pub database_readonly: String,
+    #[arg(long, env = "DATABASE_READONLY_URL")]
+    pub database_readonly: Option<String>,
 
     /// Listening host ip
     #[arg(long, env = "HOST", default_value = "127.0.0.1")]
@@ -357,6 +357,10 @@ pub struct ConfigOptions {
     /// Max character length of a tag
     #[arg(long, env = "MAX_LEN_TAG", default_value_t = 40)]
     pub max_cache_item_len: usize,
+
+    /// Max character length of url, homepage and favicon of added stations
+    #[arg(long, env = "MAX_URL_LEN", default_value_t = 1000)]
+    pub max_url_len: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -386,7 +390,7 @@ pub struct Config {
     pub backup_keep_count: usize,
     pub concurrency: usize,
     pub connection_string: String,
-    pub connection_readonly_string: String,
+    pub connection_readonly_string: Option<String>,
     pub delete: bool,
     pub enable_check: bool,
     pub no_migrations: bool,
@@ -445,4 +449,5 @@ pub struct Config {
     pub api_ip_blacklist: Vec<String>,
     pub api_ip_blacklist_message: String,
     pub max_cache_item_len: usize,
+    pub max_url_len: usize,
 }
