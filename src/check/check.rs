@@ -161,7 +161,13 @@ where
     C: DbConnection + DbConnectionWrite,
 {
     let stations = if recheck_stations {
-        conn.get_stations_to_check(recheck_interval_hours, stations_count)?
+        // even if recheck is enabled, do unchecked first
+        let unchecked_stations = conn.get_unchecked_stations(stations_count)?;
+        if unchecked_stations.len() > 0 {
+            unchecked_stations
+        } else {
+            conn.get_stations_to_check(recheck_interval_hours, stations_count)?
+        }
     } else {
         conn.get_unchecked_stations(stations_count)?
     };
