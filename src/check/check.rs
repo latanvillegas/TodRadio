@@ -434,25 +434,32 @@ where
             .collect()
     });
 
-    // do real insert
-    let mut checks = vec![];
-    let mut steps = vec![];
+    // do real insert, station by station, so a single failing station
+    // does not prevent the others from being written
+    let mut inserted_all: Vec<StationCheckItemNew> = vec![];
+    let mut failed: usize = 0;
     for result in results {
-        checks.push(result.check);
-        steps.extend(result.steps);
-
-        if result.station.changed() {
-            debug!("changed {}", result.station.new.stationuuid);
-            conn.update_station_auto(&result.station.new, "AUTO")?;
+        let stationuuid = result.station.new.stationuuid.clone();
+        match write_station_result(&mut conn, result) {
+            Ok(mut inserted) => inserted_all.append(&mut inserted),
+            Err(err) => {
+                failed += 1;
+                error!(
+                    "dbcheck: failed to write check result for station {}: {:#}",
+                    stationuuid, err
+                );
+            }
         }
     }
-
-    let (_x, _y, inserted) = conn.insert_checks(checks)?;
-    conn.insert_station_check_steps(&steps)?;
-    conn.update_station_with_check_data(&inserted, true)?;
+    if failed > 0 {
+        warn!(
+            "dbcheck: {} of {} stations failed to be written",
+            failed, checked_count
+        );
+    }
 
     if add_streaming_servers {
-        let mut urls_full: Vec<_> = inserted
+        let mut urls_full: Vec<_> = inserted_all
             .iter()
             .filter_map(|station| Url::parse(&station.url).ok())
             .map(|mut url| {
@@ -466,13 +473,31 @@ where
         urls_full.sort();
         urls_full.dedup();
 
-        conn.insert_streaming_servers(
+        if let Err(err) = conn.insert_streaming_servers(
             urls_full
                 .drain(..)
                 .map(|base_url| DbStreamingServerNew::new(base_url, None, None, None, None, None))
                 .collect(),
-        )?;
+        ) {
+            error!("dbcheck: failed to insert streaming servers: {:#}", err);
+        }
     }
 
     Ok(checked_count)
+}
+
+/// Write the result of a single station check to the database.
+/// Returns the checks that were actually inserted.
+fn write_station_result<C>(conn: &mut C, result: StationOldNew) -> Result<Vec<StationCheckItemNew>>
+where
+    C: DbConnection + DbConnectionWrite,
+{
+    if result.station.changed() {
+        debug!("changed {}", result.station.new.stationuuid);
+        conn.update_station_auto(&result.station.new, "AUTO")?;
+    }
+    let (_x, _y, inserted) = conn.insert_checks(vec![result.check])?;
+    conn.insert_station_check_steps(&result.steps)?;
+    conn.update_station_with_check_data(&inserted, true)?;
+    Ok(inserted)
 }
