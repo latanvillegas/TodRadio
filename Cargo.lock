@@ -2703,7 +2703,7 @@ dependencies = [
 
 [[package]]
 name = "radiobrowser-api-rust"
-version = "0.7.49"
+version = "0.7.50"
 dependencies = [
  "anyhow",
  "av-stream-info-rust",
