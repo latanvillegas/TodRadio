@@ -104,7 +104,7 @@ scripts/real-stream-test.sh
 | HLS | Metadata and opt out for owners of HLS streams | decided, not started |
 | PG | PostgreSQL and SQLite as database backends | decided except the driver, not started |
 | MEM | Read only instances that hold everything in memory | dropped by the maintainer for now, see FILES |
-| FILES | Pre generated files for big lists | idea of the maintainer, in discussion |
+| FILES | Pre generated files for big lists | basic design decided, not started |
 | SCHEME | http and https as features of a station | in discussion, not decided |
 | BAK | Import of backups by CLI | decided, not started |
 | MET | More metrics for Grafana | accepted, not started |
@@ -1180,7 +1180,20 @@ So the source should be a complete snapshot, not the backup of today:
 
 ## FILES: Pre generated files for big lists
 
-**Idea of the maintainer, in discussion.** Nothing decided.
+**Basic design decided by the maintainer**, see "Decided". The points under
+"Open" are not answered.
+
+### Decided
+
+- The files are written to a directory on the local disk. First idea of
+  the maintainer for the default: a temp folder below `/var/radiobrowser`.
+- Configurable: the directory, and whether files are generated at all
+  (off must be possible).
+- axum delivers the files by streaming them from disk, without loading
+  them into memory.
+- Optional, for who wants it: the ingress routes these paths to an own
+  nginx that points to the same directory. The server does not depend on
+  it.
 
 ### Idea
 
@@ -1238,22 +1251,34 @@ country code (about 220 files per format).
   requests with cache none, builtin, redis and with a file behind a web
   server, for a small and a big answer. Needs the complete station list of
   the real server once (about 64 MB).
-- **Who delivers the files, and where are they?** Options:
-  - every API pod writes them to its own disk and delivers them itself:
-    simplest, no shared storage, no change of the routing, but the request
-    still reaches the API process
-  - one generator writes to object storage (S3) or a shared volume, and
-    the ingress or a CDN routes these paths there: fastest and independent
-    of the API, but needs storage that all can reach (the default storage
-    of k3s belongs to one node) and routing rules
+- **The big lists are not in axum.** axum serves the small lists today
+  (`countries`, `countrycodes`, `languages`, `codecs`, `tags`, `states`,
+  `stats`, `config`). `/json/stations` and the top lists, where files help
+  most, are rouille endpoints. If axum delivers their files, these paths
+  must be routed to axum, but a request with parameters for the same path
+  can only be answered by rouille until the endpoint is ported. Ways out:
+  port the station lists to axum first, or let rouille deliver the file
+  too, or route by "has parameters" in the ingress.
+- **nginx on the same directory in Kubernetes**: two pods can only share a
+  directory with storage that both can mount. Simple way: nginx as a second
+  container in the pod of the API with a shared `emptyDir`.
+- **Several API pods** each write their own files. They can differ for one
+  interval. Acceptable? (The cache has the same property today.)
 - **Routing**: a request with parameters (query string or POST body) for
   the same path must still reach the API. The rule "file only if there are
   no parameters" must be possible in the ingress.
 - **Which urls and formats?** Take the most requested ones from the
   metrics (`api_calls`), see MET-0 for the problem with the label `url`.
-- **How often** are the files written (proposal: `cache-ttl`), by which
-  worker (proposal: the cleanup worker, like the backup), and written
-  complete before they replace the old file.
+- **How often** are the files written (proposal: an own interval option,
+  default like `cache-ttl`), by which worker (proposal: the cleanup worker,
+  like the backup). If the worker runs as an own process or pod, it does
+  not share the disk with the API, then the API process must write them.
+- Write a file complete under a temporary name and rename it, so that a
+  request never sees half a file. Also write the compressed variants (gzip)
+  and deliver them when the client accepts them.
+- Send `Last-Modified` / `ETag` and answer "not modified".
+- New options need all places named in the ground rules (config struct,
+  file, example, `/json/config`).
 - Answers contain no data that depends on the client? To check: the
   station urls in some formats and the `Host` header.
 
