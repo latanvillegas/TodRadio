@@ -22,6 +22,68 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 * Language of a language code does not depend on hashmap ordering anymore
 
+## [0.7.51] 2026-11-21
+### Added
+* API: countrycode in states list endpoint
+* API: states can be filtered by countrycode
+
+### Changed
+* API: country filter of states endpoint ignores case
+
+## [0.7.50] 2026-11-11
+### Changed
+* WORKER: check stations that were never checked first, even if recheck is enabled
+
+## [0.7.49] 2026-11-11
+### Changed
+* WORKER: check results are written station by station, a single failing station does not block the others
+
+## [0.7.48] 2026-11-10
+### Added
+* CONFIG: max length of url, homepage and favicon of added stations (max-url-len)
+
+### Changed
+* API: stations with an url that already exists can not be added anymore
+
+### Fixed
+* CONFIG: readonly database url parameter
+
+## [0.7.47] 2026-11-08
+### Added
+* WORKER: delete stations with duplicated urls, keep a single one
+* CONFIG: chunk size for search of duplicates (chunk-size-duplicates)
+
+### Changed
+* Upgraded rust to 1.99.1
+* Upgraded ubuntu base image
+* Upgraded dependencies
+
+## [0.7.46] 2026-10-11
+### Changed
+* WORKER: delete old checks and clicks in chunks
+* Upgraded dependencies
+
+## [0.7.45] 2026-08-21
+### Added
+* AXUM: endpoints for countrycodes, codecs, languages, states, tags and vote
+* CONFIG: max length of items in tag and language lists (max-cache-item-len)
+
+### Changed
+* WORKER: a station is marked as working if at least one server could connect to it, instead of majority vote
+* AXUM: cache respects content of POST requests
+* Upgraded dependencies
+
+## [0.7.44] 2026-03-07
+### Added
+* API: soundtouch requests are counted as clicks
+* AXUM: countries endpoint
+* AXUM: prometheus endpoint
+* AXUM: response cache
+* METRICS: more metrics, requests by content type
+
+### Changed
+* Upgraded dependencies
+
 ## [0.7.43] 2026-02-05
 ### Added
 * API: basic soundtouch support
