@@ -2673,6 +2673,7 @@ impl DbConnection for MysqlConnection {
         offset: u64,
         limit: u64,
     ) -> Result<Vec<State>> {
+        let order = filter_order_states(&order);
         let mut params: Vec<Value> = Vec::with_capacity(1);
         let reverse_string = if reverse { "DESC" } else { "ASC" };
         let hidebroken_string = if hidebroken {
@@ -2696,14 +2697,20 @@ impl DbConnection for MysqlConnection {
         };
 
         let mut conn = self.pool.get_conn()?;
-        let result = conn.exec_iter(format!(r"SELECT Subcountry AS name,Country,COUNT(*) AS stationcount FROM Station WHERE Subcountry <> '' {country} {search} {hidebroken} GROUP BY Subcountry, Country ORDER BY {order} {reverse} LIMIT {offset},{limit}",
+        let result = conn.exec_iter(format!(r"SELECT Subcountry AS name,Country,CountryCode,COUNT(*) AS stationcount FROM Station WHERE Subcountry <> '' {country} {search} {hidebroken} GROUP BY Subcountry, Country, CountryCode ORDER BY {order} {reverse} LIMIT {offset},{limit}",
         hidebroken = hidebroken_string, order = order, country = country_string, reverse = reverse_string, search = search_string, limit = limit, offset = offset), params)?;
         let mut states: Vec<State> = vec![];
 
         for row in result {
             let row_unwrapped = row?;
-            let (name, country, stationcount) = mysql::from_row_opt(row_unwrapped)?;
-            states.push(State::new(name, country, stationcount));
+            let (name, country, countrycode, stationcount): (String, String, Option<String>, u32) =
+                mysql::from_row_opt(row_unwrapped)?;
+            states.push(State::new(
+                name,
+                country,
+                countrycode.unwrap_or_default(),
+                stationcount,
+            ));
         }
         Ok(states)
     }
@@ -2804,6 +2811,14 @@ fn filter_order_streaming_server(order: &str) -> &str {
         "changedat" => "ChangedAt",
         "random" => "RAND()",
         _ => "Id",
+    }
+}
+
+fn filter_order_states(order: &str) -> &str {
+    match order {
+        "name" => "name",
+        "stationcount" => "stationcount",
+        _ => "name",
     }
 }
 

@@ -5,14 +5,16 @@ use serde::{Deserialize, Serialize};
 pub struct State {
     name: String,
     country: String,
+    countrycode: String,
     stationcount: u32,
 }
 
 impl State {
-    pub fn new(name: String, country: String, stationcount: u32) -> Self {
+    pub fn new(name: String, country: String, countrycode: String, stationcount: u32) -> Self {
         State {
             name,
             country,
+            countrycode,
             stationcount,
         }
     }
@@ -36,6 +38,7 @@ impl State {
             xml.begin_elem("state")?;
             xml.attr_esc("name", &entry.name)?;
             xml.attr_esc("country", &entry.country)?;
+            xml.attr_esc("countrycode", &entry.countrycode)?;
             xml.attr_esc("stationcount", &entry.stationcount.to_string())?;
             xml.end_elem()?;
         }
