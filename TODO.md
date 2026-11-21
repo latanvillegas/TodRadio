@@ -102,6 +102,7 @@ scripts/real-stream-test.sh
 | GEO | Detect geoblocking with several checkers | decided, details of detection are proposals, not started |
 | BOT | Identifiable checker with a page for operators | decided, not started |
 | HLS | Metadata and opt out for owners of HLS streams | decided, not started |
+| PG | PostgreSQL as database backend | wanted by the maintainer, open decisions, not started |
 | SCHEME | http and https as features of a station | in discussion, not decided |
 | BAK | Import of backups by CLI | decided, not started |
 | MET | More metrics for Grafana | accepted, not started |
@@ -895,6 +896,128 @@ The operator publishes a TXT record for the host name of the stream, e.g.
    headers, with tags, with both, with `do-not-index`.
 4. Docs: page for owners in `static/docs.hbs` and the page for operators
    (BOT-2), with examples for nginx, Apache and a hand written playlist.
+
+---
+
+## PG: PostgreSQL as database backend
+
+**Wanted by the maintainer, open decisions.** Ask before implementing.
+
+### Decided
+
+- PostgreSQL should be possible as database of the backend.
+- The maintainer wants to run it with CloudNativePG (CNPG), the Kubernetes
+  operator for PostgreSQL.
+
+### What exists
+
+- Driver: crate `mysql` (synchronous, own pool). All SQL is in
+  `src/db/db_mysql/mod.rs` (about 2850 lines) and
+  `src/db/db_mysql/migrations.rs` (100 migrations, written for MySQL:
+  `ENGINE`, charsets, collations).
+- Traits `DbConnection` and `DbConnectionWrite` (`src/db/db.rs`, 79
+  functions) describe the database. But `src/main.rs`, `src/cli.rs` and
+  `src/api_axum/` use the type `MysqlConnection` directly, and `db.rs`
+  imports a type of `db_mysql`. The abstraction is not complete.
+- Option `database-readonly-url` (`DATABASE_READONLY_URL`): read requests can
+  go to a different address than writes.
+- Packaging assumes MySQL or MariaDB: `docker-compose.yml`, `init.sql`,
+  `debian/`, `ansible/`, README.
+- There are no database tests in `cargo test`, only shell scripts with a
+  running MariaDB (see CS-2, CS-3).
+
+### Advantages of PostgreSQL for this project
+
+- **Operation with CNPG**: automatic failover to a replica, rolling
+  updates, continuous backup of the write ahead log to object storage with
+  restore to a point in time, metrics for Prometheus out of the box. CNPG
+  creates separate services for writes (`-rw`) and reads (`-ro`), which
+  fits the existing option `database-readonly-url`. This is the strongest
+  argument, and it fits the wish for several mirrors (GEO).
+- **Transactional DDL**: a migration either happens completely or not at
+  all. The rule "one statement per migration" exists because MySQL can not
+  roll back DDL.
+- **Search**: index for substring search (`pg_trgm`), today the name search
+  is `LIKE '%..%'` without index. Arrays with GIN index for tags and
+  languages instead of comma separated text. Full text search.
+- **Geo**: distance search with an index (PostGIS or `earthdistance`),
+  today `ST_Distance_Sphere` is calculated for every row.
+- **SQL**: `INSERT .. ON CONFLICT`, `RETURNING`, partial indexes,
+  materialized views (candidates: the caches for tags, languages and
+  countries), table partitioning for checks and clicks, so old data is
+  dropped by partition instead of deleted row by row.
+- Stricter with types and invalid data, single upstream project (no
+  differences like between MySQL and MariaDB).
+
+### Disadvantages and risks
+
+- **Size of the port**: every query must be read and many must be
+  rewritten. Seen in `src/db/db_mysql/mod.rs`: `UTC_TIMESTAMP()` (45),
+  `LIMIT offset,limit` (31), `INTERVAL n HOUR` (17), `DATE_FORMAT`, `IFNULL`,
+  `ORDER BY RAND()`, `ST_Distance_Sphere`, named parameters and batches of
+  the crate `mysql`. The 100 migrations can not be reused, PostgreSQL needs
+  an own schema.
+- **Different behaviour, the biggest risk**: MariaDB compares text case
+  insensitive (collation `utf8mb4_unicode_ci`), PostgreSQL case sensitive.
+  Search, filters, unique checks and sort order would change silently
+  (`LIKE` vs `ILIKE`, `citext` or own collations, position of NULL in
+  `ORDER BY`). This collides with the ground rule that existing endpoints
+  must not change their behaviour.
+- **Two backends are double work** for one maintainer: every new query,
+  every migration and every test twice, as long as both are supported.
+- **Vacuum**: tables with many deletes and updates (clicks, checks, click
+  counters of stations) grow until autovacuum cleans up. Needs tuning or
+  partitioning. MariaDB (InnoDB) is more forgiving here.
+- **Connections** are processes and more expensive, with many API threads
+  a pooler is needed (CNPG can deploy PgBouncer).
+- **Migration of the production data** from MariaDB, with a downtime or a
+  period where both run.
+- **Other operators** of the software use the Debian package, ansible or
+  docker compose with MariaDB. CNPG only helps on Kubernetes.
+- No gain for the sync between servers: it stays in the application
+  (pull), with either database.
+
+### First assessment
+
+The gain is mainly operation (CNPG) and later search and geo. The cost is
+a port of about 3000 lines of SQL, with a real risk of changed search
+results. Supporting both databases for ever is the most expensive variant.
+Without database tests that run the same cases against both databases the
+port can not be verified.
+
+### Open decisions
+
+- **Replace or both?** PostgreSQL in addition to MariaDB for ever, or
+  PostgreSQL as the future and MariaDB only for a transition period?
+  Proposal: transition period, then one database.
+- **Case insensitive behaviour**: must search and filters behave exactly
+  as today? Proposal: yes, by `citext` or a case insensitive collation, and
+  tests that compare both databases.
+- **Driver**: stay synchronous with a second driver (crate `postgres` and
+  a pool) behind the existing traits, or move to a library for both
+  databases (`sqlx`, async, fits axum). The second is the bigger change and
+  touches the porting of rouille to axum.
+- **Use PostgreSQL features or the smallest common SQL?** As long as both
+  databases are supported, features like arrays or `pg_trgm` double the
+  code. Proposal: first the same schema and behaviour, features later.
+- **Migration of production**: tool (e.g. `pgloader`) or export and import
+  by the software itself. The backup (BAK) does not contain history,
+  votes, clicks and checks.
+
+### Suggested split, once decided
+
+1. Finish the abstraction: no use of `MysqlConnection` outside of
+   `src/db/`, choose the backend by the scheme of `database-url`
+   (`mysql://` or `postgres://`).
+2. Database tests in `cargo test` that run against a real database (see
+   CS-3, `testcontainers`), first for MariaDB. They are the acceptance test
+   of the port.
+3. PostgreSQL schema as one initial migration, then the implementation of
+   the traits, read functions first (the API can be compared with the real
+   data), then the write functions and the workers.
+4. Run the tests and the scripts (`scripts/`) against both databases.
+5. Packaging and docs: docker compose, example manifest of a CNPG cluster,
+   README. Then the migration of production.
 
 ---
 
