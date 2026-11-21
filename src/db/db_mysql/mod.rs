@@ -2683,8 +2683,15 @@ impl DbConnection for MysqlConnection {
         };
         let country_string = match country {
             Some(c) => {
-                params.push(c.into());
-                format!(" AND Country=?")
+                if c.chars().count() == 2 {
+                    // 2 letters: also match the country code
+                    params.push(c.clone().into());
+                    params.push(c.into());
+                    " AND (Country=? OR CountryCode=UPPER(?))".to_string()
+                } else {
+                    params.push(c.into());
+                    " AND Country=?".to_string()
+                }
             }
             None => "".to_string(),
         };
