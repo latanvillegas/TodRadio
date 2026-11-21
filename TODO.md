@@ -1825,7 +1825,9 @@ them too.
   (`?limit=10&offset=0` and `?offset=0&limit=10`), in front caches and in
   the own cache of axum (hash of the raw query string, `compute_cache_key`
   in `src/api_axum/cache.rs`). rouille builds its key from the parsed
-  parameters and does not have this problem.
+  parameters and does not have this problem. Accepted by the maintainer
+  for now (2026-11-21), low priority. Note: it is the key of axum, so it
+  stays when rouille is gone. Fix it when the cache layer is rebuilt.
 - For the files of the big lists see FILES.
 
 ### Fewer copies, without streaming
