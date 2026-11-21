@@ -101,7 +101,7 @@ scripts/real-stream-test.sh
 | CHK | Explain why a station is marked as broken | proposal, not decided |
 | GEO | Detect geoblocking with several checkers | decided, details of detection are proposals, not started |
 | BOT | Identifiable checker with a page for operators | decided, not started |
-| HLS | Metadata and opt out for owners of HLS streams | decided, names of the tags open, not started |
+| HLS | Metadata and opt out for owners of HLS streams | decided, not started |
 | SCHEME | http and https as features of a station | in discussion, not decided |
 | BAK | Import of backups by CLI | decided, not started |
 | MET | More metrics for Grafana | accepted, not started |
@@ -766,6 +766,22 @@ real HLS server software.
   planned.
 - Option D (DNS TXT record): no.
 - If headers (A) and tags in the playlist (B) differ, the playlist wins.
+- Names for option B: the `DATA-ID` (the key of a `EXT-X-SESSION-DATA`
+  line, in reverse DNS notation as the specification asks) is the prefix
+  `info.radio-browser.` plus the name of the header without `icy-`:
+
+  | Icecast header | DATA-ID in the HLS playlist |
+  |---|---|
+  | `icy-index-metadata` | `info.radio-browser.index-metadata` |
+  | `icy-name` | `info.radio-browser.name` |
+  | `icy-genre` | `info.radio-browser.genre` |
+  | `icy-country-code` | `info.radio-browser.country-code` |
+  | `icy-do-not-index` | `info.radio-browser.do-not-index` |
+
+  The same rule applies to every other `icy-` header that the check reads
+  (`icy-url`, `icy-logo`, `icy-language-codes`,
+  `icy-country-subdivision-code`, `icy-geo-lat-long`, `icy-description`,
+  `icy-main-stream-url`, `icy-version`).
 
 ### Problem
 
@@ -861,13 +877,6 @@ The operator publishes a TXT record for the host name of the stream, e.g.
 
 ### Open
 
-- Names of the `DATA-ID`s for option B. A `DATA-ID` is the key of a
-  `EXT-X-SESSION-DATA` line, the name of the value. The specification asks
-  for reverse DNS notation, so that keys of different projects do not
-  collide: the domain of the one who defines the key, written backwards,
-  then the name. For `radio-browser.info` that is `info.radio-browser.`
-  plus the name of the header without `icy-`, e.g.
-  `info.radio-browser.country-code`. Asked the maintainer, not answered.
 - Streams that are published as a single media playlist can only use A.
 - Which HLS servers and packagers do the stations really use, and what do
   they allow? Not known. Could be estimated from the `Server` headers and
