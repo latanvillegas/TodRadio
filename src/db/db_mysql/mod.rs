@@ -667,8 +667,10 @@ impl DbConnectionWrite for MysqlConnection {
         let mut transaction = self.pool.start_transaction(TxOpts::default())?;
         transaction.query_drop("DELETE FROM StationHistory;")?;
         trace!("resethistory() deletion done");
-        transaction.query_drop(r#"INSERT INTO StationHistory(Name,Url,Homepage,Favicon,CountryCode,SubCountry,Language,LanguageCodes,CountrySubdivisionCode,Tags,Votes,Creation,StationUuid,ChangeUuid,GeoLat,GeoLong,Source)
-                                                      SELECT Name,Url,Homepage,Favicon,CountryCode,SubCountry,Language,LanguageCodes,CountrySubdivisionCode,Tags,Votes,Creation,StationUuid,ChangeUuid,GeoLat,GeoLong,"{}" FROM Station"#)?;
+        // the history starts again, every station gets a single entry like a new station
+        transaction.exec_drop(r#"INSERT INTO StationHistory(Name,Url,Homepage,Favicon,CountryCode,SubCountry,Language,LanguageCodes,CountrySubdivisionCode,Tags,Votes,Creation,StationUuid,ChangeUuid,GeoLat,GeoLong,Source)
+                                                      SELECT Name,Url,Homepage,Favicon,CountryCode,SubCountry,Language,LanguageCodes,CountrySubdivisionCode,Tags,Votes,Creation,StationUuid,ChangeUuid,GeoLat,GeoLong,? FROM Station"#,
+            (crate::rules::SOURCE_NEW,))?;
         trace!("resethistory() reinsert done");
         transaction.commit()?;
         Ok(())

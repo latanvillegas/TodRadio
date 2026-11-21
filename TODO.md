@@ -155,11 +155,11 @@ Idea already explored by the maintainer: `testcontainers` /
 `testcontainers-modules` (needs network for cargo, all builds so far were
 offline).
 
-### CS-4: Bug in resethistory
+### CS-4: Bug in resethistory (done)
 
-`resethistory()` in `src/db/db_mysql/mod.rs` inserts the literal text `{}` as
-source (a `format!` placeholder inside a plain string). Reported to the
-maintainer, not changed. Probably should be `new`.
+`resethistory()` in `src/db/db_mysql/mod.rs` did insert the literal text `{}` as
+source. It writes `new` now. Not tested against a database. Rows that were
+written with `{}` before are not repaired, run the reset again if needed.
 
 ### CS-5: country-normalize
 

@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * DB: sources in station history renamed: INITIAL -> new, AUTO -> auto, PULL -> pull
 
 ### Fixed
+* CLI: reset of the history did write `{}` as source instead of `new`
 * Language of a language code does not depend on hashmap ordering anymore
 
 ## [0.7.51] 2026-11-21
