@@ -110,7 +110,7 @@ scripts/real-stream-test.sh
 | MET | More metrics for Grafana | accepted, not started |
 | TRUST | Trust levels for pull servers | idea, only when needed |
 | DOC | Outdated documentation and FAQ | not started |
-| API | Limit and paging problems | not started |
+| API | Memory of big answers, limit and paging | cause measured, not started |
 | MISC | Smaller findings | not started |
 
 Suggested order: finish CS, then V, then FAV. CTRY, DOC, MET and BAK are independent.
@@ -1229,7 +1229,8 @@ first step, see below.
   (gzip, brotli) instead of for every request, with `ETag` /
   `Last-Modified` so that clients that ask again get a short "not
   modified". Nobody pays the price of the first request after the TTL.
-  It would also solve the 502 of `/json/stations?limit=100000` (see API).
+  It would also solve the 502 of `/json/stations?limit=100000`, which is
+  most likely a memory problem (measured, see API).
 - **Small answers: hardly a gain.** For answers of a few KB the difference
   between redis and a file is some milliseconds at most. The gain there is
   only that the API does not have to run for them.
@@ -1611,12 +1612,89 @@ repositories (website, api.radio-browser.info, docs).
 
 ---
 
-## API: Limit and paging
+## API: Memory of big answers, limit and paging
+
+### Problem
 
 - `limit=100000` on `/json/stations` ends with 502 Bad Gateway after about
-  2 seconds instead of a clean error or a result. Find out whether the
-  server or the proxy gives up.
+  2 seconds on the real server.
+- The maintainer sees many crashes of the API containers in k3s and runs
+  many of them because of that. He suspects memory. Every container has
+  500Mi guaranteed.
 - There is no total count for paging.
+
+### Measured (2026-11-21, local, debug build)
+
+56000 stations in a local MariaDB (the 4000 most clicked real stations,
+copied 14 times), resident memory of the API process:
+
+| Situation | Peak | After the request |
+|---|---|---|
+| idle | 34 MB | |
+| `/json/stations` (default limit 1000, 1.3 MB) | 37 MB | 36 MB |
+| `/json/stations?limit=100000` (65 MB json), 1 thread | 209 MB | 79 MB |
+| the same as xml (58 MB) and csv (32 MB) afterwards | 212 MB | 91 MB |
+| 4 such requests at the same time, 4 threads, no cache | 746 MB | 182 MB |
+| the same with `cache-type=builtin` | 893 MB | 591 MB |
+
+One request for the complete list takes about 3 seconds and about 175 MB
+on top of the idle memory. The memory adds up per parallel request.
+`MALLOC_ARENA_MAX=1` did not change the peak (738 MB).
+
+### Why
+
+The answer exists several times in memory at once (`src/api/mod.rs`,
+`get_stations_by_all`, `Station::get_response`): all rows as
+`DbStationItem`, converted to `Station`, serialized to one `String` (which
+grows by doubling), and then a copy for the cache. Nothing is streamed.
+
+The cache key contains all parameters (`offset=1`, `offset=2`, .. are
+different keys), and every key keeps its complete answer for `cache-ttl`.
+With the builtin cache this is memory of the API process without an upper
+limit, with redis it is memory of redis plus one copy per request.
+
+### Conclusion
+
+The measurement fits to the crashes: with a memory limit near 500Mi three
+parallel requests for the complete list are enough to get the container
+killed, and the ingress then answers 502 for all requests of that
+container. **Not proven for production**: the memory limit, the number of
+threads and the cache type there are not known here. To verify:
+`kubectl describe pod` of a crashed API pod shows `OOMKilled` (exit code
+137) as last state if this is the reason.
+
+### What to do
+
+Without code, at once:
+
+- Memory limit and threads must fit together: about 35 MB plus 175 MB per
+  thread for the worst case. With 500Mi that is 2 threads (`threads`).
+- Do not use the builtin cache with a memory limit.
+
+Small changes in the code:
+
+- Do not cache answers above a configurable size (new option, proposal:
+  default 1 MB). Stops the growth of the cache by big answers.
+- Only one request for a big answer at a time per process (others wait),
+  so the peak does not multiply.
+- Connection pool for redis (see FILES, a new connection per get and set
+  today).
+
+The real solution:
+
+- FILES for `/json/stations`: a file is streamed with constant memory, no
+  database query per request.
+- When the station lists are ported to axum: stream the rows from the
+  database to the client instead of building the whole answer in memory.
+  Then `limit=100000` costs constant memory too.
+
+### Open
+
+- Lower `api-max-limit` (100000 today)? It would protect the server at
+  once, but clients that load everything in one request would get a cut
+  list without noticing. Proposal: not before FILES offers the complete
+  list in a cheap way.
+- Total count for paging: a header (e.g. `X-Total-Count`) would be additive.
 
 ---
 
