@@ -95,7 +95,7 @@ scripts/real-stream-test.sh
 | FAV | Favourite lists across devices | decided, not started |
 | CTRY | Remove country name column | decided, not started |
 | CHK | Explain why a station is marked as broken | proposal, not decided |
-| GEO | Detect geoblocking with several checkers | goal decided, details open |
+| GEO | Detect geoblocking with several checkers | decided, details of detection are proposals, not started |
 | SCHEME | http and https as features of a station | in discussion, not decided |
 | BAK | Import of backups by CLI | decided, not started |
 | MET | More metrics for Grafana | accepted, not started |
@@ -564,8 +564,8 @@ a copy of the homepage description.
 
 ## GEO: Detect geoblocking with several checkers
 
-**Goal decided by the maintainer, details are proposals.** Ask before
-implementing the points under "Open".
+**Decided by the maintainer, see "Decided".** The section "Proposal" was not
+confirmed in detail, ask before implementing the points under "Open".
 
 ### Problem
 
@@ -584,6 +584,15 @@ not broken, but most users can not play it.
 - Several checkers in different countries check independently.
 - Geoblocking is detected: checks of a station are permanently ok at one
   checker and permanently not ok at others.
+- **Full mirrors, no pure check agents.** Every checker is a complete server
+  with database, API and pull. Reason: if a single data center or provider
+  is attacked, radio-browser must not be down completely. Use different
+  providers, not only different countries.
+- **Wording is "not reachable from checker X"**, not "geoblocked". The
+  server can not know whether a country, a data center or a single address
+  is blocked, so the API only says what was measured.
+- **`lastcheckok` means: at least one checker delivered ok.** This is what
+  the code does today (`MAX(CheckOk)`), it stays.
 
 ### What exists
 
@@ -611,8 +620,9 @@ not broken, but most users can not play it.
 - A station is geoblocked if at least one checker is permanently ok and at
   least one is permanently not ok.
 - Calculate it in the cleanup worker and store the result at the station.
-  Exported fields, names open: a flag (e.g. `geoblocked`), and the country
-  codes from where it works and from where it does not.
+  Exported fields, names open: the checkers (name and country code) from
+  where the station is reachable and from where it is not. A station with
+  an empty "not reachable" list is ok everywhere.
 - The failure must be a blockade, not a dead stream: a station that fails
   everywhere is broken, not geoblocked. The failure reason of CHK idea 1
   (`http-403`, `http-451`, `connect`, ..) would make this more exact, but is
@@ -620,33 +630,30 @@ not broken, but most users can not play it.
 
 ### Open
 
-- **Blocked country or blocked checker?** A stream server often blocks data
-  centers or single IP addresses, not countries. With one checker per
-  country both look the same. To call it geoblocking for sure, two checkers
-  in the same country (different providers) must agree. Otherwise the honest
-  statement is "not reachable from checker X". Which wording does the API
-  use?
 - **Is the user agent blocked, not the location?** Not measured. Quick
   test: check the stations that are broken on the real server once with
   the user agent of the check and once with the one of a player. If many of
   them work with the other user agent, more checkers do not help for them.
-- **What does `lastcheckok` mean for a geoblocked station?** Today it would
-  be 1 (one checker reaches it). Keep it, and let clients use the new fields
-  to warn or filter? Proposal: keep it, add a search parameter to hide
-  geoblocked stations.
-- **Full mirrors or pure check agents?** A mirror has its own database, API
-  and pull, checks are exchanged by the existing sync. An agent only checks
-  and reports to the main server, which needs a new authenticated endpoint
-  (key pair, no login). Agents are cheaper and can run in many countries.
-  The detection itself is the same for both.
+- **Filter in the search.** Proposal: a parameter to hide stations that
+  are not reachable from every checker. Not answered.
+- **Identity of a checker.** Checks are grouped by `source`, which is free
+  text and defaults to the host name. Two servers with the same name would
+  be seen as one checker. Proposal: document that it must be unique, and
+  show name plus `server-country-code` in the API.
 - **Deletion.** A station that is ok at one checker must never be deleted
   as broken. The deletion is done manually by the maintainer at the moment
   (see ground rules), this package does not change it.
 - **Automatic changes with several full mirrors.** Favicon check and
   favicon extract can have different results per location, two servers
-  would then write different changes. Stream headers and the normalizers
-  are deterministic. Not a problem with agents, if only the main server
-  changes stations.
+  would then write different changes for the same station. Stream headers
+  and the normalizers are deterministic. Needs a rule now that full mirrors
+  are decided, e.g. only one server does the favicon steps
+  (`recheck-existing-favicon`, `enable-extract-favicon` are options per
+  server already), or a favicon is only removed if no checker can load it.
+- **Other sync topics come back with mirrors**: votes (see V, `local_votes`
+  was designed for several servers), replace tables on all servers (MISC-5),
+  the race of static list and owner headers (CS), the outdated FAQ about
+  servers and DNS discovery (DOC).
 - **Check sync is not tested.** The test with two servers (CS-3) verified
   the sync of changes. That the results of two checkers are merged to one
   station state was only read in the code.
