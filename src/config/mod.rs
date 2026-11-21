@@ -294,6 +294,8 @@ fn build_config_from_options(options: &config::ConfigOptions) -> Result<Config, 
         api_ip_blacklist_message: options.api_ip_blacklist_message.clone(),
         max_cache_item_len: options.max_cache_item_len,
         max_url_len: options.max_url_len,
+        cache_max_size: options.cache_max_size,
+        api_max_parallel_streams: options.api_max_parallel_streams,
     };
     
     Ok(config)
@@ -354,6 +356,8 @@ fn load_config_from_file(config_file_path: &str, config: &mut Config) -> anyhow:
     update_config_number_usize(&toml_config, "backup-keep-count", &mut config.backup_keep_count)?;
     update_config_number_usize(&toml_config, "max-cache-item-len", &mut config.max_cache_item_len)?;
     update_config_number_usize(&toml_config, "max-url-len", &mut config.max_url_len)?;
+    update_config_number_usize(&toml_config, "cache-max-size", &mut config.cache_max_size)?;
+    update_config_number_usize(&toml_config, "api-max-parallel-streams", &mut config.api_max_parallel_streams)?;
     
 
     // Booleans

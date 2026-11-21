@@ -1,6 +1,6 @@
 use axum::{
     Form, Json,
-    extract::FromRequest,
+    extract::{FromRequest, OptionalFromRequest},
     http::{Request, StatusCode, header::CONTENT_TYPE},
 };
 
@@ -26,12 +26,12 @@ where
             .unwrap_or("");
 
         if content_type.starts_with("application/json") {
-            let Json(payload) = Json::<T>::from_request(req, state)
+            let Json(payload) = <Json<T> as FromRequest<S>>::from_request(req, state)
                 .await
                 .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
             Ok(Self::Json(payload))
         } else if content_type.starts_with("application/x-www-form-urlencoded") {
-            let Form(payload) = Form::<T>::from_request(req, state)
+            let Form(payload) = <Form<T> as FromRequest<S>>::from_request(req, state)
                 .await
                 .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
             Ok(Self::Form(payload))
@@ -41,6 +41,56 @@ where
                 "Content-Type must be JSON or Form".into(),
             ))
         }
+    }
+}
+
+/// A request without a content type has no parameters in the body
+impl<S, T> OptionalFromRequest<S> for JsonOrForm<T>
+where
+    T: serde::de::DeserializeOwned,
+    S: Send + Sync,
+{
+    type Rejection = (StatusCode, String);
+
+    async fn from_request(
+        req: Request<axum::body::Body>,
+        state: &S,
+    ) -> Result<Option<Self>, Self::Rejection> {
+        if req.headers().get(CONTENT_TYPE).is_none() {
+            return Ok(None);
+        }
+        <Self as FromRequest<S>>::from_request(req, state)
+            .await
+            .map(Some)
+    }
+}
+
+/// Value of a parameter that may arrive as text (query string, form) or as
+/// number or boolean (json). Like the rouille endpoints, a value that can
+/// not be understood is treated as if it was not sent.
+#[derive(serde::Deserialize, Debug, Clone)]
+#[serde(untagged)]
+pub enum LooseValue {
+    Bool(bool),
+    Number(u64),
+    Float(f64),
+    Text(String),
+}
+
+impl LooseValue {
+    pub fn as_string(&self) -> String {
+        match self {
+            LooseValue::Bool(value) => value.to_string(),
+            LooseValue::Number(value) => value.to_string(),
+            LooseValue::Float(value) => value.to_string(),
+            LooseValue::Text(value) => value.clone(),
+        }
+    }
+    pub fn as_bool(&self) -> Option<bool> {
+        self.as_string().parse().ok()
+    }
+    pub fn as_u64(&self) -> Option<u64> {
+        self.as_string().parse().ok()
     }
 }
 

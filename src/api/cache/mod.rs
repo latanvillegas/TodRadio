@@ -33,6 +33,10 @@ impl GenericCache {
             }
         }
     }
+    /// False if nothing is ever stored
+    pub fn is_enabled(&self) -> bool {
+        !matches!(self, GenericCache::None)
+    }
     pub fn set(&self, key: &str, value: &str) {
         match self {
             GenericCache::None => {}

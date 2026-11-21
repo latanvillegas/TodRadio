@@ -35,6 +35,12 @@
 #cache-url = "memcache://localhost:11211"
 ## Time to live for cache items
 #cache-ttl = "600secs"
+## Max size in bytes of an answer that is stored in the cache (axum endpoints).
+## Bigger answers are sent as a stream and are never cached.
+#cache-max-size = 1048576
+## Max number of station lists that are read from the database and sent
+## at the same time (axum endpoints), further requests wait
+#api-max-parallel-streams = 16
 ## Max character len of cache items
 # max-cache-item-len = 40
 ## Max character len of url, homepage and favicon of added stations

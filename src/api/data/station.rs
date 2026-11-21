@@ -142,6 +142,20 @@ impl Station {
         let mut xml = xml_writer::XmlWriter::new(Vec::new());
         xml.begin_elem("result")?;
         for entry in entries {
+            Station::xml_write_station(&mut xml, entry)?;
+        }
+        xml.end_elem()?;
+        xml.close()?;
+        xml.flush()?;
+        Ok(String::from_utf8(xml.into_inner()).unwrap_or("encoding error".to_string()))
+    }
+
+    /// Write a single station as element of the xml station list
+    pub fn xml_write_station<W: std::io::Write>(
+        xml: &mut xml_writer::XmlWriter<W>,
+        entry: Station,
+    ) -> std::io::Result<()> {
+        {
             xml.begin_elem("station")?;
             xml.attr_esc("changeuuid", &entry.changeuuid)?;
             xml.attr_esc("stationuuid", &entry.stationuuid)?;
@@ -230,53 +244,69 @@ impl Station {
             }
             xml.end_elem()?;
         }
-        xml.end_elem()?;
-        xml.close()?;
-        xml.flush()?;
-        Ok(String::from_utf8(xml.into_inner()).unwrap_or("encoding error".to_string()))
+        Ok(())
+    }
+
+    /// First line of a m3u playlist
+    pub const M3U_HEADER: &'static str = "#EXTM3U\r\n";
+
+    /// Append a single station to a m3u playlist
+    pub fn m3u_write_entry(j: &mut String, item: &Station, use_cached_url: bool) {
+        j.push_str("#RADIOBROWSERUUID:");
+        j.push_str(&item.stationuuid);
+        j.push_str("\r\n");
+        j.push_str("#EXTINF:1,");
+        j.push_str(&item.name);
+        j.push_str("\r\n");
+        if use_cached_url {
+            j.push_str(&item.url_resolved);
+        } else {
+            j.push_str(&item.url);
+        }
+        j.push_str("\r\n\r\n");
     }
 
     pub fn serialize_to_m3u(list: Vec<Station>, use_cached_url: bool) -> String {
         let mut j = String::with_capacity(200 * list.len());
-        j.push_str("#EXTM3U\r\n");
+        j.push_str(Station::M3U_HEADER);
         for item in list {
-            j.push_str("#RADIOBROWSERUUID:");
-            j.push_str(&item.stationuuid);
-            j.push_str("\r\n");
-            j.push_str("#EXTINF:1,");
-            j.push_str(&item.name);
-            j.push_str("\r\n");
-            if use_cached_url {
-                j.push_str(&item.url_resolved);
-            } else {
-                j.push_str(&item.url);
-            }
-            j.push_str("\r\n\r\n");
+            Station::m3u_write_entry(&mut j, &item, use_cached_url);
         }
         j
     }
 
+    /// Start of a pls playlist, it contains the number of entries
+    pub fn pls_write_header(j: &mut String, count: usize) {
+        j.push_str("[playlist]\r\n");
+        j.push_str(&format!("NumberOfEntries={}\r\n", count));
+    }
+
+    /// Append a single entry to a pls playlist, the first entry has the number 1
+    pub fn pls_write_entry(j: &mut String, number: usize, name: &str, url: &str) {
+        let i_str = number.to_string();
+        j.push_str("Title");
+        j.push_str(&i_str);
+        j.push_str("=");
+        j.push_str(name);
+        j.push_str("\r\n");
+        j.push_str("File");
+        j.push_str(&i_str);
+        j.push_str("=");
+        j.push_str(url);
+        j.push_str("\r\n\r\n");
+    }
+
     pub fn serialize_to_pls(list: Vec<Station>, use_cached_url: bool) -> String {
         let mut j = String::with_capacity(200 * list.len());
-        j.push_str("[playlist]\r\n");
+        Station::pls_write_header(&mut j, list.len());
         let mut i = 1;
-        j.push_str(&format!("NumberOfEntries={}\r\n", list.len()));
         for item in list {
-            let i_str = i.to_string();
-            j.push_str("Title");
-            j.push_str(&i_str);
-            j.push_str("=");
-            j.push_str(&item.name);
-            j.push_str("\r\n");
-            j.push_str("File");
-            j.push_str(&i_str);
-            j.push_str("=");
-            if use_cached_url {
-                j.push_str(&item.url_resolved);
+            let url = if use_cached_url {
+                &item.url_resolved
             } else {
-                j.push_str(&item.url);
-            }
-            j.push_str("\r\n\r\n");
+                &item.url
+            };
+            Station::pls_write_entry(&mut j, i, &item.name, url);
             i += 1;
         }
         j
@@ -285,18 +315,9 @@ impl Station {
     pub fn serialize_to_xspf(entries: Vec<Station>) -> std::io::Result<String> {
         let mut xml = xml_writer::XmlWriter::new(Vec::new());
         // DOCS from: https://xspf.org/orig-xspf-v1.html
-        xml.dtd("UTF-8")?;
-        xml.begin_elem("playlist")?;
-        xml.attr_esc("version", "1")?;
-        xml.attr_esc("xmlns", "http://xspf.org/ns/0/")?;
-        xml.begin_elem("trackList")?;
+        Station::xspf_write_header(&mut xml)?;
         for entry in entries {
-            xml.begin_elem("track")?;
-            xml.elem_text("title", &entry.name)?;
-            xml.elem_text("location", &entry.url)?;
-            xml.elem_text("image", &entry.favicon)?;
-            xml.elem_text("identifier", &format!("radiobrowser:{}", entry.stationuuid))?;
-            xml.end_elem()?;
+            Station::xspf_write_track(&mut xml, &entry)?;
         }
         xml.end_elem()?;
         xml.end_elem()?;
@@ -305,8 +326,34 @@ impl Station {
         Ok(String::from_utf8(xml.into_inner()).unwrap_or("encoding error".to_string()))
     }
 
+    /// Start of a xspf playlist, up to the opened list of tracks
+    pub fn xspf_write_header<W: std::io::Write>(
+        xml: &mut xml_writer::XmlWriter<W>,
+    ) -> std::io::Result<()> {
+        xml.dtd("UTF-8")?;
+        xml.begin_elem("playlist")?;
+        xml.attr_esc("version", "1")?;
+        xml.attr_esc("xmlns", "http://xspf.org/ns/0/")?;
+        xml.begin_elem("trackList")?;
+        Ok(())
+    }
+
+    /// Write a single station as track of a xspf playlist
+    pub fn xspf_write_track<W: std::io::Write>(
+        xml: &mut xml_writer::XmlWriter<W>,
+        entry: &Station,
+    ) -> std::io::Result<()> {
+        xml.begin_elem("track")?;
+        xml.elem_text("title", &entry.name)?;
+        xml.elem_text("location", &entry.url)?;
+        xml.elem_text("image", &entry.favicon)?;
+        xml.elem_text("identifier", &format!("radiobrowser:{}", entry.stationuuid))?;
+        xml.end_elem()?;
+        Ok(())
+    }
+
     // Syntax checked with http://ttl.summerofcode.be/
-    fn serialize_to_ttl_single(&self) -> String {
+    pub fn serialize_to_ttl_single(&self) -> String {
         format!(
             r#"<http://radio-browser.info/radio/{stationuuid}>
     rdf:type schema:RadioStation ;
@@ -409,16 +456,17 @@ impl Station {
         )
     }
 
-    pub fn serialize_to_ttl(list: Vec<Station>) -> String {
-        let mut j = String::with_capacity(200 * list.len());
-
-        j.push_str(
-            r#"@prefix dcterms: <http://purl.org/dc/terms/> .
+    /// Start of a list of stations in turtle format
+    pub const TTL_HEADER: &'static str = r#"@prefix dcterms: <http://purl.org/dc/terms/> .
     @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
     @prefix schema: <http://schema.org/> .
     @prefix wdrs: <https://www.w3.org/2007/05/powder-s#> .
-    "#,
-        );
+    "#;
+
+    pub fn serialize_to_ttl(list: Vec<Station>) -> String {
+        let mut j = String::with_capacity(200 * list.len());
+
+        j.push_str(Station::TTL_HEADER);
 
         for entry in list {
             let x = entry.serialize_to_ttl_single();

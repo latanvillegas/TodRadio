@@ -354,6 +354,14 @@ pub struct ConfigOptions {
     #[arg(long, env = "ENABLE_CHECK_SYNC", default_value_t = true, action = clap::ArgAction::Set)]
     pub enable_check_sync: bool,
 
+    /// Max size in bytes of an answer that is stored in the cache (axum), bigger answers are never cached
+    #[arg(long, env = "CACHE_MAX_SIZE", default_value_t = 1048576)]
+    pub cache_max_size: usize,
+
+    /// Max number of station lists that are read from the database and sent at the same time (axum), further requests wait
+    #[arg(long, env = "API_MAX_PARALLEL_STREAMS", default_value_t = 16)]
+    pub api_max_parallel_streams: usize,
+
     /// Max character length of a tag
     #[arg(long, env = "MAX_LEN_TAG", default_value_t = 40)]
     pub max_cache_item_len: usize,
@@ -450,4 +458,6 @@ pub struct Config {
     pub api_ip_blacklist_message: String,
     pub max_cache_item_len: usize,
     pub max_url_len: usize,
+    pub cache_max_size: usize,
+    pub api_max_parallel_streams: usize,
 }

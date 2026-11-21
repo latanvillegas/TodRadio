@@ -48,7 +48,7 @@ use config::endpoint_get_config;
 use countries::endpoint_get_countries;
 use logs::access_log;
 use metrics::endpoint_get_metrics;
-use stations::endpoint_get_stations;
+use stations::{endpoint_get_stations, endpoint_post_stations};
 use stats::endpoint_get_stats;
 use std::{net::SocketAddr, time::Duration};
 use std::{sync::Arc, thread};
@@ -80,6 +80,9 @@ pub fn start_axum_in_thread(
             .expect("tokio runtime");
 
         let state = AppState {
+            stream_limit: Arc::new(tokio::sync::Semaphore::new(
+                config.api_max_parallel_streams.max(1),
+            )),
             config: Arc::new(config),
             db_readonly: connection_readonly,
             db_readwrite: connection_readwrite,
@@ -109,8 +112,6 @@ fn get_router(appstate: AppState) -> Router {
         .route("/metrics", get(endpoint_get_metrics))
         .route("/{format}/vote/{uuid}", get(endpoint_vote))
         .route("/{format}/vote/{uuid}", post(endpoint_vote))
-        // streamed, must not pass the cache layer (it collects the whole body)
-        .route("/{format}/stations", get(endpoint_get_stations))
         .with_state(appstate.clone())
         .layer(CorsLayer::permissive())
         .layer(middleware::from_fn_with_state(appstate.clone(), access_log));
@@ -118,6 +119,8 @@ fn get_router(appstate: AppState) -> Router {
     let cached = Router::new()
         .route("/{format}/config", get(endpoint_get_config))
         .route("/{format}/stats", get(endpoint_get_stats))
+        .route("/{format}/stations", get(endpoint_get_stations))
+        .route("/{format}/stations", post(endpoint_post_stations))
         .route("/{format}/countries", get(endpoint_get_countries))
         .route(
             "/{format}/countries/{filter}",

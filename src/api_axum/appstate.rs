@@ -11,4 +11,6 @@ pub struct AppState {
     pub db_readwrite: MysqlConnection,
     pub cache: GenericCache,
     pub registry: RegistryLinks,
+    /// Limits the number of station lists that are streamed at the same time
+    pub stream_limit: Arc<tokio::sync::Semaphore>,
 }
