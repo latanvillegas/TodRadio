@@ -15,7 +15,7 @@ trap cleanup EXIT
 printf 'from;to\n"80'"'"'s";"80s"\n' > "$S/tag-replace.csv"
 printf 'from;to\n' > "$S/language-replace.csv"
 printf 'from;to\n"german";"de"\n' > "$S/language-to-code.csv"
-printf 'from;to\n' > "$S/iso.csv"; printf 'uuid\n' > "$S/delete.csv"; echo '[]' > "$S/update.json"
+printf 'from;to\n"AT-9";"Wien"\n' > "$S/iso.csv"; printf 'uuid\n' > "$S/delete.csv"; echo '[]' > "$S/update.json"
 start(){ ( cd "$S" && exec $REPO/target/debug/radiobrowser-api-rust -f "" -vvv \
    -d "mysql://radiouser:password@127.0.0.1:3306/radio" -p $PORT --static-files-dir $REPO/static --log-dir "$S" \
    --replace-tag-file "$S/tag-replace.csv" --replace-language-file "$S/language-replace.csv" \
@@ -30,13 +30,16 @@ echo "tables after reset: $(q "select count(*) from information_schema.tables wh
 start
 echo "== migrations"; q "select name from __migrations where name like '2026%'"; q "show columns from StationHistory like 'Source'"
 echo "== config hash"; curl -s http://127.0.0.1:$PORT/json/config | python3 -c "import json,sys; print(json.load(sys.stdin).get('replace_tables_hash'))"
-echo "== add station"; R=$(curl -s -X POST http://127.0.0.1:$PORT/json/add -d "name=Smoke Radio" -d "url=http://example.com/stream.mp3" -d "homepage=http://example.com/" -d "countrycode=AT" -d "tags=Rock,80's" -d "language=german"); echo "$R"
+echo "== add station"; R=$(curl -s -X POST http://127.0.0.1:$PORT/json/add -d "name=Smoke Radio" -d "url=http://example.com/stream.mp3" -d "homepage=http://example.com/" -d "countrycode=at" -d "state=somewhere" -d "iso_3166_2=at-9" -d "tags=Rock,80's" -d "language=german" -d "languagecodes=EN"); echo "$R"
 U=$(echo "$R" | python3 -c "import json,sys; print(json.load(sys.stdin)['uuid'])")
-hist(){ q "select Source, ChangeUuid, Name, Tags, Language, IFNULL(LanguageCodes,'NULL') from StationHistory where StationUuid='$U' order by StationChangeID"; }
-echo "== history after add"; hist
-echo "== static list entry (name change, tag that the replace table rewrites)"
+hist(){ q "select Source, ChangeUuid, Name, Tags, Language, IFNULL(LanguageCodes,'NULL'), CountryCode, IFNULL(CountrySubdivisionCode,'NULL'), SubCountry from StationHistory where StationUuid='$U' order by StationChangeID"; }
+echo "== history after add (must be normalized at once: tags 80s,rock / de,en / AT / AT-9 / Wien)"; hist
+curl -s "http://127.0.0.1:$PORT/json/stations/byuuid/$U" | python3 -c "import json,sys; [print(x['tags'],x['language'],x['languagecodes'],x['countrycode'],x['iso_3166_2'],x['state']) for x in json.load(sys.stdin)]"
+sleep 16
+echo "== entries after a cleanup run: $(q "select count(*) from StationHistory where StationUuid='$U'") (must be 1)"
+echo "== static list entry (name change, tag that the replace table rewrites, lowercase codes)"
 cat > "$S/update.json" <<J
-[{"stationuuid":"$U","name":"Smoke Radio Corrected","url":"http://example.com/stream.mp3","homepage":"http://example.com/","favicon":"","tags":"80's,rock","countrycode":"AT","iso_3166_2":null,"languagecodes":null,"geo_lat":null,"geo_long":null}]
+[{"stationuuid":"$U","name":"Smoke Radio Corrected","url":"http://example.com/stream.mp3","homepage":"http://example.com/","favicon":"","tags":"80's,rock","countrycode":"at","iso_3166_2":"at-9","languagecodes":"de,en","geo_lat":null,"geo_long":null}]
 J
 sleep 32
 echo "== history after static list was applied"; hist

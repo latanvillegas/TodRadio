@@ -12,6 +12,7 @@
 //! Each step that really changed something is reported as a `ChangeSource`,
 //! which ends up in the `Source` column of the station history.
 
+use crate::config::get_cache_iso_3166_2;
 use crate::config::get_cache_language_replace;
 use crate::config::get_cache_language_to_code;
 use crate::config::get_cache_tags_replace;
@@ -55,6 +56,8 @@ pub enum ChangeSource {
     LanguageCode,
     /// Url or homepage brought to its normalized form
     UrlNormalize,
+    /// Country code or subdivision code (ISO 3166) trimmed and uppercased
+    CountryNormalize,
 }
 
 impl ChangeSource {
@@ -68,6 +71,7 @@ impl ChangeSource {
             ChangeSource::TagReplace => "tag-replace",
             ChangeSource::LanguageCode => "language-code",
             ChangeSource::UrlNormalize => "url-normalize",
+            ChangeSource::CountryNormalize => "country-normalize",
         }
     }
 }
@@ -246,6 +250,77 @@ pub fn normalize_languagecodes(codes: &str, language: &str, tables: &ReplaceTabl
     join_sorted(list)
 }
 
+/// Align languages and language codes with each other.
+/// Returns the new languages and the new language codes.
+pub fn normalize_language_fields(
+    language: &str,
+    codes: &str,
+    tables: &ReplaceTables,
+) -> (String, String) {
+    // Languages and codes depend on each other, repeat until nothing changes.
+    // It is stable after 2 rounds, the limit is only a safety net.
+    let mut language = language.to_string();
+    let mut codes = codes.to_string();
+    for _ in 0..4 {
+        let language_new = add_languages_from_codes(&language, &codes, tables);
+        let codes_new = normalize_languagecodes(&codes, &language_new, tables);
+        let stable = language_new == language && codes_new == codes;
+        language = language_new;
+        codes = codes_new;
+        if stable {
+            break;
+        }
+    }
+    (language, codes)
+}
+
+/// Bring a country code (ISO 3166-1) or subdivision code (ISO 3166-2)
+/// to its normalized form: no surrounding whitespace, uppercase
+pub fn normalize_code(code: &str) -> String {
+    code.trim().to_uppercase()
+}
+
+/// Name of a subdivision (ISO 3166-2) from the list that is currently
+/// active in this process. The code must be normalized.
+pub fn subdivision_name(code: &str) -> Option<String> {
+    if code.is_empty() {
+        return None;
+    }
+    match get_cache_iso_3166_2()?.lock() {
+        Ok(map) => map.get(code).cloned(),
+        Err(err) => {
+            warn!("Unable to get iso-3166-2 mapping list from shared memory: {}", err);
+            None
+        }
+    }
+}
+
+/// Values of a station that is about to be added
+#[derive(Clone, Debug, PartialEq)]
+pub struct NewStationFields {
+    pub tags: String,
+    pub language: String,
+    pub languagecodes: String,
+    pub iso_3166_2: Option<String>,
+}
+
+/// Normalize the values of a new station the same way as `normalize_station`
+/// does it later, so a new station does not change with its first check.
+pub fn normalize_new_station_fields(
+    fields: NewStationFields,
+    tables: &ReplaceTables,
+) -> NewStationFields {
+    let language = replace_languages(&fields.language, tables);
+    let (language, languagecodes) =
+        normalize_language_fields(&language, &fields.languagecodes, tables);
+    NewStationFields {
+        tags: normalize_tags(&fields.tags, tables),
+        language,
+        languagecodes,
+        iso_3166_2: fields.iso_3166_2.map(|code| normalize_code(&code)),
+    }
+}
+
 /// Bring an url to its normalized form, empty if it is not a valid url
 pub fn normalize_url(url: &str) -> String {
     Url::parse(url).map(|u| u.to_string()).unwrap_or_default()
@@ -269,20 +344,8 @@ pub fn normalize_station(station: &mut DbStationItem, tables: &ReplaceTables) ->
         sources.push(ChangeSource::TagReplace);
     }
 
-    // Languages and codes depend on each other, repeat until nothing changes.
-    // It is stable after 2 rounds, the limit is only a safety net.
-    let mut language = station.language.clone();
-    let mut codes = station.languagecodes.clone();
-    for _ in 0..4 {
-        let language_new = add_languages_from_codes(&language, &codes, tables);
-        let codes_new = normalize_languagecodes(&codes, &language_new, tables);
-        let stable = language_new == language && codes_new == codes;
-        language = language_new;
-        codes = codes_new;
-        if stable {
-            break;
-        }
-    }
+    let (language, codes) =
+        normalize_language_fields(&station.language, &station.languagecodes, tables);
     if language != station.language || codes != station.languagecodes {
         station.set_language(language);
         station.set_languagecodes(codes);
@@ -295,6 +358,14 @@ pub fn normalize_station(station: &mut DbStationItem, tables: &ReplaceTables) ->
         station.set_homepage(homepage);
         station.set_url(url);
         sources.push(ChangeSource::UrlNormalize);
+    }
+
+    let countrycode = normalize_code(&station.countrycode);
+    let iso_3166_2 = station.iso_3166_2.as_deref().map(normalize_code);
+    if countrycode != station.countrycode || iso_3166_2 != station.iso_3166_2 {
+        station.set_countrycode(countrycode);
+        station.set_iso_3166_2(iso_3166_2);
+        sources.push(ChangeSource::CountryNormalize);
     }
 
     sources
@@ -598,6 +669,7 @@ mod tests {
             ChangeSource::TagReplace,
             ChangeSource::LanguageCode,
             ChangeSource::UrlNormalize,
+            ChangeSource::CountryNormalize,
         ];
         let joined = sources_to_string(&all);
         assert!(joined.len() <= SOURCE_MAX_LEN, "{}", joined.len());
@@ -680,6 +752,71 @@ mod tests {
         assert_eq!(s.languagecodes, "zh");
         let again = normalize_station(&mut s, &t);
         assert!(again.is_empty(), "{:?}", again);
+    }
+
+    #[test]
+    fn codes_are_uppercased() {
+        let t = tables();
+        let mut s = station();
+        s.countrycode = "at".to_string();
+        s.iso_3166_2 = Some(" at-9 ".to_string());
+        let sources = normalize_station(&mut s, &t);
+        assert_eq!(sources, vec![ChangeSource::CountryNormalize]);
+        assert_eq!(s.countrycode, "AT");
+        assert_eq!(s.iso_3166_2, Some("AT-9".to_string()));
+        let again = normalize_station(&mut s, &t);
+        assert!(again.is_empty(), "{:?}", again);
+
+        // a missing code stays missing, an empty one stays empty
+        let mut s = station();
+        assert!(normalize_station(&mut s, &t).is_empty());
+        assert_eq!(s.iso_3166_2, None);
+        s.iso_3166_2 = Some("".to_string());
+        assert!(normalize_station(&mut s, &t).is_empty());
+        assert_eq!(s.iso_3166_2, Some("".to_string()));
+    }
+
+    #[test]
+    fn static_entry_does_not_flap_with_lowercase_codes() {
+        let t = tables();
+        let mut current = station();
+        current.iso_3166_2 = Some("AT-9".to_string());
+        let mut entry = static_entry(&current);
+        entry.countrycode = "at".to_string();
+        entry.iso_3166_2 = Some("at-9".to_string());
+
+        let mut new = current.clone();
+        apply_value_sources(&mut new, None, false, Some(&entry));
+        normalize_station(&mut new, &t);
+        assert_eq!(new, current);
+        assert!(!static_entry_differs(&current, &entry, &t));
+    }
+
+    #[test]
+    fn new_station_is_normalized_like_an_existing_one() {
+        let t = tables();
+        let fields = normalize_new_station_fields(
+            NewStationFields {
+                tags: "rock,80's,music,pop".to_string(),
+                language: "deutsch,unknown".to_string(),
+                languagecodes: "EN".to_string(),
+                iso_3166_2: Some("at-9".to_string()),
+            },
+            &t,
+        );
+        assert_eq!(fields.tags, "80s,pop,rock");
+        assert_eq!(fields.language, "english,german");
+        assert_eq!(fields.languagecodes, "de,en");
+        assert_eq!(fields.iso_3166_2, Some("AT-9".to_string()));
+
+        // the check must not find anything to change afterwards
+        let mut s = station();
+        s.tags = fields.tags.clone();
+        s.language = fields.language.clone();
+        s.languagecodes = fields.languagecodes.clone();
+        s.iso_3166_2 = fields.iso_3166_2.clone();
+        let sources = normalize_station(&mut s, &t);
+        assert!(sources.is_empty(), "{:?}", sources);
     }
 
     #[test]

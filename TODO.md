@@ -74,7 +74,7 @@ first, the script does not build.
 | Id | Title | State |
 |---|---|---|
 | CS | Change source and sync fix | done and committed on the branch, some tests missing |
-| NORM | Normalize stations when they are added | decided, not started |
+| NORM | Normalize stations when they are added | done, pull path not tested |
 | V | Votes with time window | decided, not started |
 | FAV | Favourite lists across devices | decided, not started |
 | CTRY | Remove country name column | decided, not started |
@@ -87,7 +87,6 @@ first, the script does not build.
 | MISC | Smaller findings | not started |
 
 Suggested order: finish CS, then V, then FAV. CTRY, DOC, MET and BAK are independent.
-NORM is small and independent, it only builds on the rules of CS.
 MET-0 and MET-1 are small and useful early.
 
 ---
@@ -158,7 +157,7 @@ offline).
 ### CS-4: Bug in resethistory (done)
 
 `resethistory()` in `src/db/db_mysql/mod.rs` did insert the literal text `{}` as
-source. It writes `new` now. Not tested against a database. Rows that were
+source. It writes `new` now, tested with `cli reset-history`. Rows that were
 written with `{}` before are not repaired, run the reset again if needed.
 
 ### CS-5: country-normalize
@@ -208,64 +207,29 @@ the SQL makes `AT-9`, the next run is a change again.
   values are normalized at once instead of later. Accepted for this rouille
   endpoint.
 
-### NORM-1: Codes in the shared normalizers
+### What is done
 
-In `src/rules/mod.rs`:
+- `src/rules/mod.rs`: `normalize_code` (trim + uppercase) for `countrycode`
+  and `iso_3166_2` as a step of `normalize_station`, reported as source
+  `country-normalize`. `normalize_language_fields` and
+  `normalize_new_station_fields` are shared between the add path and
+  `normalize_station`.
+- `add_station_opt` normalizes tags, languages, language codes and
+  `iso_3166_2` before the insert. If the code is in the ISO 3166-2 list, the
+  name of the state comes from the list, otherwise the free text of the user
+  is kept.
+- `insert_station_by_change_internal` uppercases `countrycode` and
+  `iso_3166_2` of pulled changes. Change uuid and source of the other server
+  stay untouched. The import of backups (BAK-1) will use the same path.
+- Unit tests in `src/rules/mod.rs`, and `scripts/smoke-test-change-source.sh`
+  adds a station with lowercase codes and checks that it is normalized at
+  once and gets no second change by the cleanup.
 
-- `normalize_code(&str) -> String` (trim + uppercase), used for
-  `countrycode` and `iso_3166_2`. Keep `Some`/`None`, do not turn an empty
-  string into NULL.
-- New step in `normalize_station` for both codes, reported as new
-  `ChangeSource::CountryNormalize` (`country-normalize`). Put it after
-  `UrlNormalize` in the enum, so the order inside existing source strings
-  stays the same.
-- Move the language/code loop out of `normalize_station` into a pure
-  function `normalize_language_fields(language, codes, tables)`.
-- Function for the add path that takes only field values, e.g.
-  `normalize_new_station_fields(tags, language, languagecodes, iso_3166_2,
-  tables)`, built from `normalize_tags`, `replace_languages`,
-  `normalize_language_fields`, `normalize_code`.
+### NORM-1: Test the pull path
 
-Existing data: the hourly SQL `UPPER` already uppercased all stored codes,
-so the new step does not cause a mass change.
-
-### NORM-2: Normalize in add_station_opt
-
-- Add `tables: &ReplaceTables` to the signature (`src/db/db.rs`,
-  `src/db/db_mysql/mod.rs`), the caller in `src/api/mod.rs` passes
-  `ReplaceTables::from_config()` (the API process loads the tables already,
-  see `src/api/data/api_config.rs`).
-- Run tags, language, language codes and `iso_3166_2` through the function
-  of NORM-1 before the insert, after the existing `fix_multi_field`.
-- `state`: if the normalized `iso_3166_2` is in `get_cache_iso_3166_2()`
-  (keys are uppercase, e.g. `AT-9`), take the name from there, otherwise the
-  free text of the user. This is what the cleanup does one hour later anyway.
-- Urls stay as they are, `fix_url` returns the normalized form already.
-
-### NORM-3: Uppercase codes on pull
-
-`insert_station_by_change_internal` (`src/db/db_mysql/mod.rs`, insert and
-update): send `countrycode` and `iso_3166_2` through `rules::normalize_code`.
-Change uuid and source of the other server stay untouched. The import of
-backups (BAK-1) uses the same path and gets it for free.
-
-Stream headers and the static list are covered by NORM-1, because check and
-cleanup always call `normalize_station` after `apply_value_sources`.
-
-### NORM-4: Tests and docs
-
-- Unit tests in `src/rules/mod.rs`: codes are uppercased, reported as
-  `country-normalize` and stable on a second run; a static entry with `at-9`
-  against a station with `AT-9` does not differ (`static_entry_differs`);
-  `normalize_new_station_fields` with `Rock,POP`, language and code, `at-9`,
-  `languagecodes=GER` -> `ger`; add the new variant to
-  `all_sources_together_fit_into_column`.
-- `scripts/smoke-test-change-source.sh`: add with `iso_3166_2=at-9`, then
-  check at once that the station has `AT-9`, the state name and sorted
-  lowercase tags, and that `/json/stations/changed/<uuid>` has exactly one
-  entry with source `new`, also after a cleanup run.
-- `static/docs.hbs`: add `country-normalize` to the list of sources (section
-  "Old versions of stations"). `CHANGELOG.md` section Unreleased.
+The uppercase on pull is only compiled, not tested. Do it together with
+CS-3 (two servers): a change with `at-9` on an old server must arrive as
+`AT-9`.
 
 ### Not part of NORM
 

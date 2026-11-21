@@ -259,9 +259,15 @@ impl MysqlConnection {
                 insert_params.push(change.homepage.clone().into());
                 insert_params.push(change.favicon.clone().into());
                 insert_params.push(change.country.clone().into());
-                insert_params.push(change.countrycode.clone().into());
+                insert_params.push(crate::rules::normalize_code(&change.countrycode).into());
                 insert_params.push(change.state.clone().into());
-                insert_params.push(change.iso_3166_2.clone().into());
+                insert_params.push(
+                    change
+                        .iso_3166_2
+                        .as_deref()
+                        .map(crate::rules::normalize_code)
+                        .into(),
+                );
                 insert_params.push(fix_multi_field(&change.language).into());
                 insert_params.push(fix_multi_field(&change.tags).into());
                 insert_params.push(change.changeuuid.clone().into());
@@ -301,9 +307,9 @@ impl MysqlConnection {
                         "homepage" => &change.homepage,
                         "favicon" => &change.favicon,
                         "country" => &change.country,
-                        "countrycode" => &change.countrycode,
+                        "countrycode" => crate::rules::normalize_code(&change.countrycode),
                         "subcountry" => &change.state,
-                        "iso_3166_2" => &change.iso_3166_2,
+                        "iso_3166_2" => change.iso_3166_2.as_deref().map(crate::rules::normalize_code),
                         "language" => fix_multi_field(&change.language),
                         "tags" => fix_multi_field(&change.tags),
                         "changeuuid" => &change.changeuuid,
@@ -386,6 +392,7 @@ impl DbConnectionWrite for MysqlConnection {
         geo_lat: Option<f64>,
         geo_long: Option<f64>,
         max_url_len: usize,
+        tables: &crate::rules::ReplaceTables,
     ) -> Result<String> {
         let mut transaction = self.pool.start_transaction(TxOpts::default())?;
 
@@ -432,6 +439,24 @@ impl DbConnectionWrite for MysqlConnection {
             )))?;
         }
 
+        // normalize like the check does it later, so the first version
+        // of a station is already the cleaned up one
+        let fields = crate::rules::normalize_new_station_fields(
+            crate::rules::NewStationFields {
+                tags: fix_multi_field(&tags.unwrap_or_default()),
+                language: fix_multi_field(&language.unwrap_or_default()),
+                languagecodes: fix_multi_field(&languagecodes.unwrap_or_default()),
+                iso_3166_2,
+            },
+            tables,
+        );
+        // a known subdivision code decides the name of the state
+        let state = fields
+            .iso_3166_2
+            .as_deref()
+            .and_then(crate::rules::subdivision_name)
+            .unwrap_or(state.unwrap_or_default());
+
         let stationuuid = Uuid::new_v4().as_hyphenated().to_string();
         let changeuuid = Uuid::new_v4().as_hyphenated().to_string();
         let params = params! {
@@ -441,11 +466,11 @@ impl DbConnectionWrite for MysqlConnection {
             "favicon" => favicon.unwrap_or_default(),
             "country" => country,
             "countrycode" => countrycode,
-            "state" => state.unwrap_or_default(),
-            "iso_3166_2" => iso_3166_2,
-            "language" => fix_multi_field(&language.unwrap_or_default()),
-            "languagecodes" => fix_multi_field(&languagecodes.unwrap_or_default()),
-            "tags" => fix_multi_field(&tags.unwrap_or_default()),
+            "state" => state,
+            "iso_3166_2" => fields.iso_3166_2,
+            "language" => fields.language,
+            "languagecodes" => fields.languagecodes,
+            "tags" => fields.tags,
             "changeuuid" => changeuuid,
             "stationuuid" => stationuuid.clone(),
             "geo_lat" => geo_lat,

@@ -28,7 +28,7 @@ pub trait DbConnectionWrite {
     fn increase_clicks(&self, ip: &str, station: &DbStationItem, seconds: u64) -> Result<bool>;
 
     fn add_station_opt(&self, name: Option<String>, url: Option<String>, homepage: Option<String>, favicon: Option<String>,
-        countrycode: Option<String>, state: Option<String>, iso_3166_2: Option<String>, language: Option<String>, languagecodes: Option<String>, tags: Option<String>, geo_lat: Option<f64>, geo_long: Option<f64>, max_url_len: usize) -> Result<String>;
+        countrycode: Option<String>, state: Option<String>, iso_3166_2: Option<String>, language: Option<String>, languagecodes: Option<String>, tags: Option<String>, geo_lat: Option<f64>, geo_long: Option<f64>, max_url_len: usize, tables: &crate::rules::ReplaceTables) -> Result<String>;
     fn insert_streaming_servers(&mut self, items: Vec<DbStreamingServerNew>) -> Result<()>;
     fn update_streaming_servers(&mut self, items: Vec<DbStreamingServer>) -> Result<()>;
 

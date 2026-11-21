@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * WORKER: warning if a favicon set by stream headers or static update list can not be loaded
 
 ### Changed
+* API: new stations are normalized when they are added (tags, languages, language codes, iso_3166_2, state), not with the first check or cleanup
+* WORKER: country codes and subdivision codes from stream headers and static update list are uppercased, source `country-normalize`
+* SYNC: country codes and subdivision codes of pulled changes are uppercased
 * WORKER: static update list creates regular changes instead of rewriting the history
 * WORKER: stream headers of the owner have priority over the static update list
 * WORKER: values of the static update list are normalized like all other values (replace tables)
