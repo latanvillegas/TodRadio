@@ -693,10 +693,10 @@ not broken, but most users can not play it.
 - The favicon steps of the check (`src/check/check.rs`) and the pull
   (`src/pull/mod.rs`) send `radiobrowser-api-rust/<version>`, a different
   name, not configurable.
-- A stream can send the header `icy-do-not-index: 1`. It is stored with the
-  check (`DoNotIndex`), and `update_station_with_check_data` then does not
-  update the station as working. Not checked what a user sees for such a
-  station, and it is not explained in the docs for operators.
+- A stream can send the header `icy-do-not-index: 1` together with
+  `icy-index-metadata: 1`. `update_station_with_check_data`
+  (`src/db/db_mysql/mod.rs`) then deletes the station. Read in the code, not
+  tested. This is the explicit way for an operator to leave the index.
 
 ### BOT-1: One user agent with an url
 
