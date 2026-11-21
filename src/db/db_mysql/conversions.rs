@@ -109,6 +109,7 @@ impl From<Row> for StationHistoryItem {
             homepage:                    row.take_opt("Homepage").unwrap_or(Ok("".to_string())).unwrap_or("".to_string()),
             geo_lat:                     row.take_opt("GeoLat").transpose().unwrap_or(None),
             geo_long:                    row.take_opt("GeoLong").transpose().unwrap_or(None),
+            source:                      row.take_opt("Source").unwrap_or(Ok("".to_string())).unwrap_or("".to_string()),
         }
     }
 }

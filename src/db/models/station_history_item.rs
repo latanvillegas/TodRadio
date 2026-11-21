@@ -22,4 +22,5 @@ pub struct StationHistoryItem {
     pub lastchangetime_iso8601: Option<DateTime<Utc>>,
     pub geo_lat: Option<f64>,
     pub geo_long: Option<f64>,
+    pub source: String,
 }

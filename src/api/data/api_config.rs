@@ -27,6 +27,9 @@ pub struct ApiConfig {
     pub cache_ttl: u64,
     pub language_replace_filepath: String,
     pub language_to_code_filepath: String,
+    /// Hash over the content of the loaded replace tables.
+    /// Servers with the same hash do the same automatic replacements.
+    pub replace_tables_hash: String,
 }
 
 impl ApiConfig {
@@ -100,6 +103,7 @@ impl ApiConfig {
             "language_to_code_filepath",
             &config.language_to_code_filepath,
         )?;
+        xml.elem_text("replace_tables_hash", &config.replace_tables_hash)?;
         xml.end_elem()?;
         xml.close()?;
         xml.flush()?;
@@ -150,6 +154,7 @@ impl From<Config> for ApiConfig {
             server_country_code: item.server_country_code,
             language_replace_filepath: item.language_replace_filepath,
             language_to_code_filepath: item.language_to_code_filepath,
+            replace_tables_hash: crate::rules::ReplaceTables::from_config().hash(),
         }
     }
 }

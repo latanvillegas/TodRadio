@@ -5,6 +5,10 @@ use crate::{
         DbConnectionWrite,
         models::{DbStationItem, DbStationItemEditor},
     },
+    rules::{
+        ReplaceTables, apply_value_sources, normalize_station, sources_to_string,
+        static_entry_differs, warn_once,
+    },
 };
 use anyhow::Result;
 use std::collections::HashMap;
@@ -170,6 +174,11 @@ where
     Ok(list_to_delete)
 }
 
+/// Apply the static list of station corrections (db.radio-browser.info).
+///
+/// A station is only written if the entry really changes something,
+/// which creates a regular change with source "static-db".
+/// Stations that are maintained by their owner with stream headers are skipped.
 pub fn update_stations_by_uuid<C>(conn: &mut C) -> Result<()>
 where
     C: DbConnection + DbConnectionWrite,
@@ -191,10 +200,57 @@ where
 
     let len: usize = uuid_list_to_update.len();
     debug!("update_stations_by_uuid() Found stations: {}", len);
-    for station in uuid_list_to_update {
-        conn.update_station_editor(&station)?;
+    let tables = ReplaceTables::from_config();
+    let mut changed: usize = 0;
+    let mut skipped: usize = 0;
+    let mut failed: usize = 0;
+    for chunk in uuid_list_to_update.chunks(500) {
+        let uuids: Vec<String> = chunk.iter().map(|i| i.stationuuid.clone()).collect();
+        let stations: HashMap<String, DbStationItem> = conn
+            .get_stations_by_uuid(uuids)?
+            .into_iter()
+            .map(|station| (station.stationuuid.clone(), station))
+            .collect();
+        for entry in chunk {
+            let current = match stations.get(&entry.stationuuid) {
+                Some(current) => current,
+                None => continue,
+            };
+            let header_owned = current.has_extended_info == Some(true);
+            let mut new = current.clone();
+            let outcome = apply_value_sources(&mut new, None, header_owned, Some(entry));
+            if outcome.static_skipped {
+                skipped += 1;
+                if warn_once(&format!("static-skipped:{}", current.stationuuid)) {
+                    warn!(
+                        "Station {} '{}' is in the static update list, but its owner sets the values with stream headers. The static entry is ignored. (values differ: {})",
+                        current.stationuuid,
+                        current.name,
+                        static_entry_differs(current, entry, &tables)
+                    );
+                }
+                continue;
+            }
+            let mut sources = outcome.sources;
+            sources.extend(normalize_station(&mut new, &tables));
+            if new != *current {
+                match conn.update_station_auto(&new, &sources_to_string(&sources)) {
+                    Ok(_) => changed += 1,
+                    Err(err) => {
+                        failed += 1;
+                        error!(
+                            "update_stations_by_uuid: failed to update station {}: {:#}",
+                            current.stationuuid, err
+                        );
+                    }
+                }
+            }
+        }
     }
-    debug!("update_stations_by_uuid() update of {} done", len);
+    debug!(
+        "update_stations_by_uuid() done: {} in list, {} changed, {} skipped (stream headers), {} failed",
+        len, changed, skipped, failed
+    );
     Ok(())
 }
 

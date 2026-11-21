@@ -43,6 +43,10 @@ pub struct StationHistoryCurrent {
     pub lastchangetime_iso8601: Option<DateTime<Utc>>,
     pub geo_lat: Option<f64>,
     pub geo_long: Option<f64>,
+    /// Trigger of the change, multiple values are split by comma.
+    /// Not sent by older servers.
+    #[serde(default)]
+    pub source: Option<String>,
 }
 
 impl From<StationHistoryV0> for StationHistoryCurrent {
@@ -73,6 +77,7 @@ impl From<StationHistoryV0> for StationHistoryCurrent {
             lastchangetime_iso8601,
             geo_lat: None,
             geo_long: None,
+            source: None,
         }
     }
 }
@@ -105,6 +110,7 @@ impl From<&StationHistoryV0> for StationHistoryCurrent {
             lastchangetime_iso8601,
             geo_lat: None,
             geo_long: None,
+            source: None,
         }
     }
 }
@@ -151,6 +157,9 @@ impl StationHistoryCurrent {
             if let Some(geo_long) = &entry.geo_long {
                 xml.attr_esc("geo_long", &geo_long.to_string())?;
             }
+            if let Some(source) = &entry.source {
+                xml.attr_esc("source", source)?;
+            }
             xml.end_elem()?;
         }
         xml.end_elem()?;
@@ -185,6 +194,7 @@ impl From<StationHistoryItem> for StationHistoryCurrent {
             lastchangetime_iso8601: item.lastchangetime_iso8601,
             geo_lat: item.geo_lat,
             geo_long: item.geo_long,
+            source: Some(item.source),
         }
     }
 }

@@ -151,6 +151,8 @@ pub fn load_all_extra_configs(config: &Config) -> anyhow::Result<()> {
             &config.streams_to_update_filepath, err
         ),
     }
+    // lists may have changed, report problems with them again
+    crate::rules::reset_warnings();
     Ok(())
 }
 

@@ -565,5 +565,13 @@ r#"ALTER TABLE StreamingServers DROP COLUMN Location;"#);
 r#"ALTER TABLE StreamingServers ADD COLUMN Software VARCHAR(200) NULL;"#,
 r#"ALTER TABLE StreamingServers DROP COLUMN Software;"#);
 
+    migrations.add_migration("20261121_200000_Change_StationHistory_Source",
+r#"ALTER TABLE StationHistory MODIFY COLUMN Source VARCHAR(200) NOT NULL DEFAULT "new";"#,
+r#"ALTER TABLE StationHistory MODIFY COLUMN Source VARCHAR(100) NOT NULL DEFAULT "INITIAL";"#);
+
+    migrations.add_migration("20261121_200001_Rename_StationHistory_Source_Values",
+r#"UPDATE StationHistory SET Source=CASE Source WHEN "INITIAL" THEN "new" WHEN "AUTO" THEN "auto" WHEN "PULL" THEN "pull" ELSE Source END WHERE Source IN ("INITIAL","AUTO","PULL");"#,
+r#"UPDATE StationHistory SET Source=CASE Source WHEN "new" THEN "INITIAL" WHEN "auto" THEN "AUTO" WHEN "pull" THEN "PULL" ELSE Source END WHERE Source IN ("new","auto","pull");"#);
+
     Ok(migrations)
 }

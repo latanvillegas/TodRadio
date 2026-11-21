@@ -41,6 +41,7 @@ mod db;
 mod logger;
 mod pull;
 mod refresh;
+mod rules;
 
 #[derive(Debug, Clone)]
 enum MainError {

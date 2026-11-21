@@ -5,6 +5,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+* API: field `source` in station changes, tells what did trigger the change
+* API: field `replace_tables_hash` in config
+* WORKER: warning if an entry of the static update list is ignored because the owner sets stream headers
+* WORKER: warning if a favicon set by stream headers or static update list can not be loaded
+
+### Changed
+* WORKER: static update list creates regular changes instead of rewriting the history
+* WORKER: stream headers of the owner have priority over the static update list
+* WORKER: values of the static update list are normalized like all other values (replace tables)
+* WORKER: change uuid of automatic changes is derived from the content, same change on multiple servers gets the same uuid
+* SYNC: source of pulled changes is kept
+* DB: sources in station history renamed: INITIAL -> new, AUTO -> auto, PULL -> pull
+
+### Fixed
+* Language of a language code does not depend on hashmap ordering anymore
 
 ## [0.7.43] 2026-02-05
 ### Added

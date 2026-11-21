@@ -143,7 +143,7 @@ impl MysqlConnection {
         source: &str,
     ) -> Result<()> {
         if stationuuids.len() > 0 {
-            let mut insert_params: Vec<Value> = vec![];
+            let mut insert_params: Vec<Value> = vec![source.into()];
             let mut insert_query = vec![];
             for stationuuid in stationuuids {
                 insert_params.push(stationuuid.into());
@@ -151,8 +151,7 @@ impl MysqlConnection {
             }
             let query = format!(
                 r#"INSERT INTO StationHistory(Name,Url,Homepage,Favicon,CountryCode,SubCountry,Language,LanguageCodes,CountrySubdivisionCode,Tags,Votes,Creation,StationUuid,ChangeUuid,GeoLat,GeoLong,Source)
-                                                       SELECT Name,Url,Homepage,Favicon,CountryCode,SubCountry,Language,LanguageCodes,CountrySubdivisionCode,Tags,Votes,Creation,StationUuid,ChangeUuid,GeoLat,GeoLong,"{}" FROM Station WHERE StationUuid IN ({})"#,
-                source,
+                                                       SELECT Name,Url,Homepage,Favicon,CountryCode,SubCountry,Language,LanguageCodes,CountrySubdivisionCode,Tags,Votes,Creation,StationUuid,ChangeUuid,GeoLat,GeoLong,? FROM Station WHERE StationUuid IN ({})"#,
                 insert_query.join(",")
             );
             transaction.exec_drop(query, insert_params)?;
@@ -457,7 +456,7 @@ impl DbConnectionWrite for MysqlConnection {
         MysqlConnection::backup_stations_by_uuid(
             &mut transaction,
             &(vec![stationuuid.clone()]),
-            "INITIAL",
+            crate::rules::SOURCE_NEW,
         )?;
         transaction.commit()?;
 
@@ -674,71 +673,6 @@ impl DbConnectionWrite for MysqlConnection {
         transaction.commit()?;
         Ok(())
     }
-    fn update_station_editor(&mut self, station: &DbStationItemEditor) -> Result<()> {
-        trace!("update_station_editor({})", station.stationuuid);
-        let mut transaction = self.pool.start_transaction(TxOpts::default())?;
-        let query = r#"UPDATE Station SET
-                Name=:name,
-                Homepage=:homepage,
-                Url=:url,
-                Favicon=:favicon,
-                Tags=:tags,
-                LanguageCodes=:languagecodes,
-                CountryCode=:countrycode,
-                CountrySubdivisionCode=:countrysubdivisioncode,
-                GeoLat=:geolat,
-                GeoLong=:geolong
-            WHERE
-                StationUuid=:stationuuid"#;
-        transaction.exec_drop(
-            query,
-            params! {
-                "name" => &station.name,
-                "homepage" => &station.homepage,
-                "url" => &station.url,
-                "favicon" => &station.favicon,
-                "tags" => &station.tags,
-                "languagecodes" => &station.languagecodes,
-                "countrycode" => &station.countrycode,
-                "countrysubdivisioncode" => &station.iso_3166_2,
-                "geolat" => &station.geo_lat,
-                "geolong" => &station.geo_long,
-                "stationuuid" => &station.stationuuid,
-            },
-        )?;
-        let query = r#"UPDATE StationHistory SET
-                Name=:name,
-                Homepage=:homepage,
-                Url=:url,
-                Favicon=:favicon,
-                Tags=:tags,
-                LanguageCodes=:languagecodes,
-                CountryCode=:countrycode,
-                CountrySubdivisionCode=:countrysubdivisioncode,
-                GeoLat=:geolat,
-                GeoLong=:geolong
-            WHERE
-                StationUuid=:stationuuid"#;
-        transaction.exec_drop(
-            query,
-            params! {
-                "name" => &station.name,
-                "homepage" => &station.homepage,
-                "url" => &station.url,
-                "favicon" => &station.favicon,
-                "tags" => &station.tags,
-                "languagecodes" => &station.languagecodes,
-                "countrycode" => &station.countrycode,
-                "countrysubdivisioncode" => &station.iso_3166_2,
-                "geolat" => &station.geo_lat,
-                "geolong" => &station.geo_long,
-                "stationuuid" => &station.stationuuid,
-            },
-        )?;
-        transaction.commit()?;
-        Ok(())
-    }
-
     fn update_station_auto(&mut self, station: &DbStationItem, reason: &str) -> Result<()> {
         trace!("update_station_auto({})", station.stationuuid);
         let query = r#"UPDATE Station SET
@@ -773,7 +707,9 @@ impl DbConnectionWrite for MysqlConnection {
                 "geolat" => &station.geo_lat,
                 "geolong" => &station.geo_long,
                 "stationuuid" => &station.stationuuid,
-                "changeuuid" => Uuid::new_v4().as_hyphenated().to_string(),
+                // derived from previous change and new content, so that other
+                // servers calculate the same uuid for the same change
+                "changeuuid" => crate::rules::derive_change_uuid(&station.changeuuid, station),
             },
         )?;
         MysqlConnection::backup_stations_by_uuid(
@@ -976,7 +912,31 @@ impl DbConnectionWrite for MysqlConnection {
             &mut transaction,
             list_station_changes,
         )?;
-        MysqlConnection::backup_stations_by_uuid(&mut transaction, &list_ids, source)?;
+        // Keep the source the other server did send with the change (display only).
+        // If a station was changed multiple times, the last change counts.
+        let mut source_by_station: HashMap<&str, String> = HashMap::new();
+        for change in list_station_changes {
+            let change_source = change
+                .source
+                .as_deref()
+                .and_then(crate::rules::sanitize_remote_source)
+                .unwrap_or_else(|| source.to_string());
+            source_by_station.insert(change.stationuuid.as_str(), change_source);
+        }
+        let mut ids_by_source: HashMap<String, Vec<String>> = HashMap::new();
+        for stationuuid in list_ids.iter() {
+            let change_source = source_by_station
+                .get(stationuuid.as_str())
+                .cloned()
+                .unwrap_or_else(|| source.to_string());
+            ids_by_source
+                .entry(change_source)
+                .or_default()
+                .push(stationuuid.clone());
+        }
+        for (change_source, ids) in ids_by_source.iter() {
+            MysqlConnection::backup_stations_by_uuid(&mut transaction, ids, change_source)?;
+        }
 
         transaction.commit()?;
         Ok(list_ids)
@@ -2297,6 +2257,7 @@ impl DbConnection for MysqlConnection {
                 Language,Votes,
                 LanguageCodes,
                 GeoLat,GeoLong,
+                Source,
                 Creation,
                 Date_Format(Creation,'%Y-%m-%d %H:%i:%s') AS CreationFormated
                 from StationHistory WHERE 1=:mynumber {changeuuid_str} {stationuuid} ORDER BY StationChangeID ASC LIMIT {limit}", changeuuid_str = changeuuid_str, stationuuid = stationuuid_str, limit = limit);

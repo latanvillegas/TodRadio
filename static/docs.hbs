@@ -2590,6 +2590,21 @@ stepuuid,parent_stepuuid,checkuuid,stationuuid,url,urltype,error,creation_iso860
       <p class="lead">A list of old versions of stations from the last 30 days, and you can also retrieve the history of
         a single station by its ID. They are not visible through any other API calls.
         Station ID can be an ID or a station UUID, supported output formats: JSON, XML, CSV</p>
+      <p>Every entry has a field <code>source</code> that tells what did trigger the change. If a change had
+        multiple triggers, they are split by comma. Possible values:</p>
+      <ul>
+        <li><code>new</code>: station was added</li>
+        <li><code>stream-header</code>: the owner of the stream did set http headers, that were read by the check</li>
+        <li><code>static-db</code>: entry in the list of manual corrections (db.radio-browser.info)</li>
+        <li><code>favicon-check</code>: favicon was removed, because it could not be loaded</li>
+        <li><code>favicon-extract</code>: favicon was extracted from the homepage</li>
+        <li><code>language-replace</code>: language was replaced by the language replace table</li>
+        <li><code>tag-replace</code>: tags were replaced by the tag replace table, lowercased or sorted</li>
+        <li><code>language-code</code>: language and language codes were aligned with each other</li>
+        <li><code>url-normalize</code>: url or homepage was brought to its normalized form</li>
+        <li><code>pull</code>: change from another server, that did not send a source</li>
+        <li><code>auto</code>: automatic change from before the detailed sources did exist</li>
+      </ul>
       <hr class="my-4">
       <div class="h5">Syntax:</div>
       <div class="syntax">
@@ -2962,7 +2977,8 @@ stepuuid,parent_stepuuid,checkuuid,stationuuid,url,urltype,error,creation_iso860
     "check_pause_seconds": 60,
     "api_threads": 5,
     "cache_type": "redis",
-    "cache_ttl": 60
+    "cache_ttl": 60,
+    "replace_tables_hash": "e1bdfcb311f0d95e"
 
 }
         </pre>
@@ -2995,6 +3011,7 @@ stepuuid,parent_stepuuid,checkuuid,stationuuid,url,urltype,error,creation_iso860
   &lt;api_threads&gt;5&lt;/api_threads&gt;
   &lt;cache_type&gt;redis&lt;/cache_type&gt;
   &lt;cache_ttl&gt;60&lt;/cache_ttl&gt;
+  &lt;replace_tables_hash&gt;e1bdfcb311f0d95e&lt;/replace_tables_hash&gt;
 &lt;/config&gt;
         </pre>
       </div>

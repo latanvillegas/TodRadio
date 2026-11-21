@@ -1,14 +1,19 @@
 use crate::check::diff_calc::DiffCalc;
 use crate::check::favicon::get_best_icon;
-use crate::config::get_cache_language_replace;
-use crate::config::get_cache_language_to_code;
-use crate::config::get_cache_tags_replace;
+use crate::config::get_station_list_to_update;
 use crate::db::DbConnection;
 use crate::db::DbConnectionWrite;
 use crate::db::models::DbStationItem;
+use crate::db::models::DbStationItemEditor;
 use crate::db::models::DbStreamingServerNew;
 use crate::db::models::StationCheckItemNew;
 use crate::db::models::StationCheckStepItemNew;
+use crate::rules::ChangeSource;
+use crate::rules::ReplaceTables;
+use crate::rules::apply_value_sources;
+use crate::rules::normalize_station;
+use crate::rules::sources_to_string;
+use crate::rules::warn_once;
 use anyhow::Result;
 use av_stream_info_rust;
 use av_stream_info_rust::StreamResult;
@@ -27,6 +32,10 @@ pub struct StationOldNew {
     pub station: DiffCalc<DbStationItem>,
     pub check: StationCheckItemNew,
     pub steps: Vec<StationCheckStepItemNew>,
+    /// Triggers that did change the station in this check
+    pub sources: Vec<ChangeSource>,
+    /// Favicon was set by stream headers or static list, do not remove it
+    pub favicon_pinned: bool,
 }
 
 /// returns list of
@@ -122,6 +131,8 @@ fn dbcheck_internal(
             station: diff,
             check,
             steps,
+            sources: vec![],
+            favicon_pinned: false,
         },
         None => {
             let check = StationCheckItemNew::broken(
@@ -134,6 +145,8 @@ fn dbcheck_internal(
                 station: diff,
                 check,
                 steps,
+                sources: vec![],
+                favicon_pinned: false,
             }
         }
     }
@@ -179,12 +192,16 @@ where
         .timeout(Duration::from_secs(timeout))
         .build()?;
 
-    let languages_cache: HashMap<String, String> = match get_cache_language_replace() {
+    let tables = ReplaceTables::from_config();
+    let static_list: HashMap<String, DbStationItemEditor> = match get_station_list_to_update() {
         Some(mutex) => match mutex.lock() {
-            Ok(map) => map.clone(),
+            Ok(list) => list
+                .iter()
+                .map(|item| (item.stationuuid.clone(), item.clone()))
+                .collect(),
             Err(err) => {
                 warn!(
-                    "Unable to get language mapping cache from shared memory: {}",
+                    "Unable to get station update list from shared memory: {}",
                     err
                 );
                 HashMap::new()
@@ -192,41 +209,6 @@ where
         },
         None => HashMap::new(),
     };
-
-    let tags_cache: HashMap<String, String> = match get_cache_tags_replace() {
-        Some(mutex) => match mutex.lock() {
-            Ok(map) => map.clone(),
-            Err(err) => {
-                warn!(
-                    "Unable to get tag mapping cache from shared memory: {}",
-                    err
-                );
-                HashMap::new()
-            }
-        },
-        None => HashMap::new(),
-    };
-
-    let language_to_code_cache: HashMap<String, String> = match get_cache_language_to_code() {
-        Some(mutex) => match mutex.lock() {
-            Ok(map) => map.clone(),
-            Err(err) => {
-                warn!(
-                    "Unable to get language mapping cache from shared memory: {}",
-                    err
-                );
-                HashMap::new()
-            }
-        },
-        None => HashMap::new(),
-    };
-
-    let mut code_to_language_cache: HashMap<String, String> = HashMap::new();
-    for (key, value) in language_to_code_cache.iter() {
-        code_to_language_cache
-            .entry(value.clone())
-            .or_insert(key.clone());
-    }
 
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(concurrency)
@@ -239,44 +221,24 @@ where
                 dbcheck_internal(diff, source, check_user_agent, timeout, max_depth, retries)
             })
             .map(|mut diff| {
-                if diff.check.metainfo_overrides_database {
+                // value sources: stream headers of the owner win over the static list
+                let header = if diff.check.metainfo_overrides_database {
                     debug!("override station: uuid='{}'", diff.station.new.stationuuid);
-                    if let Some(name) = diff.check.name.clone() {
-                        diff.station.new.set_name(name);
-                    }
-                    if let Some(homepage) = diff.check.homepage.clone() {
-                        diff.station.new.set_homepage(homepage);
-                    }
-                    if let Some(loadbalancer) = diff.check.loadbalancer.clone() {
-                        diff.station.new.set_url(loadbalancer);
-                    }
-                    if let Some(countrycode) = diff.check.countrycode.clone() {
-                        diff.station.new.set_countrycode(countrycode);
-                    }
-                    if diff.check.countrysubdivisioncode.is_some() {
-                        diff.station.new.set_iso_3166_2(
-                            diff.check
-                                .countrysubdivisioncode
-                                .clone()
-                                .map(|s| s.to_uppercase().to_string()),
-                        );
-                    }
-                    if let Some(tags) = diff.check.tags.clone() {
-                        diff.station.new.set_tags(tags);
-                    }
-                    if let Some(favicon) = diff.check.favicon.clone() {
-                        diff.station.new.set_favicon(favicon);
-                    }
-                    if diff.check.geo_lat.is_some() {
-                        diff.station.new.geo_lat = diff.check.geo_lat.clone();
-                    }
-                    if diff.check.geo_long.is_some() {
-                        diff.station.new.geo_long = diff.check.geo_long.clone();
-                    }
-                    if let Some(languagecodes) = diff.check.languagecodes.clone() {
-                        diff.station.new.set_languagecodes(languagecodes);
-                    }
-                }
+                    Some(&diff.check)
+                } else {
+                    None
+                };
+                // if the check failed, keep what is known from earlier checks
+                let header_owned = if diff.check.check_ok {
+                    diff.check.metainfo_overrides_database
+                } else {
+                    diff.station.old.has_extended_info == Some(true)
+                };
+                let static_entry = static_list.get(&diff.station.new.stationuuid);
+                let outcome =
+                    apply_value_sources(&mut diff.station.new, header, header_owned, static_entry);
+                diff.sources.extend(outcome.sources);
+                diff.favicon_pinned = outcome.favicon_pinned;
                 diff
             })
             .map(|mut diff| {
@@ -295,13 +257,25 @@ where
                         }
                         Err(_) => true,
                     };
-                    if remove {
+                    if remove && diff.favicon_pinned {
+                        // the favicon is set by stream headers or the static list,
+                        // removing it would only make it come back with the next run
+                        if warn_once(&format!("favicon-pinned:{}", diff.station.new.stationuuid)) {
+                            warn!(
+                                "Favicon of station {} '{}' could not be loaded, but it is set by stream headers or the static list: '{}'",
+                                diff.station.new.stationuuid,
+                                diff.station.new.name,
+                                diff.station.new.favicon
+                            );
+                        }
+                    } else if remove {
                         trace!(
                             "removed favicon {} '{}'",
                             diff.station.new.stationuuid, diff.station.new.favicon
                         );
                         // reset favicon, it could not be loaded
                         diff.station.new.set_favicon(String::new());
+                        diff.sources.push(ChangeSource::FaviconCheck);
                     }
                 }
                 diff
@@ -320,6 +294,7 @@ where
                         );
                         if let Some(icon) = icon {
                             diff.station.new.set_favicon(icon.url.to_string());
+                            diff.sources.push(ChangeSource::FaviconExtract);
                             trace!(
                                 "added favicon {} '{}'",
                                 diff.station.new.stationuuid, diff.station.new.favicon
@@ -330,111 +305,8 @@ where
                 diff
             })
             .map(|mut diff| {
-                let lang_copy = diff.station.new.language.clone();
-                let mut lang_trimmed: Vec<&str> = lang_copy
-                    .split(",")
-                    .by_ref()
-                    .map(|item| item.trim())
-                    .filter(|item| !item.is_empty())
-                    .map(|item| match languages_cache.get(&item.to_string()) {
-                        Some(item_replaced) => {
-                            trace!("replace '{}' -> '{}'", item, item_replaced);
-                            item_replaced
-                        }
-                        None => item,
-                    })
-                    .map(|item| item.trim())
-                    .filter(|item| !item.is_empty())
-                    .collect();
-
-                for code in diff.station.old.languagecodes.split(",") {
-                    trace!("try to map language code {}", code);
-                    let code = code.to_lowercase();
-                    let language = code_to_language_cache.get(&code);
-                    match language {
-                        Some(language) => {
-                            trace!("mapping code to language {} -> {}", code, language);
-                            lang_trimmed.push(&language);
-                        }
-                        None => {}
-                    };
-                }
-
-                lang_trimmed.sort();
-                lang_trimmed.dedup();
-
-                diff.station.new.set_language(lang_trimmed.join(","));
-                diff
-            })
-            .map(|mut diff| {
-                let tags_copy = diff.station.new.tags.to_lowercase().clone();
-                let mut tags_trimmed: Vec<&str> = tags_copy
-                    .split(",")
-                    .by_ref()
-                    .map(|item| item.trim())
-                    .filter(|item| !item.is_empty())
-                    .map(|item| match tags_cache.get(&item.to_string()) {
-                        Some(item_replaced) => {
-                            trace!("replace '{}' -> '{}'", item, item_replaced);
-                            item_replaced
-                        }
-                        None => item,
-                    })
-                    .map(|item| item.trim())
-                    .filter(|item| !item.is_empty())
-                    .collect();
-                tags_trimmed.sort();
-                tags_trimmed.dedup();
-                diff.station.new.set_tags(tags_trimmed.join(","));
-                diff
-            })
-            .map(|mut diff| {
-                let language = diff.station.new.language.clone();
-                // convert each language to code
-                let lang_trimmed: Vec<&str> = language
-                    .split(",")
-                    .by_ref()
-                    .map(|item| item.trim())
-                    .filter(|item| !item.is_empty())
-                    .filter_map(|item| {
-                        let detected = language_to_code_cache.get(item);
-                        detected
-                    })
-                    .map(|item| item.as_ref())
-                    .collect();
-                let mut lang_trimmed: Vec<String> =
-                    lang_trimmed.into_iter().map(|x| x.to_lowercase()).collect();
-                lang_trimmed.sort();
-                lang_trimmed.dedup();
-                let codes = diff.station.new.languagecodes.to_lowercase().clone();
-                // cleanup current codes
-                let codes_trimmed: Vec<&str> = codes
-                    .split(",")
-                    .by_ref()
-                    .map(|item| item.trim())
-                    .filter(|item| !item.is_empty())
-                    .collect();
-                let mut codes_trimmed: Vec<String> = codes_trimmed
-                    .into_iter()
-                    .map(|item| item.to_lowercase())
-                    .collect();
-                codes_trimmed.extend(lang_trimmed);
-                codes_trimmed.sort();
-                codes_trimmed.dedup();
-                diff.station.new.set_languagecodes(codes_trimmed.join(","));
-                diff
-            })
-            .map(|mut diff| {
-                diff.station.new.set_homepage(
-                    Url::parse(&diff.station.new.homepage)
-                        .map(|u| u.to_string())
-                        .unwrap_or_default(),
-                );
-                diff.station.new.set_url(
-                    Url::parse(&diff.station.new.url)
-                        .map(|u| u.to_string())
-                        .unwrap_or_default(),
-                );
+                let sources = normalize_station(&mut diff.station.new, &tables);
+                diff.sources.extend(sources);
                 diff
             })
             .collect()
@@ -500,7 +372,7 @@ where
 {
     if result.station.changed() {
         debug!("changed {}", result.station.new.stationuuid);
-        conn.update_station_auto(&result.station.new, "AUTO")?;
+        conn.update_station_auto(&result.station.new, &sources_to_string(&result.sources))?;
     }
     let (_x, _y, inserted) = conn.insert_checks(vec![result.check])?;
     conn.insert_station_check_steps(&result.steps)?;
