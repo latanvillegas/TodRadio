@@ -1653,6 +1653,13 @@ different keys), and every key keeps its complete answer for `cache-ttl`.
 With the builtin cache this is memory of the API process without an upper
 limit, with redis it is memory of redis plus one copy per request.
 
+### Production
+
+The maintainer uses only redis as cache in production, not the builtin
+cache. Redis is configured to throw away entries by itself. So the cache
+does not grow inside the API process there, the peak per request is what
+counts.
+
 ### Conclusion
 
 The measurement fits to the crashes: with a memory limit near 500Mi three
@@ -1669,7 +1676,7 @@ Without code, at once:
 
 - Memory limit and threads must fit together: about 35 MB plus 175 MB per
   thread for the worst case. With 500Mi that is 2 threads (`threads`).
-- Do not use the builtin cache with a memory limit.
+- Do not use the builtin cache with a memory limit (not used in production).
 
 Small changes in the code:
 
@@ -1687,6 +1694,53 @@ The real solution:
 - When the station lists are ported to axum: stream the rows from the
   database to the client instead of building the whole answer in memory.
   Then `limit=100000` costs constant memory too.
+
+### Streaming: why it did not work so far, and how it could
+
+The maintainer tried streaming and it did not work with rouille and axum
+the way he uses them. Two reasons can be seen in the code of
+`src/api_axum/`:
+
+- The handlers build the complete answer as a `String` and return it.
+- `cache_layer` (`src/api_axum/cache.rs`) reads the complete body of every
+  answer into memory to store it (`to_bytes(body, usize::MAX)`). A
+  streaming handler behind this layer is collected again, so streaming has
+  no effect. A streamed endpoint must be in the router without the cache
+  (`uncached` in `src/api_axum/mod.rs`).
+
+Not built and not tested, this is how it should work with the versions in
+`Cargo.toml` (axum 0.8, crate `mysql`):
+
+- The database side can already deliver row by row: `exec_iter` returns an
+  iterator, only `get_list_from_query_result` collects it into a `Vec`.
+- axum can send a body from a stream (`Body::from_stream`).
+- The crate `mysql` is synchronous, so a thread reads the rows
+  (`spawn_blocking`), serializes one station at a time and puts pieces of
+  some KB into a channel with a small fixed size. The body of the answer
+  reads from that channel. If the client is slow, the thread waits, memory
+  stays constant.
+- An error in the middle can not change the status code anymore, the
+  answer just ends. Clients see invalid json. Acceptable?
+- rouille could stream too (`ResponseBody::from_reader`), but it is going
+  away, do not invest there.
+
+First step: a prototype for `/json/stations` in axum, measured with the
+same test as above.
+
+### Fewer copies, without streaming
+
+Useful also if streaming works, for the answers that stay in memory:
+
+- Convert and serialize in one pass: serialize an iterator that converts
+  `DbStationItem` to `Station` on the fly, instead of building a second
+  `Vec` first.
+- Serialize into a buffer with an estimated capacity instead of a `String`
+  that grows by doubling.
+- axum cache: the body is copied several times and stored as json inside
+  json (`CachedResponse`), which escapes every quote of a json answer. On a
+  hit it is parsed and copied again. Store content type and body as they
+  are.
+- Do not cache answers above a configurable size.
 
 ### Open
 
