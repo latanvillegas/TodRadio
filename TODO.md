@@ -101,7 +101,7 @@ scripts/real-stream-test.sh
 | CHK | Explain why a station is marked as broken | proposal, not decided |
 | GEO | Detect geoblocking with several checkers | decided, details of detection are proposals, not started |
 | BOT | Identifiable checker with a page for operators | decided, not started |
-| HLS | Metadata and opt out for owners of HLS streams | in discussion, not decided |
+| HLS | Metadata and opt out for owners of HLS streams | A and B decided, DNS idea open, not started |
 | SCHEME | http and https as features of a station | in discussion, not decided |
 | BAK | Import of backups by CLI | decided, not started |
 | MET | More metrics for Grafana | accepted, not started |
@@ -754,9 +754,16 @@ maintainer does himself.
 
 ## HLS: Metadata and opt out for owners of HLS streams
 
-**In discussion, not decided.** The maintainer has no solution for HLS yet
-and asked what is possible. The options below are a first collection, not
-verified against real HLS server software.
+**Options A and B are decided, option D (DNS) is an open idea.** The
+options were not verified against real HLS server software.
+
+### Decided
+
+- Option A (http headers of the playlist) and option B (tags inside the
+  multivariant playlist) are both implemented.
+- Option C (file) would only make sense if the file is at least on the same
+  domain as the stream. The maintainer thinks this is too complicated: not
+  planned.
 
 ### Problem
 
@@ -830,24 +837,55 @@ does not use it.
   itself names. `icy-do-not-index` is missing in the file format.
 - Costs one more request per check.
 
-### First assessment
+### Option D: DNS TXT record (idea of the maintainer, open)
 
-A and B do not exclude each other and both prove control over the stream:
-read the headers of the playlist first, then the tags in the playlist. C
-reaches the most operators but needs a decision about trust first. Whatever
-is chosen must offer both things: metadata and leaving the index.
+The operator publishes a TXT record for the host name of the stream, e.g.
+
+    _radiobrowser.stream.example.com. TXT "do-not-index=1"
+
+- Pro: proves control over the domain of the stream. Needs no access to
+  the stream server, the playlist or a web server, so it also works for
+  Icecast operators that can not set headers. One cheap lookup per check.
+  A resolver is in the project already (`dns_resolve` in `src/api/mod.rs`).
+- Con: it speaks for a host name, not for a single stream. A host with many
+  streams (`/station1`, `/station2`) can only be handled as a whole, unless
+  the record contains the path, which makes it complicated again.
+- Con: does not help operators whose stream is on the domain of a hosting
+  company or CDN, they do not control that DNS. Same limit as a file on
+  the same domain.
+- Con: a TXT string is limited to 255 bytes, and many values need many
+  records. Tags or a logo url do not fit well.
+
+First assessment: a good fit for leaving the index for a whole domain
+("nothing on this host may be listed"), a weak fit for metadata of single
+stations. Could be the third documented way out in BOT, next to the header
+and the block of the user agent. Not decided.
 
 ### Open
 
-- Which options? Proposal: A and B, C only after the trust question is
-  answered.
-- Names of the `DATA-ID`s (needs a domain that the project controls).
+- Option D: yes or no, and only for leaving the index or also for metadata?
+- Names of the `DATA-ID`s for option B (needs a domain that the project
+  controls).
+- Precedence if headers (A) and playlist tags (B) differ. Proposal: tags in
+  the playlist win, they are closer to the stream and survive proxies.
+- Streams that are published as a single media playlist can only use A.
 - Which HLS servers and packagers do the stations really use, and what do
   they allow? Not known. Could be estimated from the `Server` headers and
   hosts of the HLS stations in the database.
-- Changes are needed in `av-stream-info-rust` first (other repository of
-  the maintainer), then in the check of this server.
-- Precedence if headers and playlist tags differ.
+- Does the dependency `hls_m3u8` expose `EXT-X-SESSION-DATA`? Not checked.
+
+### Steps
+
+1. `av-stream-info-rust` (other repository of the maintainer): read the
+   `icy-` headers of the first playlist response, read the session data
+   tags, fill the same fields of `StreamInfo` as for Icecast, including
+   `OverrideIndexMetaData` and `DoNotIndex`.
+2. This server: nothing new in the rules, the check result runs through
+   `apply_stream_header` like for every other stream. Update the dependency.
+3. Tests: fake HLS playlists in `scripts/test-helper-server.py`, with
+   headers, with tags, with both, with `do-not-index`.
+4. Docs: page for owners in `static/docs.hbs` and the page for operators
+   (BOT-2), with examples for nginx, Apache and a hand written playlist.
 
 ---
 
