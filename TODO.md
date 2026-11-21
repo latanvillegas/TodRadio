@@ -846,7 +846,8 @@ The operator publishes a TXT record for the host name of the stream, e.g.
 - Pro: proves control over the domain of the stream. Needs no access to
   the stream server, the playlist or a web server, so it also works for
   Icecast operators that can not set headers. One cheap lookup per check.
-  A resolver is in the project already (`dns_resolve` in `src/api/mod.rs`).
+- Con: needs a new dependency. The crate `dns-lookup` that the project
+  uses can only resolve addresses and names, not TXT records.
 - Con: it speaks for a host name, not for a single stream. A host with many
   streams (`/station1`, `/station2`) can only be handled as a whole, unless
   the record contains the path, which makes it complicated again.
