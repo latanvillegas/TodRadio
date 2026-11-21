@@ -1761,6 +1761,31 @@ Still to do before it can replace the rouille endpoint:
 - rouille could stream too (`ResponseBody::from_reader`), but it is going
   away, do not invest there.
 
+### Cache and streaming together (proposal, asked by the maintainer)
+
+Question of the maintainer: how to know in advance whether an answer is
+big, to stream it and to keep it out of the cache? Answer: it does not
+have to be known in advance.
+
+- **Always stream.** A small answer is one piece, streaming costs nothing
+  for it. No decision needed.
+- **Decide about the cache while streaming.** The cache layer passes every
+  piece on to the client at once and keeps a copy in a buffer, as long as
+  the sum is below a configurable limit (proposal: option
+  `cache-max-size`, default 1 MB). At the end of the answer: below the
+  limit, store the buffer in the cache. Above the limit: the buffer was
+  thrown away at the moment the limit was passed, nothing is stored, the
+  stream just goes on.
+- So the cache layer does not break streaming anymore, memory per request
+  is bounded by the limit, and redis only gets small answers. A hit is
+  small by construction and is sent from memory like today.
+- Big answers are never cached and cost a database query every time. The
+  one that is asked most, the complete list, comes from a file (FILES,
+  wanted by the maintainer).
+- Not needed, but possible if the size should be known before: `limit`
+  times about 1.2 KB is an upper bound for station lists, and a
+  `SELECT COUNT(*)` would also give the total count for paging.
+
 ### Fewer copies, without streaming
 
 Useful also if streaming works, for the answers that stay in memory:
