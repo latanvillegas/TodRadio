@@ -103,7 +103,8 @@ scripts/real-stream-test.sh
 | BOT | Identifiable checker with a page for operators | decided, not started |
 | HLS | Metadata and opt out for owners of HLS streams | decided, not started |
 | PG | PostgreSQL and SQLite as database backends | decided except the driver, not started |
-| MEM | Read only instances that hold everything in memory | idea of the maintainer, in discussion |
+| MEM | Read only instances that hold everything in memory | dropped by the maintainer for now, see FILES |
+| FILES | Pre generated files for big lists | idea of the maintainer, in discussion |
 | SCHEME | http and https as features of a station | in discussion, not decided |
 | BAK | Import of backups by CLI | decided, not started |
 | MET | More metrics for Grafana | accepted, not started |
@@ -1041,6 +1042,20 @@ day, mostly read requests. Every relational database can do this.
   Limits: one writer at a time (API and workers are separate processes),
   no replicas over the network, a third SQL dialect. It can also keep the
   whole database in memory, see MEM.
+- **Rewrite of SQLite in Rust** (asked by the maintainer, looked up online
+  on 2026-11-21): this is "Turso Database", first announced as "Limbo", by
+  the company Turso. According to its README it is not production ready
+  (beta), concurrent writes are still in development. The features for
+  several servers are in a different product of the same company:
+  **libSQL**, a fork of SQLite written in C, production ready, with a
+  server and "embedded replicas" (a local copy of the database inside the
+  application that follows one primary server; all writes go to the
+  primary). Other projects of this kind: rqlite (several servers with
+  consensus, access over http), LiteFS (copies the log of one writer to
+  replicas). All of them have exactly one writer. None is needed for this
+  project now: plain SQLite covers "test at home" and small use cases, and
+  the servers of this project sync by pull anyway. Look again when Turso
+  Database is stable.
 - **S3 / object storage**: not a database, it stores files and can not
   search or filter. Useful next to the database: target for backups (CNPG
   writes its backups there), public dumps of the station list (BAK), maybe
@@ -1083,7 +1098,15 @@ day, mostly read requests. Every relational database can do this.
 
 ## MEM: Read only instances that hold everything in memory
 
-**Idea of the maintainer, in discussion.** Nothing decided.
+**Dropped by the maintainer for now** (2026-11-21): that a complete
+snapshot would be needed instead of the backup made the idea unattractive.
+He prefers to extend the cache, see FILES. The text below is kept for the
+case that the idea comes back.
+
+A ram disk was called not possible by the maintainer because the server
+runs in Kubernetes (k3s). Note: Kubernetes has volumes in memory
+(`emptyDir` with `medium: Memory`), which should also work in k3s. Not
+tested.
 
 ### Idea
 
@@ -1152,6 +1175,87 @@ So the source should be a complete snapshot, not the backup of today:
 - **Discovery**: how do clients find these instances, and do they know
   that they are read only (`/json/config`, DNS)?
 - Depends on SQLite support (PG), if the first way is chosen.
+
+---
+
+## FILES: Pre generated files for big lists
+
+**Idea of the maintainer, in discussion.** Nothing decided.
+
+### Idea
+
+Instead of read only instances (MEM): generate complete answers for some
+urls regularly as files (json, xml, ..) and put them somewhere, from where
+they are delivered. The paths of the API stay the same, only that some
+urls do not reach the API anymore but a file.
+
+### How the cache works today
+
+- rouille (`handle_cached_connection` in `src/api/mod.rs`) and axum
+  (`src/api_axum/cache.rs`) build a key from path and parameters and store
+  the finished answer in the cache (`cache-type`: none, builtin, redis,
+  memcached; `cache-ttl`, default 600 seconds).
+- Every request still passes the API process: parse parameters, ask the
+  cache, copy the answer into memory, send it. The first request after the
+  TTL pays the full price of the database query.
+- `src/api/cache/redis.rs` opens a new connection to redis for every get
+  and every set. Not measured, but an avoidable cost per request (a
+  connection pool would fix it, independent of this package).
+- Size: a station has about 1.2 KB of json, so `/json/stations` with all
+  53000 stations is about 64 MB (gzip compresses to about 20%). With redis
+  such an answer is copied from redis into the API process and then to the
+  client, for every request.
+
+### Assessment
+
+No measurement was done, the following is reasoning. A measurement is the
+first step, see below.
+
+- **Big answers: clear gain.** A web server or CDN sends a file without
+  touching the API, the database or redis, compressed once in advance
+  (gzip, brotli) instead of for every request, with `ETag` /
+  `Last-Modified` so that clients that ask again get a short "not
+  modified". Nobody pays the price of the first request after the TTL.
+  It would also solve the 502 of `/json/stations?limit=100000` (see API).
+- **Small answers: hardly a gain.** For answers of a few KB the difference
+  between redis and a file is some milliseconds at most. The gain there is
+  only that the API does not have to run for them.
+- **Robustness**: the files stay available when the API or the database
+  is down, a part of what the read only instances (MEM) were meant for.
+- It only works for a **finite set of urls**: lists without parameters.
+  Everything with free parameters (search, `offset`, `limit`, `order`,
+  `hidebroken`, names in the path) stays in the API with the cache.
+
+Candidates, in every output format: `/json/stations`, `/json/countries`,
+`/json/countrycodes`, `/json/languages`, `/json/tags`, `/json/codecs`,
+`/json/states`, the top lists with their usual sizes
+(`topclick`, `topvote`, `lastclick`, `lastchange`), maybe the stations per
+country code (about 220 files per format).
+
+### Open
+
+- **Measure first**: a local server with the real amount of data, the same
+  requests with cache none, builtin, redis and with a file behind a web
+  server, for a small and a big answer. Needs the complete station list of
+  the real server once (about 64 MB).
+- **Who delivers the files, and where are they?** Options:
+  - every API pod writes them to its own disk and delivers them itself:
+    simplest, no shared storage, no change of the routing, but the request
+    still reaches the API process
+  - one generator writes to object storage (S3) or a shared volume, and
+    the ingress or a CDN routes these paths there: fastest and independent
+    of the API, but needs storage that all can reach (the default storage
+    of k3s belongs to one node) and routing rules
+- **Routing**: a request with parameters (query string or POST body) for
+  the same path must still reach the API. The rule "file only if there are
+  no parameters" must be possible in the ingress.
+- **Which urls and formats?** Take the most requested ones from the
+  metrics (`api_calls`), see MET-0 for the problem with the label `url`.
+- **How often** are the files written (proposal: `cache-ttl`), by which
+  worker (proposal: the cleanup worker, like the backup), and written
+  complete before they replace the old file.
+- Answers contain no data that depends on the client? To check: the
+  station urls in some formats and the `Host` header.
 
 ---
 
