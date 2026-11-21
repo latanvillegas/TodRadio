@@ -81,6 +81,10 @@ pub trait DbConnection {
     fn get_stations_by_uuid(&self, uuids: Vec<String>) -> Result<Vec<DbStationItem>>;
     fn get_stations_by_column_multiple(&self,column_name: &str,search: Option<String>,exact: bool,order: &str,reverse: bool,hidebroken: bool,offset: u64,limit: u64) -> Result<Vec<DbStationItem>>;
     fn get_stations_by_all(&self,order: &str,reverse: bool,hidebroken: bool,offset: u64,limit: u64) -> Result<Vec<DbStationItem>>;
+    /// Same query as `get_stations_by_all`, but the stations are handed to the
+    /// callback one by one instead of collecting them in memory.
+    /// The callback returns false to stop early.
+    fn stream_stations_by_all(&self,order: &str,reverse: bool,hidebroken: bool,offset: u64,limit: u64, callback: &mut dyn FnMut(DbStationItem) -> Result<bool>) -> Result<()>;
     fn get_stations_basic_by_all(&self) -> Result<Vec<DbStationItemEditor>>;
     fn get_stations_uuid_order_by_changes(&mut self, min_change_count: u32) -> Result<Vec<String>>;
     fn get_stations_advanced(

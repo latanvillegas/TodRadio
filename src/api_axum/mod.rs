@@ -9,6 +9,7 @@ mod logs;
 mod metrics;
 mod paramtype;
 mod states;
+mod stations;
 mod stats;
 mod tags;
 mod vote;
@@ -47,6 +48,7 @@ use config::endpoint_get_config;
 use countries::endpoint_get_countries;
 use logs::access_log;
 use metrics::endpoint_get_metrics;
+use stations::endpoint_get_stations;
 use stats::endpoint_get_stats;
 use std::{net::SocketAddr, time::Duration};
 use std::{sync::Arc, thread};
@@ -107,6 +109,8 @@ fn get_router(appstate: AppState) -> Router {
         .route("/metrics", get(endpoint_get_metrics))
         .route("/{format}/vote/{uuid}", get(endpoint_vote))
         .route("/{format}/vote/{uuid}", post(endpoint_vote))
+        // streamed, must not pass the cache layer (it collects the whole body)
+        .route("/{format}/stations", get(endpoint_get_stations))
         .with_state(appstate.clone())
         .layer(CorsLayer::permissive())
         .layer(middleware::from_fn_with_state(appstate.clone(), access_log));

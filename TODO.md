@@ -110,7 +110,7 @@ scripts/real-stream-test.sh
 | MET | More metrics for Grafana | accepted, not started |
 | TRUST | Trust levels for pull servers | idea, only when needed |
 | DOC | Outdated documentation and FAQ | not started |
-| API | Memory of big answers, limit and paging | cause measured, not started |
+| API | Memory of big answers, limit and paging | cause measured, streaming prototype works |
 | MISC | Smaller findings | not started |
 
 Suggested order: finish CS, then V, then FAV. CTRY, DOC, MET and BAK are independent.
@@ -1708,24 +1708,58 @@ the way he uses them. Two reasons can be seen in the code of
   no effect. A streamed endpoint must be in the router without the cache
   (`uncached` in `src/api_axum/mod.rs`).
 
-Not built and not tested, this is how it should work with the versions in
-`Cargo.toml` (axum 0.8, crate `mysql`):
+### Prototype: `/json/stations` streamed by axum (works)
 
-- The database side can already deliver row by row: `exec_iter` returns an
-  iterator, only `get_list_from_query_result` collects it into a `Vec`.
-- axum can send a body from a stream (`Body::from_stream`).
-- The crate `mysql` is synchronous, so a thread reads the rows
-  (`spawn_blocking`), serializes one station at a time and puts pieces of
-  some KB into a channel with a small fixed size. The body of the answer
-  reads from that channel. If the client is slow, the thread waits, memory
-  stays constant.
+`src/api_axum/stations.rs` and `stream_stations_by_all` in the database
+layer. Only json, only GET, in the router without cache.
+
+- The database side hands over row by row (`exec_iter` is an iterator, the
+  old function collects it into a `Vec`).
+- The crate `mysql` is synchronous, so a thread (`spawn_blocking`) reads
+  the rows, serializes one station at a time and puts pieces of 32 KB into
+  a channel with room for 4 pieces. The body of the answer
+  (`Body::from_stream`) reads from the channel. If the client is slow, the
+  thread waits.
+- The handler waits for the first piece before it answers, so an error of
+  the query still results in status 500.
+
+Measured with the same data as above (56000 stations, 65 MB json, debug
+build, 4 threads for rouille):
+
+| Situation | rouille (peak) | axum streamed (peak) |
+|---|---|---|
+| idle | 34 MB | 34 MB |
+| one request `limit=100000` | 206 MB | 39 MB |
+| 4 at the same time | 717 MB | 60 MB |
+| 16 at the same time | not measured | 105 MB |
+
+- The answer is byte for byte the same as the one of rouille, compared for
+  5 combinations of parameters (default, `limit=100000`, `limit=0`,
+  `order`/`reverse`/`hidebroken`/`offset`).
+- Duration is the same, about 3 seconds for the complete list.
+- A client that reads slowly (2 MB/s) or aborts does not raise the memory,
+  and the database connection is free again afterwards.
+
+Still to do before it can replace the rouille endpoint:
+
+- The other formats (xml, csv, m3u, pls, xspf, ttl, soundtouch), their
+  serializers build one `String` for the whole list today.
+- Parameters by POST (form and json), like the other axum endpoints
+  (`JsonOrForm`).
+- **A slow client keeps a database connection and a thread for the whole
+  download.** Many slow clients could use up the pool. Needs a limit of
+  parallel streams or a timeout. This is one more reason to deliver the
+  complete list from a file (FILES) and keep streaming for the requests
+  with parameters.
 - An error in the middle can not change the status code anymore, the
-  answer just ends. Clients see invalid json. Acceptable?
+  answer just ends and the client sees invalid json.
+- No cache for this endpoint: every request is a database query. Fine for
+  the complete list from a file (FILES), to decide for the rest.
+- Compression: not checked whether the ingress compresses a streamed
+  answer.
+- Tests, docs, and the route in the helm chart.
 - rouille could stream too (`ResponseBody::from_reader`), but it is going
   away, do not invest there.
-
-First step: a prototype for `/json/stations` in axum, measured with the
-same test as above.
 
 ### Fewer copies, without streaming
 

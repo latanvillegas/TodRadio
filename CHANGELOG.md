@@ -6,6 +6,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
+* API (axum): prototype of `/json/stations` as a stream with constant memory, not routed by default
 * API: field `source` in station changes, tells what did trigger the change
 * API: field `replace_tables_hash` in config
 * WORKER: warning if an entry of the static update list is ignored because the owner sets stream headers

@@ -2058,26 +2058,32 @@ impl DbConnection for MysqlConnection {
         offset: u64,
         limit: u64,
     ) -> Result<Vec<DbStationItem>> {
-        let order = filter_order(order);
-        let reverse_string = if reverse { "DESC" } else { "ASC" };
-        let hidebroken_string = if hidebroken {
-            " WHERE LastCheckOK=TRUE"
-        } else {
-            ""
-        };
-
-        let query: String = format!(
-            "SELECT {columns} from Station {hidebroken} ORDER BY {order} {reverse} LIMIT {offset},{limit}",
-            columns = MysqlConnection::COLUMNS,
-            order = order,
-            reverse = reverse_string,
-            hidebroken = hidebroken_string,
-            offset = offset,
-            limit = limit
-        );
+        let query = query_stations_by_all(order, reverse, hidebroken, offset, limit);
         let mut conn = self.pool.get_conn()?;
         let results = conn.exec_iter(query, ())?;
         self.get_list_from_query_result(results)
+    }
+
+    fn stream_stations_by_all(
+        &self,
+        order: &str,
+        reverse: bool,
+        hidebroken: bool,
+        offset: u64,
+        limit: u64,
+        callback: &mut dyn FnMut(DbStationItem) -> Result<bool>,
+    ) -> Result<()> {
+        let query = query_stations_by_all(order, reverse, hidebroken, offset, limit);
+        let mut conn = self.pool.get_conn()?;
+        // rows are read from the connection while iterating
+        let results = conn.exec_iter(query, ())?;
+        for result in results {
+            let row = result?;
+            if !callback(row.into())? {
+                break;
+            }
+        }
+        Ok(())
     }
 
     fn get_stations_advanced(
@@ -2771,6 +2777,25 @@ fn fix_multi_field(value: &str) -> String {
         .map(|v| v.trim().to_lowercase().to_string())
         .collect();
     values.join(",")
+}
+
+fn query_stations_by_all(order: &str, reverse: bool, hidebroken: bool, offset: u64, limit: u64) -> String {
+    let order = filter_order(order);
+    let reverse_string = if reverse { "DESC" } else { "ASC" };
+    let hidebroken_string = if hidebroken {
+        " WHERE LastCheckOK=TRUE"
+    } else {
+        ""
+    };
+    format!(
+        "SELECT {columns} from Station {hidebroken} ORDER BY {order} {reverse} LIMIT {offset},{limit}",
+        columns = MysqlConnection::COLUMNS,
+        order = order,
+        reverse = reverse_string,
+        hidebroken = hidebroken_string,
+        offset = offset,
+        limit = limit
+    )
 }
 
 fn filter_order(order: &str) -> &str {

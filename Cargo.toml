@@ -44,7 +44,7 @@ serde_with = "3.25.0"
 signal-hook = "0.4.6"
 threadpool = "1.8.1"
 time = { version = "0.3.55", features = ["formatting", "macros"] }
-tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "sync"] }
 toml = "1.2.2+spec-1.1.0"
 tower-http = { version = "0.7.1", features = ["cors"] }
 url = "2.5.9"
