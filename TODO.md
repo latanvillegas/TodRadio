@@ -101,7 +101,7 @@ scripts/real-stream-test.sh
 | CHK | Explain why a station is marked as broken | proposal, not decided |
 | GEO | Detect geoblocking with several checkers | decided, details of detection are proposals, not started |
 | BOT | Identifiable checker with a page for operators | decided, not started |
-| HLS | Metadata and opt out for owners of HLS streams | A and B decided, DNS idea open, not started |
+| HLS | Metadata and opt out for owners of HLS streams | decided, names of the tags open, not started |
 | SCHEME | http and https as features of a station | in discussion, not decided |
 | BAK | Import of backups by CLI | decided, not started |
 | MET | More metrics for Grafana | accepted, not started |
@@ -754,8 +754,8 @@ maintainer does himself.
 
 ## HLS: Metadata and opt out for owners of HLS streams
 
-**Options A and B are decided, option D (DNS) is an open idea.** The
-options were not verified against real HLS server software.
+**Options A and B are decided.** The options were not verified against
+real HLS server software.
 
 ### Decided
 
@@ -764,6 +764,8 @@ options were not verified against real HLS server software.
 - Option C (file) would only make sense if the file is at least on the same
   domain as the stream. The maintainer thinks this is too complicated: not
   planned.
+- Option D (DNS TXT record): no.
+- If headers (A) and tags in the playlist (B) differ, the playlist wins.
 
 ### Problem
 
@@ -837,7 +839,7 @@ does not use it.
   itself names. `icy-do-not-index` is missing in the file format.
 - Costs one more request per check.
 
-### Option D: DNS TXT record (idea of the maintainer, open)
+### Option D: DNS TXT record (idea of the maintainer, rejected)
 
 The operator publishes a TXT record for the host name of the stream, e.g.
 
@@ -857,18 +859,15 @@ The operator publishes a TXT record for the host name of the stream, e.g.
 - Con: a TXT string is limited to 255 bytes, and many values need many
   records. Tags or a logo url do not fit well.
 
-First assessment: a good fit for leaving the index for a whole domain
-("nothing on this host may be listed"), a weak fit for metadata of single
-stations. Could be the third documented way out in BOT, next to the header
-and the block of the user agent. Not decided.
-
 ### Open
 
-- Option D: yes or no, and only for leaving the index or also for metadata?
-- Names of the `DATA-ID`s for option B (needs a domain that the project
-  controls).
-- Precedence if headers (A) and playlist tags (B) differ. Proposal: tags in
-  the playlist win, they are closer to the stream and survive proxies.
+- Names of the `DATA-ID`s for option B. A `DATA-ID` is the key of a
+  `EXT-X-SESSION-DATA` line, the name of the value. The specification asks
+  for reverse DNS notation, so that keys of different projects do not
+  collide: the domain of the one who defines the key, written backwards,
+  then the name. For `radio-browser.info` that is `info.radio-browser.`
+  plus the name of the header without `icy-`, e.g.
+  `info.radio-browser.country-code`. Asked the maintainer, not answered.
 - Streams that are published as a single media playlist can only use A.
 - Which HLS servers and packagers do the stations really use, and what do
   they allow? Not known. Could be estimated from the `Server` headers and
