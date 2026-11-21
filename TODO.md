@@ -95,6 +95,7 @@ scripts/real-stream-test.sh
 | FAV | Favourite lists across devices | decided, not started |
 | CTRY | Remove country name column | decided, not started |
 | CHK | Explain why a station is marked as broken | proposal, not decided |
+| GEO | Detect geoblocking with several checkers | goal decided, details open |
 | SCHEME | http and https as features of a station | in discussion, not decided |
 | BAK | Import of backups by CLI | decided, not started |
 | MET | More metrics for Grafana | accepted, not started |
@@ -552,12 +553,113 @@ Ideas, in suggested order:
 4. **Website**: check history per station as a chain (redirect, playlist,
    stream), a plain sentence per reason with what the owner can do, and a
    rate limited "check again" button.
-5. **More check locations**. The code merges checks of several sources and a
+5. **More check locations** (see GEO). The code merges checks of several sources and a
    station is ok if at least one check is ok, but there is only one location
    now. A pure check agent would not need to be a full API server.
 
 Also fix the docs: the description of the field `error` of a check step is
 a copy of the homepage description.
+
+---
+
+## GEO: Detect geoblocking with several checkers
+
+**Goal decided by the maintainer, details are proposals.** Ask before
+implementing the points under "Open".
+
+### Problem
+
+Some stream servers block the checks of the maintainer. Such a station is
+shown as broken, although listeners can play it. Example from the test with
+real streams (CS-2): a station was broken on the real server and worked from
+another location at the same time. This is the reason why the maintainer
+wants several mirrors again, which check independently from different
+countries.
+
+The opposite case exists too: a stream that only answers in one country is
+not broken, but most users can not play it.
+
+### Decided
+
+- Several checkers in different countries check independently.
+- Geoblocking is detected: checks of a station are permanently ok at one
+  checker and permanently not ok at others.
+
+### What exists
+
+- Every check has a `source` (name of the checking server), checks are
+  transferred by pull (`enable-check-sync`).
+- View `StationCheck` holds the last check of every source per station.
+  `update_station_with_check_data` (`src/db/db_mysql/mod.rs`) sets
+  `LastCheckOk` to `MAX(CheckOk)` over these: a station is ok if at least one
+  source reached it. With one server there is one source.
+- Config `server-location` and `server-country-code`, shown in
+  `/json/config`. They are not stored with a check. The source name is free
+  text.
+- CHK (ideas 2 and 5) describes the same topic from the view of the user,
+  do both together.
+
+### Proposal: how to detect it
+
+- A check must know where it was made: store the country code of the
+  checker with every check (new column in `StationCheckHistory`, exported in
+  `/json/checks`, additive), filled from `server-country-code`.
+- Per station and checker, look at the checks of a configurable period
+  (proposal: 7 days, at least 3 checks). A checker is "permanently ok" or
+  "permanently not ok" if all of them have the same result. Everything else
+  is unstable and says nothing.
+- A station is geoblocked if at least one checker is permanently ok and at
+  least one is permanently not ok.
+- Calculate it in the cleanup worker and store the result at the station.
+  Exported fields, names open: a flag (e.g. `geoblocked`), and the country
+  codes from where it works and from where it does not.
+- The failure must be a blockade, not a dead stream: a station that fails
+  everywhere is broken, not geoblocked. The failure reason of CHK idea 1
+  (`http-403`, `http-451`, `connect`, ..) would make this more exact, but is
+  not needed for a first version.
+
+### Open
+
+- **Blocked country or blocked checker?** A stream server often blocks data
+  centers or single IP addresses, not countries. With one checker per
+  country both look the same. To call it geoblocking for sure, two checkers
+  in the same country (different providers) must agree. Otherwise the honest
+  statement is "not reachable from checker X". Which wording does the API
+  use?
+- **Is the user agent blocked, not the location?** Not measured. Quick
+  test: check the stations that are broken on the real server once with
+  the user agent of the check and once with the one of a player. If many of
+  them work with the other user agent, more checkers do not help for them.
+- **What does `lastcheckok` mean for a geoblocked station?** Today it would
+  be 1 (one checker reaches it). Keep it, and let clients use the new fields
+  to warn or filter? Proposal: keep it, add a search parameter to hide
+  geoblocked stations.
+- **Full mirrors or pure check agents?** A mirror has its own database, API
+  and pull, checks are exchanged by the existing sync. An agent only checks
+  and reports to the main server, which needs a new authenticated endpoint
+  (key pair, no login). Agents are cheaper and can run in many countries.
+  The detection itself is the same for both.
+- **Deletion.** A station that is ok at one checker must never be deleted
+  as broken. The deletion is done manually by the maintainer at the moment
+  (see ground rules), this package does not change it.
+- **Automatic changes with several full mirrors.** Favicon check and
+  favicon extract can have different results per location, two servers
+  would then write different changes. Stream headers and the normalizers
+  are deterministic. Not a problem with agents, if only the main server
+  changes stations.
+- **Check sync is not tested.** The test with two servers (CS-3) verified
+  the sync of changes. That the results of two checkers are merged to one
+  station state was only read in the code.
+
+### Suggested split
+
+1. Measure the user agent question with the stations that are broken today.
+2. Store the country of the checker with every check, test the merge of
+   checks from two servers (extend `scripts/sync-test-two-servers.sh`, the
+   helper server can answer differently per checker).
+3. Detection in the cleanup worker, fields in the API, docs.
+4. Metrics: stations by state (ok everywhere, geoblocked, broken), checks by
+   checker and result (see MET-2).
 
 ---
 
