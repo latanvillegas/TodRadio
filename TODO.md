@@ -31,6 +31,10 @@ State when this file was written (2026-11-21):
   this himself.
 - **Absolute security of votes is not a goal.** Manipulation must be costly,
   must decay by itself and must be visible in the open data. That is enough.
+- **The check is always identifiable.** It sends its own, traceable user
+  agent and never pretends to be a player or a browser. Blocking that user
+  agent is the service for radios that do not want to be listed at all. Never
+  work around such a block (see BOT).
 - **Pull means full trust.** A server that is pulled from can change any
   station. Today all servers are run by the maintainer. Decisions must never
   depend on what another server claims, only on what this server verified.
@@ -96,6 +100,7 @@ scripts/real-stream-test.sh
 | CTRY | Remove country name column | decided, not started |
 | CHK | Explain why a station is marked as broken | proposal, not decided |
 | GEO | Detect geoblocking with several checkers | decided, details of detection are proposals, not started |
+| BOT | Identifiable checker with a page for operators | decided, not started |
 | SCHEME | http and https as features of a station | in discussion, not decided |
 | BAK | Import of backups by CLI | decided, not started |
 | MET | More metrics for Grafana | accepted, not started |
@@ -630,10 +635,6 @@ not broken, but most users can not play it.
 
 ### Open
 
-- **Is the user agent blocked, not the location?** Not measured. Quick
-  test: check the stations that are broken on the real server once with
-  the user agent of the check and once with the one of a player. If many of
-  them work with the other user agent, more checkers do not help for them.
 - **Filter in the search.** Proposal: a parameter to hide stations that
   are not reachable from every checker. Not answered.
 - **Identity of a checker.** Checks are grouped by `source`, which is free
@@ -660,13 +661,68 @@ not broken, but most users can not play it.
 
 ### Suggested split
 
-1. Measure the user agent question with the stations that are broken today.
+1. (dropped) Checking with the user agent of a player was suggested to
+   measure how many blocks depend on the user agent. The maintainer decided
+   that the check always keeps its own user agent, see BOT. A block of the
+   user agent hits every checker the same way, such a station is not
+   reachable from any checker and counts as broken, which is intended.
 2. Store the country of the checker with every check, test the merge of
    checks from two servers (extend `scripts/sync-test-two-servers.sh`, the
    helper server can answer differently per checker).
 3. Detection in the cleanup worker, fields in the API, docs.
 4. Metrics: stations by state (ok everywhere, geoblocked, broken), checks by
    checker and result (see MET-2).
+
+---
+
+## BOT: Identifiable checker with a page for operators
+
+### Decided
+
+- The check keeps its own, traceable user agent. It is never replaced by
+  the user agent of a player or browser, also not for tests.
+- Blocking the checker is the way for a radio to not be listed at all. This
+  is a service for operators, not a problem to solve.
+- Medium term: an own web page that explains the check to the operator of
+  a stream server, and its url inside the user agent.
+
+### What exists
+
+- The stream check sends the option `useragent` (default
+  `stream-check/0.1`). What production uses is not visible in this repo.
+- The favicon steps of the check (`src/check/check.rs`) and the pull
+  (`src/pull/mod.rs`) send `radiobrowser-api-rust/<version>`, a different
+  name, not configurable.
+- A stream can send the header `icy-do-not-index: 1`. It is stored with the
+  check (`DoNotIndex`), and `update_station_with_check_data` then does not
+  update the station as working. Not checked what a user sees for such a
+  station, and it is not explained in the docs for operators.
+
+### BOT-1: One user agent with an url
+
+- Usual form for crawlers: `name/version (+https://url-of-the-page)`.
+  Proposal: build it from a fixed name, the version of the server and a
+  configurable url, e.g. `radiobrowser-check/0.7.51 (+https://...)`.
+- Use the same user agent for every request that goes to servers of
+  others: stream check, favicon check, favicon extract from the homepage.
+- A changed name breaks rules of operators that allow or block the current
+  one. Proposal: keep the current name of production at the start of the
+  user agent and only add the url. Ask the maintainer for the current value.
+
+### BOT-2: Page for operators
+
+Other repository (website). Content: who checks, how often and from where
+(the list of checkers, see GEO), what is read (headers, the start of the
+stream), how to stop it (block the user agent, or `icy-do-not-index`), how
+to correct the own entry (owner headers), contact.
+
+### BOT-3: Show that a station does not want to be listed
+
+Proposal, not decided: a station that blocks the checker looks the same as
+a dead one today. With the failure reason of CHK (e.g. `http-403` on every
+checker) the API could say "blocked by the operator", and such stations
+could be removed earlier than dead ones. Touches the deletion, which the
+maintainer does himself.
 
 ---
 
