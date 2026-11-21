@@ -83,6 +83,13 @@ scripts/sync-test-two-servers.sh
 
 It prints PASS or FAIL per check and takes about 5 minutes.
 
+Station list of axum against rouille, and the cache of axum (one database,
+about 1 minute):
+
+```bash
+scripts/axum-stations-test.sh
+```
+
 Test with real streams (needs internet access, one database, about 4 minutes):
 
 ```bash
@@ -110,7 +117,7 @@ scripts/real-stream-test.sh
 | MET | More metrics for Grafana | accepted, not started |
 | TRUST | Trust levels for pull servers | idea, only when needed |
 | DOC | Outdated documentation and FAQ | not started |
-| API | Memory of big answers, limit and paging | cause measured, streaming prototype works |
+| API | Memory of big answers, limit and paging | station list streamed in axum and cache rebuilt, not routed yet |
 | MISC | Smaller findings | not started |
 
 Suggested order: finish CS, then V, then FAV. CTRY, DOC, MET and BAK are independent.
@@ -1719,83 +1726,105 @@ the way he uses them. Two reasons can be seen in the code of
   no effect. A streamed endpoint must be in the router without the cache
   (`uncached` in `src/api_axum/mod.rs`).
 
-### Prototype: `/json/stations` streamed by axum (works)
+### Done: station list streamed by axum
 
 `src/api_axum/stations.rs` and `stream_stations_by_all` in the database
-layer. Only json, only GET, in the router without cache.
+layer. `/{format}/stations` by GET and POST, all formats (json, xml, csv,
+m3u, pls, xspf, ttl, soundtouch).
 
 - The database side hands over row by row (`exec_iter` is an iterator, the
   old function collects it into a `Vec`).
 - The crate `mysql` is synchronous, so a thread (`spawn_blocking`) reads
-  the rows, serializes one station at a time and puts pieces of 32 KB into
-  a channel with room for 4 pieces. The body of the answer
-  (`Body::from_stream`) reads from the channel. If the client is slow, the
-  thread waits.
+  the rows, serializes one station at a time and writes into a
+  `ChunkWriter`, which puts pieces of 32 KB into a channel with room for 4
+  pieces. The body of the answer (`Body::from_stream`) reads from the
+  channel. If the client is slow, the thread waits.
+- The serializers of `src/api/data/station.rs` were split into header and
+  per station parts, used by rouille and axum, so the output is the same by
+  construction.
+- `pls` has the number of entries in its first lines: name and url of all
+  stations are collected first (about 100 bytes per station). `soundtouch`
+  answers one station as object and more as list: the first station is held
+  back until the second arrives.
 - The handler waits for the first piece before it answers, so an error of
   the query still results in status 500.
+- Parameters like rouille: body wins over query string, a value that can
+  not be understood counts as not sent (`LooseValue` in `paramtype.rs`),
+  POST without content type has no body parameters.
+- `api-max-parallel-streams` (default 16): further requests wait.
 
-Measured with the same data as above (56000 stations, 65 MB json, debug
-build, 4 threads for rouille):
+### Done: cache layer of axum rebuilt
 
-| Situation | rouille (peak) | axum streamed (peak) |
+`src/api_axum/cache.rs`. The question of the maintainer was how to know in
+advance whether an answer is big. It does not have to be known:
+
+- Every piece of an answer is passed on at once. A copy is collected while
+  the sum stays below `cache-max-size` (default 1 MB). At the end a small
+  answer is stored. For a big one the copy is thrown away at the moment the
+  limit is passed and nothing is stored.
+- An answer that is complete in memory already (all other axum endpoints)
+  is handled like before and keeps its `Content-Length`.
+- The key sorts the parameters of query string, form body and json body, so
+  their order does not matter. Repeated keys keep their order.
+- The stored value is content type, content disposition and body as they
+  are (not json inside json). Keys start with `cache2:`, old entries are
+  ignored and expire.
+- A request body is limited to 2 MB (was unlimited).
+
+### Measured after the change (2026-11-21)
+
+Same data as above (56000 stations, debug build), redis as cache. Peak of
+resident memory, the requests of one column were made one after the other
+in the same process:
+
+| Situation | rouille | axum |
 |---|---|---|
-| idle | 34 MB | 34 MB |
-| one request `limit=100000` | 206 MB | 39 MB |
-| 4 at the same time | 717 MB | 60 MB |
-| 16 at the same time | not measured | 105 MB |
+| idle | 34 MB | 35 MB |
+| complete list as json (65 MB) | 206 MB | 40 MB |
+| then xml, csv, m3u, xspf, ttl (117 MB), pls, soundtouch | not measured | 77 MB at the end |
+| 4 complete lists at the same time | 717 MB | 60 MB |
+| 16 at the same time | not measured | 113 MB |
 
-- The answer is byte for byte the same as the one of rouille, compared for
-  5 combinations of parameters (default, `limit=100000`, `limit=0`,
-  `order`/`reverse`/`hidebroken`/`offset`).
-- Duration is the same, about 3 seconds for the complete list.
-- A client that reads slowly (2 MB/s) or aborts does not raise the memory,
-  and the database connection is free again afterwards.
+- Duration is the same, about 3 seconds for the complete json list.
+- A list of 100 stations: 37 ms from the database, 2 ms from redis.
+- `api-max-parallel-streams=2` and 6 requests: 2 queries run at the same
+  time, all are answered.
+- Three requests of rouille for complete lists left 153 MB in redis (one
+  value with 58 MB). The new axum layer stores nothing above the limit.
 
-Still to do before it can replace the rouille endpoint:
+### Tests
 
-- The other formats (xml, csv, m3u, pls, xspf, ttl, soundtouch), their
-  serializers build one `String` for the whole list today.
-- Parameters by POST (form and json), like the other axum endpoints
-  (`JsonOrForm`).
+`scripts/axum-stations-test.sh` (needs one throwaway database): the same
+58 requests to rouille and axum, body, status, content type and content
+disposition must be equal: all formats, all values of `order`, invalid
+values, POST as form and json, empty list, one station, unknown format.
+Then the cache: hit for a small answer including headers, hit with another
+order of parameters (query and json body), no hit for another value, a big
+answer is never a hit and still complete. 73 checks in total. Unit tests
+for the key and the stored value in `src/api_axum/cache.rs`.
+
+Found by the test: an empty list as csv has no bytes at all, which was
+answered with status 500 at first.
+
+### Still open
+
+- **Not routed.** The endpoint is on the axum port. To use it, route
+  `/{format}/stations` to axum in the helm chart. Paths below it
+  (`/json/stations/search`, `/json/stations/byuuid/..`, `topclick`, ..) are
+  different routes and must stay on rouille.
 - **A slow client keeps a database connection and a thread for the whole
-  download.** Many slow clients could use up the pool. Needs a limit of
-  parallel streams or a timeout. This is one more reason to deliver the
-  complete list from a file (FILES) and keep streaming for the requests
-  with parameters.
+  download**, up to `api-max-parallel-streams` of them. There is no
+  timeout. With many slow clients the others wait. The complete list
+  should come from a file (FILES).
 - An error in the middle can not change the status code anymore, the
-  answer just ends and the client sees invalid json.
-- No cache for this endpoint: every request is a database query. Fine for
-  the complete list from a file (FILES), to decide for the rest.
+  answer just ends. Not tested.
+- Big answers are never cached, every request is a database query.
 - Compression: not checked whether the ingress compresses a streamed
   answer.
-- Tests, docs, and the route in the helm chart.
-- rouille could stream too (`ResponseBody::from_reader`), but it is going
-  away, do not invest there.
-
-### Cache and streaming together (proposal, asked by the maintainer)
-
-Question of the maintainer: how to know in advance whether an answer is
-big, to stream it and to keep it out of the cache? Answer: it does not
-have to be known in advance.
-
-- **Always stream.** A small answer is one piece, streaming costs nothing
-  for it. No decision needed.
-- **Decide about the cache while streaming.** The cache layer passes every
-  piece on to the client at once and keeps a copy in a buffer, as long as
-  the sum is below a configurable limit (proposal: option
-  `cache-max-size`, default 1 MB). At the end of the answer: below the
-  limit, store the buffer in the cache. Above the limit: the buffer was
-  thrown away at the moment the limit was passed, nothing is stored, the
-  stream just goes on.
-- So the cache layer does not break streaming anymore, memory per request
-  is bounded by the limit, and redis only gets small answers. A hit is
-  small by construction and is sent from memory like today.
-- Big answers are never cached and cost a database query every time. The
-  one that is asked most, the complete list, comes from a file (FILES,
-  wanted by the maintainer).
-- Not needed, but possible if the size should be known before: `limit`
-  times about 1.2 KB is an upper bound for station lists, and a
-  `SELECT COUNT(*)` would also give the total count for paging.
+- The other station endpoints of rouille (search, by.., top lists) still
+  build their answer in memory. They can reuse `ListWriter`.
+- Only tested with the builtin cache and redis, not with memcached.
+- `static/docs.hbs` is unchanged, the API is the same.
 
 ### Caching headers (asked by the maintainer)
 
@@ -1825,9 +1854,8 @@ them too.
   (`?limit=10&offset=0` and `?offset=0&limit=10`), in front caches and in
   the own cache of axum (hash of the raw query string, `compute_cache_key`
   in `src/api_axum/cache.rs`). rouille builds its key from the parsed
-  parameters and does not have this problem. Accepted by the maintainer
-  for now (2026-11-21), low priority. Note: it is the key of axum, so it
-  stays when rouille is gone. Fix it when the cache layer is rebuilt.
+  parameters and does not have this problem. Fixed in axum, see "Done:
+  cache layer of axum rebuilt".
 - For the files of the big lists see FILES.
 
 ### Fewer copies, without streaming
@@ -1839,11 +1867,8 @@ Useful also if streaming works, for the answers that stay in memory:
   `Vec` first.
 - Serialize into a buffer with an estimated capacity instead of a `String`
   that grows by doubling.
-- axum cache: the body is copied several times and stored as json inside
-  json (`CachedResponse`), which escapes every quote of a json answer. On a
-  hit it is parsed and copied again. Store content type and body as they
-  are.
-- Do not cache answers above a configurable size.
+- (done) axum cache: stores content type and body as they are, and nothing
+  above `cache-max-size`.
 
 ### Open
 
