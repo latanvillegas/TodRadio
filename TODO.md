@@ -102,7 +102,8 @@ scripts/real-stream-test.sh
 | GEO | Detect geoblocking with several checkers | decided, details of detection are proposals, not started |
 | BOT | Identifiable checker with a page for operators | decided, not started |
 | HLS | Metadata and opt out for owners of HLS streams | decided, not started |
-| PG | PostgreSQL as database backend | decided except the driver, not started |
+| PG | PostgreSQL and SQLite as database backends | decided except the driver, not started |
+| MEM | Read only instances that hold everything in memory | idea of the maintainer, in discussion |
 | SCHEME | http and https as features of a station | in discussion, not decided |
 | BAK | Import of backups by CLI | decided, not started |
 | MET | More metrics for Grafana | accepted, not started |
@@ -899,7 +900,7 @@ The operator publishes a TXT record for the host name of the stream, e.g.
 
 ---
 
-## PG: PostgreSQL as database backend
+## PG: PostgreSQL and SQLite as database backends
 
 **Decided except the choice of the driver library.** Ask about that before
 implementing.
@@ -917,6 +918,8 @@ implementing.
 - **First the same schema and the same behaviour.** Optimizations that only
   PostgreSQL has (arrays, `pg_trgm`, partitioning, PostGIS, ..) come later
   and are not part of this package.
+- **SQLite is wanted as third database**, for people who want to test the
+  server at home and for small use cases. No database server needed.
 - The maintainer leans towards an abstraction layer (a library that talks
   to several databases) instead of a second hand written driver. Which one
   is open, see below.
@@ -969,12 +972,24 @@ implementing.
   `ORDER BY RAND()`, `ST_Distance_Sphere`, named parameters and batches of
   the crate `mysql`. The 100 migrations can not be reused, PostgreSQL needs
   an own schema.
-- **Different behaviour, the biggest risk**: MariaDB compares text case
-  insensitive (collation `utf8mb4_unicode_ci`), PostgreSQL case sensitive.
-  Search, filters, unique checks and sort order would change silently
-  (`LIKE` vs `ILIKE`, `citext` or own collations, position of NULL in
-  `ORDER BY`). This collides with the ground rule that existing endpoints
-  must not change their behaviour.
+- **Different behaviour, the biggest risk**: the collation decides how text
+  is compared, and it is mixed per column today (read in
+  `migrations.rs`, check against the real database before porting): the
+  tables are `utf8mb4_bin` (exact comparison), but `Station.Name`,
+  `Country`, `Language` and `Subcountry` are `utf8mb4_unicode_ci`, which
+  ignores case **and accents** (`u` equals `ü`). `Tags` was changed to
+  `utf8mb4_bin`. PostgreSQL and SQLite compare exactly by default.
+  - PostgreSQL: `citext` and `ILIKE` ignore case but not accents. Ignoring
+    both needs an ICU collation that is not deterministic, and `LIKE` with
+    such a collation only works in new versions of PostgreSQL (not
+    verified which), or the extension `unaccent`.
+  - SQLite: `NOCASE` and `LIKE` only know ASCII. Unicode needs the ICU
+    extension or own functions and collations registered by the server.
+  - Also different: sort order of text, position of NULL in `ORDER BY`.
+  Search, filters, unique checks and sort order would change silently.
+  This collides with the ground rule that existing endpoints must not change
+  their behaviour, so every text column needs a test with upper case,
+  lower case and accents on all databases.
 - **Two backends are double work** for one maintainer: every new query,
   every migration and every test twice, as long as both are supported.
 - **Vacuum**: tables with many deletes and updates (clicks, checks, click
@@ -1022,12 +1037,10 @@ one.
 The data is small: about 53000 stations, some 100000 clicks and checks per
 day, mostly read requests. Every relational database can do this.
 
-- **SQLite**: the most interesting third candidate. No database server,
-  one file, easy for small mirrors and for other operators (Debian package,
-  docker). Supported by `sqlx`. Limits: one writer at a time (API and
-  workers are separate processes), no replicas over the network, and a
-  third SQL dialect to maintain. Would fit the wish for several independent
-  mirrors (GEO), because the sync is done by the application anyway.
+- **SQLite**: wanted, see "Decided". One file, supported by `sqlx`.
+  Limits: one writer at a time (API and workers are separate processes),
+  no replicas over the network, a third SQL dialect. It can also keep the
+  whole database in memory, see MEM.
 - **S3 / object storage**: not a database, it stores files and can not
   search or filter. Useful next to the database: target for backups (CNPG
   writes its backups there), public dumps of the station list (BAK), maybe
@@ -1039,16 +1052,14 @@ day, mostly read requests. Every relational database can do this.
   loss of a data center, which is the goal of the maintainer.
 - **Document and key value stores** (MongoDB, Redis, ..): no advantage, the
   data is relational and the API filters and sorts by many columns.
-- **Search engine or in memory index next to the database** (Meilisearch,
-  Tantivy, or simply all stations in the memory of the API process): would
-  speed up search more than any change of the database, because the data is
-  so small. An own topic, not part of PG.
+- **Everything in memory**: see MEM.
 
 ### Open decisions
 
 - **Driver and abstraction**, see above.
-- **SQLite as third database?** Not asked for, only an option that the
-  abstraction makes cheaper.
+- **Order**: PostgreSQL first or SQLite first? SQLite is the smaller step
+  to prove the abstraction (no server for the tests), PostgreSQL is what the
+  maintainer wants to run.
 - **Migration of production** from MariaDB to PostgreSQL: tool (e.g.
   `pgloader`) or export and import by the software itself. The backup (BAK)
   does not contain history, votes, clicks and checks.
@@ -1067,6 +1078,80 @@ day, mostly read requests. Every relational database can do this.
 4. Run the tests and the scripts (`scripts/`) against both databases.
 5. Packaging and docs: docker compose, example manifest of a CNPG cluster,
    README. Then the migration of production.
+
+---
+
+## MEM: Read only instances that hold everything in memory
+
+**Idea of the maintainer, in discussion.** Nothing decided.
+
+### Idea
+
+A read only instance of the API loads all stations at start (the
+maintainer thought of the backup) and answers every request from memory,
+without an own database server. The maintainer also pointed out that SQLite
+has an in memory database.
+
+### Why it fits
+
+- The data is small: about 53000 stations, the station list as json has a
+  few 10 MB.
+- Nearly all requests are reads. Read only instances can be started in any
+  number and at any place, and keep answering when the database or the main
+  server is down or under attack (same goal as the mirrors in GEO).
+- No state: an instance can be thrown away and started again at any time.
+
+### Two ways to build it
+
+- **SQLite in memory** (proposal): the instance fills a SQLite database in
+  memory at start and uses the same query code as a normal SQLite server
+  (PG). Search, filter, sort and paging exist once, and the behaviour is
+  the same by construction. One implementation serves three wishes: test
+  at home, small use cases, read only instances.
+  Notes: an in memory database belongs to one connection unless the shared
+  cache mode is used, which locks more. A database file on a ram disk or
+  local disk in WAL mode is nearly as fast and allows many readers. The
+  text comparison of SQLite needs work, see PG.
+- **Own data structures in Rust**: fastest, but every search and filter of
+  the API must be written and tested a second time and must behave exactly
+  like the database. Not recommended as long as SQLite is fast enough.
+
+### What the backup does not contain
+
+The backup (`StationExport`, 12 fields) is made for restoring stations. A
+station of the API has 39 fields. Missing in the backup: `votes`,
+`clickcount`, `clicktrend`, check results (`lastcheckok`, `codec`,
+`bitrate`, `hls`, `url_resolved`, `ssl_error`, times), `changeuuid`,
+`state` and `language` (see BAK-0). The lists of tags, languages, countries
+and codecs can be calculated from the stations, history, checks and clicks
+are not available at all.
+
+So the source should be a complete snapshot, not the backup of today:
+
+- the existing endpoint `/json/stations` of another server returns every
+  station with all fields, or
+- a new snapshot file that the cleanup worker writes next to the backup
+  (could be put on S3 or a CDN, so that instances do not load the main
+  server at start).
+
+### Open
+
+- **Source**: backup extended by the missing fields, own snapshot file, or
+  `/json/stations` of a server?
+- **How fresh?** Load again every n minutes, or load once and then follow
+  with the existing pull of changes, checks and clicks. Check results and
+  click counts change all the time.
+- **Writes**: what does a read only instance do with a click
+  (`/json/url/..`), a vote and a new station? Forward to a main server,
+  collect and send in batches, or reject. Clicks are the important case,
+  about 260000 per day, and apps call the same server for reading and
+  clicking.
+- **Endpoints that need history**: `/json/stations/changed`, `/json/checks`,
+  `/json/clicks`. Not available on such an instance, so other servers can
+  not pull from it.
+- **Discovery**: how do clients find these instances, and do they know
+  that they are read only (`/json/config`, DNS)?
+- Depends on SQLite support (PG), if the first way is chosen.
 
 ---
 
