@@ -79,11 +79,17 @@ scripts/sync-test-two-servers.sh
 
 It prints PASS or FAIL per check and takes about 5 minutes.
 
+Test with real streams (needs internet access, one database, about 4 minutes):
+
+```bash
+scripts/real-stream-test.sh
+```
+
 ## Overview of work packages
 
 | Id | Title | State |
 |---|---|---|
-| CS | Change source and sync fix | done and tested with fake streams, not merged |
+| CS | Change source and sync fix | done and tested, not merged |
 | NORM | Normalize stations when they are added | done |
 | V | Votes with time window | decided, not started |
 | FAV | Favourite lists across devices | decided, not started |
@@ -160,11 +166,44 @@ Found and fixed by the test:
   static entry without the code then caused a change on that server only.
   Missing and empty are treated as equal now, new rows store NULL.
 
+### CS-2: Test with real streams (done)
+
+`scripts/real-stream-test.sh` fetches a few stations of every category from
+the real API (`scripts/real-stream-select.py`: owner headers, HLS, pls and
+m3u playlists, redirects, http, https, own ports, codecs, ssl errors,
+broken, without favicon, ..), loads them into a local server by pull and
+lets it check them twice. Needs internet access and one throwaway database.
+
+Run of 2026-11-21 with 55 stations of 19 categories:
+
+- 54 of 55 had the same result (ok or broken) as the real server, all 52
+  that work on both had the same codec. HLS, playlists and redirects work.
+- 9 stations got a change by the first round of checks, no station got a
+  further change by the second round. No errors in the log.
+- Stream headers of a real owner were applied (`stream-header`). 5 other
+  stations with owner headers got no change, their values were already
+  equal.
+
+Seen in the data of the real server, relevant for the rollout:
+
+- Some stations have unsorted tags and uppercase language codes (`DE`,
+  `EN`) on the real server, e.g. both Deutschlandfunk streams. The new code
+  normalizes them with the first check (`tag-replace`). Guess, not checked:
+  these stations are in the static list, which did overwrite the normalized
+  values with every cleanup of the old code. Expect one change for each such
+  station after the rollout.
+- Pull lowercases language codes when it stores a change (like `/json/add`
+  did always), so `DE` of the real server is `de` on the pulling server
+  without a change entry.
+
+Limits of this test: it ran inside a sandbox behind a proxy, from a
+different location and at a different time than the real check. The 3
+stations with `ssl_error` on the real server had no ssl error here, which
+can be caused by the proxy. One station was broken on the real server and
+worked here, one worked in round 1 and failed in round 2.
+
 Still open:
 
-- **Real streams.** The fake streams only have headers. Playlists,
-  redirects, HLS and real favicons were not part of the test. Run one server
-  with `--enable-check` against a few real stations once.
 - **Race for a new station that has owner headers and an entry in the
   static list.** If the cleanup runs before the first check, the static
   entry is applied first, because the owner headers are not known yet. Two

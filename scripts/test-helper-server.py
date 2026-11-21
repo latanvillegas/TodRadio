@@ -9,7 +9,10 @@ Serves on 127.0.0.1:<port>:
     /icon.mp3    stream for the favicon tests
 * /home/        homepage with a link to an icon, /home/icon.png the icon
 * /old/json/..  what an old server without the field "source" answers on pull.
-                It offers one change with lowercase country codes.
+                It offers one change with lowercase country codes, or the
+                changes of the json file that is given as second argument.
+
+Usage: test-helper-server.py [port] [file with changes]
 """
 import json
 import struct
@@ -80,6 +83,10 @@ OLD_CHANGES = [
     }
 ]
 
+# optional second argument: file with the changes that the old server offers
+if len(sys.argv) > 2:
+    OLD_CHANGES = json.load(open(sys.argv[2]))
+
 OLD_STATS = {
     "supported_version": 1,
     "software_version": "0.7.0",
@@ -129,8 +136,9 @@ class Handler(BaseHTTPRequestHandler):
             self.answer_json(OLD_STATS)
         elif path == "/old/json/stations/changed":
             self.answer_json([] if "lastchangeuuid" in query else OLD_CHANGES)
-        elif path == "/old/json/stations/changed/" + OLD_STATION_UUID:
-            self.answer_json(OLD_CHANGES)
+        elif path.startswith("/old/json/stations/changed/"):
+            uuid = path.rsplit("/", 1)[1]
+            self.answer_json([c for c in OLD_CHANGES if c["stationuuid"] == uuid])
         elif path in ("/old/json/checks", "/old/json/clicks", "/old/json/stations"):
             self.answer_json([])
         else:
