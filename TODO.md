@@ -685,6 +685,11 @@ not broken, but most users can not play it.
   is a service for operators, not a problem to solve.
 - Medium term: an own web page that explains the check to the operator of
   a stream server, and its url inside the user agent.
+- There are two ways for an operator to leave the index, both stay and
+  both must be documented:
+  1. the header `icy-do-not-index: 1`
+  2. blocking the user agent of the check, for operators that can not set
+     headers on their stream server
 
 ### What exists
 
@@ -713,10 +718,29 @@ not broken, but most users can not play it.
 
 Other repository (website). Content: who checks, how often and from where
 (the list of checkers, see GEO), what is read (headers, the start of the
-stream), how to stop it (block the user agent, or `icy-do-not-index`), how
-to correct the own entry (owner headers), contact.
+stream), how to correct the own entry (owner headers), contact.
 
-### BOT-3: Show that a station does not want to be listed
+Both ways to leave the index, with examples:
+
+- `icy-do-not-index: 1`, with example configuration for common stream
+  servers
+- blocking the user agent, with the exact name to match and examples for
+  common web servers and proxies. Say what happens then: the station is
+  shown as broken, and when it is removed (depends on the deletion rules of
+  the maintainer).
+
+Also document both ways in `static/docs.hbs` of this repository (there is a
+page for owners with the `icy-` headers already), and fix the copy and
+paste error of `icy-language-codes` there (see DOC).
+
+### BOT-3: Tests for both ways
+
+Neither way is tested. Extend `scripts/test-helper-server.py` with a stream
+that sends `icy-do-not-index: 1` (station must be removed) and one that
+answers 403 to the user agent of the check (station must become broken,
+no other request with a different user agent may reach the helper).
+
+### BOT-4: Show that a station does not want to be listed
 
 Proposal, not decided: a station that blocks the checker looks the same as
 a dead one today. With the failure reason of CHK (e.g. `http-403` on every
