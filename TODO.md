@@ -79,6 +79,7 @@ first, the script does not build.
 | FAV | Favourite lists across devices | decided, not started |
 | CTRY | Remove country name column | decided, not started |
 | CHK | Explain why a station is marked as broken | proposal, not decided |
+| SCHEME | http and https as features of a station | in discussion, not decided |
 | BAK | Import of backups by CLI | decided, not started |
 | MET | More metrics for Grafana | accepted, not started |
 | TRUST | Trust levels for pull servers | idea, only when needed |
@@ -503,6 +504,104 @@ a copy of the homepage description.
 
 ---
 
+## SCHEME: http and https as features of a station
+
+**In discussion, not finished.** Ask the maintainer before implementing.
+The open point "How to find the other variant" blocks everything else.
+
+### Idea of the maintainer
+
+A stream server offers http, https or both. Today a station has one url and
+nobody knows whether the other variant exists.
+
+- http and https are two features of a station. A station can have both or
+  only one of them.
+- https is for web interfaces, which want everything on https (browsers
+  block http streams on https pages as mixed content).
+- http is for old devices that can not do current TLS. The maintainer
+  thinks there are not many of them left.
+- The check should test both variants in the future.
+- The API should show which features a station has.
+
+### Decided
+
+- If a station has an http url in the database and https works too, the
+  url in the database is changed to https.
+
+### What exists
+
+- Search parameter `is_https` filters by the resolved stream url
+  (`UrlCache LIKE 'https://%'` in `src/db/db_mysql/mod.rs`), so it already
+  describes one of the two features, for the variant that is in the database.
+- Field `ssl_error` of station and check.
+- The check tests exactly one url per station (`dbcheck_internal` in
+  `src/check/check.rs`, library `av-stream-info-rust`).
+- Automatic changes go through `src/rules/mod.rs` with a source value per
+  trigger (see CS). A change of the url by this package needs an own value,
+  e.g. `https-upgrade`.
+
+### Open: How to find the other variant
+
+Not solved, the maintainer agreed that it is a problem.
+
+Swapping only the scheme (`http://host/x` -> `https://host/x`) works for
+default ports. Many stream servers run http on an own port (Icecast on
+8000) and TLS on a different one, or not at all. `https://host:8000/x`
+normally does not answer, and `https://host/x` can be a web page or a
+different stream. Nothing tells the server which port the other variant
+uses.
+
+Ideas, none decided:
+
+- test only the pure scheme swap and accept that stations with own ports
+  mostly keep one feature
+- additionally try the default port of the other scheme
+- let the owner tell it by a stream header, like the other owner headers
+
+### Open: Form in the API
+
+Depends on the point above.
+
+- Two flags (e.g. `http`, `https`): enough only if the other url can be
+  derived by a fixed rule that every client knows.
+- Two url fields (e.g. `url_http`, `url_https`, empty if not available):
+  needed as soon as ports can differ. Clients do not have to guess.
+- Both.
+
+### Open: When are two variants the same stream
+
+"https answers" is not enough. Proposal: same codec and bitrate, and the
+same `icy-name` if there is one. The whole chain must be https: a https
+playlist that points to a http stream, or a redirect from https to http,
+does not count as https.
+
+### Open: Smaller points
+
+- **How often**: the second variant with every daily check, or with an own
+  configurable interval (proposal: 7 days, only for working stations). Not
+  answered.
+- **Flapping**: change the url only after https worked for a configurable
+  time. What happens if https breaks later (expired certificate) and http
+  still works: change back automatically, or only set `ssl_error`? For the
+  way back the http variant must stay stored.
+- **Duplicates**: some stations exist twice today, once with http and once
+  with https. `/json/add` rejects a url that already exists. Proposal: do
+  not change the url in that case, only report it. Merging touches the
+  deletion of stations, which the maintainer does himself.
+- **Precedence**: proposal to never change the url of stations whose owner
+  sets stream headers, or that have an entry in the static list.
+- **Both directions**: to know that a https station also has http, the http
+  variant must be tested for every https station too.
+
+### Suggested split, once the open points are answered
+
+1. Measure and show: test the other variant, store the result, export the
+   features, add metrics. `url` stays untouched. Gives real numbers.
+2. Change `url` to https after a stable period, as a regular change with an
+   own source value.
+
+---
+
 ## BAK: Import of backups by CLI
 
 ### Goal (decided)
@@ -641,8 +740,7 @@ metrics at all.
 
 ### MET-1: Health of background jobs (most useful)
 
-- age of the oldest check in seconds (would have shown the backlog of
-  2026-11-17, see MISC-4)
+- age of the oldest check in seconds
 - timestamp and duration of the last successful run per job: check,
   cleanup, cache refresh, backup, reload of lists
 - error counter per job
@@ -753,10 +851,6 @@ repositories (website, api.radio-browser.info, docs).
 - **MISC-3 Deletions leave no trace**: when a station is deleted, its history
   is deleted too. The reason (duplicate, static delete list, broken) is not
   visible anywhere. Not requested.
-- **MISC-4 Check backlog**: on 2026-11-21 about three quarters of the
-  stations were last checked on 2026-11-17, `stations_todo` was at 53135,
-  although every station should be checked daily. Cause unknown, may be
-  related to the manual deletion.
 - **MISC-5 Replace tables on several servers**: tables are loaded from
   db.radio-browser.info by the helm chart. Servers with different versions
   differ for at most one `refresh-config-interval` (default 1 day). Real
