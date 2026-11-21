@@ -6,13 +6,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
-* API (axum): prototype of `/json/stations` as a stream with constant memory, not routed by default
+* API (axum): station list `/{format}/stations` in all output formats, sent as a stream with constant memory. Same output as the rouille endpoint. Not routed by default
+* CONFIG: `cache-max-size`, max size of an answer that is stored in the cache (axum), default 1 MB
+* CONFIG: `api-max-parallel-streams`, max number of station lists that are streamed at the same time (axum), default 16
 * API: field `source` in station changes, tells what did trigger the change
 * API: field `replace_tables_hash` in config
 * WORKER: warning if an entry of the static update list is ignored because the owner sets stream headers
 * WORKER: warning if a favicon set by stream headers or static update list can not be loaded
 
 ### Changed
+* API (axum): the cache passes answers on as a stream and only stores answers up to `cache-max-size`
+* API (axum): the order of parameters does not matter for the cache anymore
+* API (axum): cached answers are stored as they are instead of json inside json. Old entries are ignored and expire
+* API (axum): a request body with parameters is limited to 2 MB
 * API: new stations are normalized when they are added (tags, languages, language codes, iso_3166_2, state), not with the first check or cleanup
 * WORKER: country codes and subdivision codes from stream headers and static update list are uppercased, source `country-normalize`
 * SYNC: country codes and subdivision codes of pulled changes are uppercased
