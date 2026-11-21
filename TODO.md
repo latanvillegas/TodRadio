@@ -102,7 +102,7 @@ scripts/real-stream-test.sh
 | GEO | Detect geoblocking with several checkers | decided, details of detection are proposals, not started |
 | BOT | Identifiable checker with a page for operators | decided, not started |
 | HLS | Metadata and opt out for owners of HLS streams | decided, not started |
-| PG | PostgreSQL as database backend | wanted by the maintainer, open decisions, not started |
+| PG | PostgreSQL as database backend | decided except the driver, not started |
 | SCHEME | http and https as features of a station | in discussion, not decided |
 | BAK | Import of backups by CLI | decided, not started |
 | MET | More metrics for Grafana | accepted, not started |
@@ -901,13 +901,25 @@ The operator publishes a TXT record for the host name of the stream, e.g.
 
 ## PG: PostgreSQL as database backend
 
-**Wanted by the maintainer, open decisions.** Ask before implementing.
+**Decided except the choice of the driver library.** Ask about that before
+implementing.
 
 ### Decided
 
 - PostgreSQL should be possible as database of the backend.
 - The maintainer wants to run it with CloudNativePG (CNPG), the Kubernetes
   operator for PostgreSQL.
+- **Both databases stay supported**, MariaDB/MySQL and PostgreSQL, not only
+  for a transition period.
+- **Search and filters must behave exactly as today** on PostgreSQL (case
+  insensitive comparison, sort order). Verified by tests that run the same
+  cases against both databases.
+- **First the same schema and the same behaviour.** Optimizations that only
+  PostgreSQL has (arrays, `pg_trgm`, partitioning, PostGIS, ..) come later
+  and are not part of this package.
+- The maintainer leans towards an abstraction layer (a library that talks
+  to several databases) instead of a second hand written driver. Which one
+  is open, see below.
 
 ### What exists
 
@@ -981,30 +993,67 @@ The operator publishes a TXT record for the host name of the stream, e.g.
 
 The gain is mainly operation (CNPG) and later search and geo. The cost is
 a port of about 3000 lines of SQL, with a real risk of changed search
-results. Supporting both databases for ever is the most expensive variant.
-Without database tests that run the same cases against both databases the
-port can not be verified.
+results. Supporting both databases for ever is the most expensive variant,
+the maintainer decided for it anyway. So every new query, migration and
+test exists twice from now on, which makes the database tests and a query
+builder more important.
+
+### Open: which abstraction
+
+The maintainer asked whether an abstraction layer would also allow other
+databases. Answer: the driver is the small part, the SQL dialect is the big
+one.
+
+- `sqlx` (async): one API for MySQL/MariaDB, PostgreSQL and SQLite. It does
+  not translate SQL, every query that differs between the databases is
+  still written once per database. Async fits axum, the workers and rouille
+  are synchronous and would need a bridge.
+- A query builder (`sea-query`, or an ORM like `diesel` / SeaORM) creates
+  the SQL for the chosen database from one description. That is a real
+  abstraction of the dialect, and the dynamic search queries (built by
+  string concatenation today) would gain most. Things like date functions,
+  random order and geo distance still need a case per database.
+- Proposal: `sqlx` as driver and a query builder for the queries, behind the
+  existing traits `DbConnection` / `DbConnectionWrite`, which stay the
+  border to the rest of the code. Not confirmed.
+
+### Other databases (asked by the maintainer, first assessment)
+
+The data is small: about 53000 stations, some 100000 clicks and checks per
+day, mostly read requests. Every relational database can do this.
+
+- **SQLite**: the most interesting third candidate. No database server,
+  one file, easy for small mirrors and for other operators (Debian package,
+  docker). Supported by `sqlx`. Limits: one writer at a time (API and
+  workers are separate processes), no replicas over the network, and a
+  third SQL dialect to maintain. Would fit the wish for several independent
+  mirrors (GEO), because the sync is done by the application anyway.
+- **S3 / object storage**: not a database, it stores files and can not
+  search or filter. Useful next to the database: target for backups (CNPG
+  writes its backups there), public dumps of the station list (BAK), maybe
+  the blobs of favourite lists (FAV).
+- **Distributed SQL** (CockroachDB, YugabyteDB, TiDB, MariaDB Galera): one
+  logical database over several data centers. Sounds like mirrors, but it is
+  one cluster that all locations depend on, with more latency and much more
+  operation. The independent servers with pull are more robust against the
+  loss of a data center, which is the goal of the maintainer.
+- **Document and key value stores** (MongoDB, Redis, ..): no advantage, the
+  data is relational and the API filters and sorts by many columns.
+- **Search engine or in memory index next to the database** (Meilisearch,
+  Tantivy, or simply all stations in the memory of the API process): would
+  speed up search more than any change of the database, because the data is
+  so small. An own topic, not part of PG.
 
 ### Open decisions
 
-- **Replace or both?** PostgreSQL in addition to MariaDB for ever, or
-  PostgreSQL as the future and MariaDB only for a transition period?
-  Proposal: transition period, then one database.
-- **Case insensitive behaviour**: must search and filters behave exactly
-  as today? Proposal: yes, by `citext` or a case insensitive collation, and
-  tests that compare both databases.
-- **Driver**: stay synchronous with a second driver (crate `postgres` and
-  a pool) behind the existing traits, or move to a library for both
-  databases (`sqlx`, async, fits axum). The second is the bigger change and
-  touches the porting of rouille to axum.
-- **Use PostgreSQL features or the smallest common SQL?** As long as both
-  databases are supported, features like arrays or `pg_trgm` double the
-  code. Proposal: first the same schema and behaviour, features later.
-- **Migration of production**: tool (e.g. `pgloader`) or export and import
-  by the software itself. The backup (BAK) does not contain history,
-  votes, clicks and checks.
+- **Driver and abstraction**, see above.
+- **SQLite as third database?** Not asked for, only an option that the
+  abstraction makes cheaper.
+- **Migration of production** from MariaDB to PostgreSQL: tool (e.g.
+  `pgloader`) or export and import by the software itself. The backup (BAK)
+  does not contain history, votes, clicks and checks.
 
-### Suggested split, once decided
+### Suggested split
 
 1. Finish the abstraction: no use of `MysqlConnection` outside of
    `src/db/`, choose the backend by the scheme of `database-url`
