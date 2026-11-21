@@ -1277,7 +1277,18 @@ country code (about 220 files per format).
 - Write a file complete under a temporary name and rename it, so that a
   request never sees half a file. Also write the compressed variants (gzip)
   and deliver them when the client accepts them.
-- Send `Last-Modified` / `ETag` and answer "not modified".
+- **Caching headers for the files**:
+  - `Last-Modified` from the time the file was written, and an `ETag` that
+    is calculated once when the file is written (hash of the content),
+    stored next to the file.
+  - Answer `304 Not Modified` without body to `If-None-Match` and
+    `If-Modified-Since`. Costs only a look at the file. An app that asks
+    for the complete list every 10 minutes then mostly gets an empty answer
+    instead of about 65 MB.
+  - `Cache-Control: public, max-age=<time until the next file is written>`
+    and `Vary: Accept-Encoding`.
+  - Document it for app developers (`static/docs.hbs`): many http libraries
+    do not send `If-None-Match` by themselves.
 - New options need all places named in the ground rules (config struct,
   file, example, `/json/config`).
 - Answers contain no data that depends on the client? To check: the
@@ -1785,6 +1796,37 @@ have to be known in advance.
 - Not needed, but possible if the size should be known before: `limit`
   times about 1.2 KB is an upper bound for station lists, and a
   `SELECT COUNT(*)` would also give the total count for paging.
+
+### Caching headers (asked by the maintainer)
+
+Read in the code: the API sends no `Cache-Control` for answers that may be
+cached, no `ETag` and no `Last-Modified`. Only answers of rouille that are
+not cached get a "do not cache" header. So a cache in front of the API has
+nothing to go by, and an app can not ask "did it change?", it loads
+everything again every time.
+
+The ingress of the maintainer is Traefik. As far as known the free version
+has no http cache (only the enterprise version or a community plugin, not
+looked up). A cache in front of the API would be an extra component (nginx,
+Varnish). The headers below help without one, because apps and browsers use
+them too.
+
+- Answers that come from the cache or go into it: `Cache-Control: public,
+  max-age=<rest of cache-ttl>`, and `Vary: Accept-Encoding`.
+- Clicks, votes, adding a station and everything else that changes data:
+  `Cache-Control: no-store`.
+- `ETag` for answers from the cache: store a hash of the body with the
+  entry, answer `304 Not Modified` to `If-None-Match`. Saves the transfer.
+  It saves work on the server only for a cache hit, on a miss the answer
+  must be built to know its hash.
+- Only GET is cached by caches in front, not POST. The API accepts
+  parameters by POST too, such requests always reach the API.
+- The order of parameters makes different cache entries
+  (`?limit=10&offset=0` and `?offset=0&limit=10`), in front caches and in
+  the own cache of axum (hash of the raw query string, `compute_cache_key`
+  in `src/api_axum/cache.rs`). rouille builds its key from the parsed
+  parameters and does not have this problem.
+- For the files of the big lists see FILES.
 
 ### Fewer copies, without streaming
 
