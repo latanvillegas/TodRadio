@@ -101,6 +101,7 @@ scripts/real-stream-test.sh
 | CHK | Explain why a station is marked as broken | proposal, not decided |
 | GEO | Detect geoblocking with several checkers | decided, details of detection are proposals, not started |
 | BOT | Identifiable checker with a page for operators | decided, not started |
+| HLS | Metadata and opt out for owners of HLS streams | in discussion, not decided |
 | SCHEME | http and https as features of a station | in discussion, not decided |
 | BAK | Import of backups by CLI | decided, not started |
 | MET | More metrics for Grafana | accepted, not started |
@@ -690,6 +691,7 @@ not broken, but most users can not play it.
   1. the header `icy-do-not-index: 1`
   2. blocking the user agent of the check, for operators that can not set
      headers on their stream server
+- For HLS streams the header does not work today, see HLS.
 
 ### What exists
 
@@ -747,6 +749,105 @@ a dead one today. With the failure reason of CHK (e.g. `http-403` on every
 checker) the API could say "blocked by the operator", and such stations
 could be removed earlier than dead ones. Touches the deletion, which the
 maintainer does himself.
+
+---
+
+## HLS: Metadata and opt out for owners of HLS streams
+
+**In discussion, not decided.** The maintainer has no solution for HLS yet
+and asked what is possible. The options below are a first collection, not
+verified against real HLS server software.
+
+### Problem
+
+The owner of an Icecast or Shoutcast stream can send `icy-` headers: to
+supply name, tags, country and so on (`icy-index-metadata`), and to leave
+the index (`icy-do-not-index`, see BOT). For HLS streams none of this works
+today:
+
+- `av-stream-info-rust` (0.13.2, `handle_playlist` in `streamcheck.rs`)
+  creates the result for a HLS stream with all metadata fields empty
+  (`Name`, `Genre`, `CountryCode`, `OverrideIndexMetaData`, `DoNotIndex`,
+  ..). Headers of the playlist response are not read.
+- So a HLS operator can neither correct the entry nor leave the index by a
+  header. The only way out is blocking the user agent.
+
+About 10% of the 4000 most clicked stations are HLS (418, counted on
+2026-11-21).
+
+### What HLS is, for this question
+
+A HLS stream is a set of plain files served by a normal web server or a
+CDN: a multivariant ("master") playlist `.m3u8` that lists the variants, a
+media playlist per variant, and the audio segments. There is no stream
+server that could send `icy-` headers with the audio, but there are three
+places where an operator can put information.
+
+### Option A: http headers of the playlist
+
+The playlist is an ordinary http response, so the same `icy-` headers can be
+sent with it (`add_header` in nginx, `Header set` in Apache, response header
+rules of a CDN).
+
+- Pro: same names and same documentation as for Icecast, smallest change:
+  the library only has to read the headers of the first playlist response.
+- Con: operators on a hosted platform often can not set headers, the same
+  problem as with Icecast.
+
+### Option B: inside the multivariant playlist
+
+The HLS specification (RFC 8216, 4.3.4.4) has a tag for arbitrary session
+metadata, `EXT-X-SESSION-DATA`, with a `DATA-ID` in reverse DNS notation and
+a `VALUE` (or a `URI` to a json file):
+
+    #EXT-X-SESSION-DATA:DATA-ID="info.radio-browser.name",VALUE="My Radio"
+    #EXT-X-SESSION-DATA:DATA-ID="info.radio-browser.country-code",VALUE="AT"
+    #EXT-X-SESSION-DATA:DATA-ID="info.radio-browser.do-not-index",VALUE="1"
+
+- Pro: standard conforming, players ignore ids they do not know. Works on
+  every static file hosting and survives CDNs, no access to the server
+  configuration needed. Good for operators whose master playlist is a hand
+  written file (common with ffmpeg setups).
+- Con: only allowed in the multivariant playlist. A stream that is
+  published as a single media playlist can not use it. Operators whose
+  packager generates the playlist may not be able to add lines. The
+  dependency `hls_m3u8` must expose the tag (not checked).
+
+### Option C: a file next to the stream or on the homepage
+
+`av-stream-info-rust` already has `extract_from_homepage`
+(`http_config.rs`): it loads `<homepage>/streaminfo.json` with the same
+fields as the headers (`icy-index-metadata`, `icy-name`, ..). The server
+does not use it.
+
+- Pro: works for every kind of stream, also for operators that can change
+  neither headers nor the playlist. Exists in the library.
+- Con: **who is allowed to speak for a stream?** The homepage of a station
+  is entered by whoever added it. A file on the homepage proves control over
+  the homepage, not over the stream. Safer variants: the file must be on the
+  host of the stream (e.g. next to the playlist), or the file on the homepage
+  must list the stream url and the homepage must be the one that the stream
+  itself names. `icy-do-not-index` is missing in the file format.
+- Costs one more request per check.
+
+### First assessment
+
+A and B do not exclude each other and both prove control over the stream:
+read the headers of the playlist first, then the tags in the playlist. C
+reaches the most operators but needs a decision about trust first. Whatever
+is chosen must offer both things: metadata and leaving the index.
+
+### Open
+
+- Which options? Proposal: A and B, C only after the trust question is
+  answered.
+- Names of the `DATA-ID`s (needs a domain that the project controls).
+- Which HLS servers and packagers do the stations really use, and what do
+  they allow? Not known. Could be estimated from the `Server` headers and
+  hosts of the HLS stations in the database.
+- Changes are needed in `av-stream-info-rust` first (other repository of
+  the maintainer), then in the check of this server.
+- Precedence if headers and playlist tags differ.
 
 ---
 
