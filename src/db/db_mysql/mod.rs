@@ -2687,10 +2687,10 @@ impl DbConnection for MysqlConnection {
                     // 2 letters: also match the country code
                     params.push(c.clone().into());
                     params.push(c.into());
-                    " AND (Country=? OR CountryCode=UPPER(?))".to_string()
+                    " AND (UPPER(Country)=UPPER(?) OR CountryCode=UPPER(?))".to_string()
                 } else {
                     params.push(c.into());
-                    " AND Country=?".to_string()
+                    " AND UPPER(Country)=UPPER(?)".to_string()
                 }
             }
             None => "".to_string(),
