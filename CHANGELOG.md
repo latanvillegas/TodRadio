@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * DB: sources in station history renamed: INITIAL -> new, AUTO -> auto, PULL -> pull
 
 ### Fixed
+* SYNC: language codes of pulled changes were not stored
+* SYNC: a missing subdivision code did arrive as empty text on the pulling server, which could cause an extra change by the static update list
 * CLI: reset of the history did write `{}` as source instead of `new`
 * Language of a language code does not depend on hashmap ordering anymore
 

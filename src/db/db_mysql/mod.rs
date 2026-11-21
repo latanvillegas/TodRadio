@@ -253,7 +253,7 @@ impl MysqlConnection {
             let mut insert_query = vec![];
             let mut insert_params: Vec<Value> = vec![];
             for change in list_insert {
-                insert_query.push("(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'',UTC_TIMESTAMP())");
+                insert_query.push("(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'',UTC_TIMESTAMP())");
                 insert_params.push(change.name.clone().into());
                 insert_params.push(change.url.clone().into());
                 insert_params.push(change.homepage.clone().into());
@@ -262,20 +262,17 @@ impl MysqlConnection {
                 insert_params.push(crate::rules::normalize_code(&change.countrycode).into());
                 insert_params.push(change.state.clone().into());
                 insert_params.push(
-                    change
-                        .iso_3166_2
-                        .as_deref()
-                        .map(crate::rules::normalize_code)
-                        .into(),
+                    crate::rules::normalize_code_opt(change.iso_3166_2.as_deref()).into(),
                 );
                 insert_params.push(fix_multi_field(&change.language).into());
+                insert_params.push(fix_multi_field(&change.languagecodes).into());
                 insert_params.push(fix_multi_field(&change.tags).into());
                 insert_params.push(change.changeuuid.clone().into());
                 insert_params.push(change.stationuuid.clone().into());
                 insert_params.push(change.geo_lat.clone().into());
                 insert_params.push(change.geo_long.clone().into());
             }
-            let query = format!("INSERT INTO Station(Name,Url,Homepage,Favicon,Country,CountryCode,Subcountry,CountrySubdivisionCode,Language,Tags,ChangeUuid,StationUuid,GeoLat,GeoLong, UrlCache, Creation) 
+            let query = format!("INSERT INTO Station(Name,Url,Homepage,Favicon,Country,CountryCode,Subcountry,CountrySubdivisionCode,Language,LanguageCodes,Tags,ChangeUuid,StationUuid,GeoLat,GeoLong, UrlCache, Creation) 
                                     VALUES{}", insert_query.join(","));
             transaction.exec_drop(query, insert_params)?;
         }
@@ -293,6 +290,7 @@ impl MysqlConnection {
                 Subcountry=:subcountry,
                 CountrySubdivisionCode=:iso_3166_2,
                 Language=:language,
+                LanguageCodes=:languagecodes,
                 Tags=:tags,
                 ChangeUuid=:changeuuid,
                 GeoLat=:geolat,
@@ -309,8 +307,9 @@ impl MysqlConnection {
                         "country" => &change.country,
                         "countrycode" => crate::rules::normalize_code(&change.countrycode),
                         "subcountry" => &change.state,
-                        "iso_3166_2" => change.iso_3166_2.as_deref().map(crate::rules::normalize_code),
+                        "iso_3166_2" => crate::rules::normalize_code_opt(change.iso_3166_2.as_deref()),
                         "language" => fix_multi_field(&change.language),
+                        "languagecodes" => fix_multi_field(&change.languagecodes),
                         "tags" => fix_multi_field(&change.tags),
                         "changeuuid" => &change.changeuuid,
                         "geolat" => &change.geo_lat,

@@ -280,6 +280,13 @@ pub fn normalize_code(code: &str) -> String {
     code.trim().to_uppercase()
 }
 
+/// Normalized form of an optional code for a new row in the database.
+/// An empty code is stored as missing, because the API does not
+/// distinguish them and other servers must end with the same value.
+pub fn normalize_code_opt(code: Option<&str>) -> Option<String> {
+    code.map(normalize_code).filter(|code| !code.is_empty())
+}
+
 /// Name of a subdivision (ISO 3166-2) from the list that is currently
 /// active in this process. The code must be normalized.
 pub fn subdivision_name(code: &str) -> Option<String> {
@@ -317,7 +324,7 @@ pub fn normalize_new_station_fields(
         tags: normalize_tags(&fields.tags, tables),
         language,
         languagecodes,
-        iso_3166_2: fields.iso_3166_2.map(|code| normalize_code(&code)),
+        iso_3166_2: normalize_code_opt(fields.iso_3166_2.as_deref()),
     }
 }
 
@@ -777,6 +784,27 @@ mod tests {
     }
 
     #[test]
+    fn missing_and_empty_code_are_the_same() {
+        // a pulled station has an empty code where the origin has none
+        let t = tables();
+        let mut current = station();
+        current.iso_3166_2 = Some("".to_string());
+        let mut entry = static_entry(&current);
+        entry.iso_3166_2 = None;
+        let mut new = current.clone();
+        let outcome = apply_value_sources(&mut new, None, false, Some(&entry));
+        assert!(outcome.sources.is_empty(), "{:?}", outcome.sources);
+        assert!(!static_entry_differs(&current, &entry, &t));
+
+        let mut other = station();
+        other.iso_3166_2 = None;
+        assert_eq!(
+            derive_change_uuid("p", &current),
+            derive_change_uuid("p", &other)
+        );
+    }
+
+    #[test]
     fn static_entry_does_not_flap_with_lowercase_codes() {
         let t = tables();
         let mut current = station();
@@ -808,6 +836,8 @@ mod tests {
         assert_eq!(fields.language, "english,german");
         assert_eq!(fields.languagecodes, "de,en");
         assert_eq!(fields.iso_3166_2, Some("AT-9".to_string()));
+        assert_eq!(normalize_code_opt(Some(" ")), None);
+        assert_eq!(normalize_code_opt(None), None);
 
         // the check must not find anything to change afterwards
         let mut s = station();

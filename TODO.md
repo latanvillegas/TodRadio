@@ -51,8 +51,8 @@ cargo build --offline
 cargo test --offline
 ```
 
-Unit tests exist only in `src/rules/mod.rs`. There are no database tests in the
-repository yet (see CS-3).
+Unit tests exist only in `src/rules/mod.rs`. Database tests are shell scripts
+for now (see below and CS-3).
 
 End to end test against a local database (creates and DROPS all tables in the
 database `radio`, only use a throwaway database):
@@ -69,12 +69,22 @@ The script starts the debug binary on port 18080 with short intervals, adds a
 station, applies a static list entry and prints the station history. Build
 first, the script does not build.
 
+Test with two servers (needs a second throwaway database on port 3307, start
+the same container again with `-p 3307:3306 --name dbserver2`; needs the
+`mariadb` client):
+
+```bash
+scripts/sync-test-two-servers.sh
+```
+
+It prints PASS or FAIL per check and takes about 5 minutes.
+
 ## Overview of work packages
 
 | Id | Title | State |
 |---|---|---|
-| CS | Change source and sync fix | done and committed on the branch, some tests missing |
-| NORM | Normalize stations when they are added | done, pull path not tested |
+| CS | Change source and sync fix | done and tested with fake streams, not merged |
+| NORM | Normalize stations when they are added | done |
 | V | Votes with time window | decided, not started |
 | FAV | Favourite lists across devices | decided, not started |
 | CTRY | Remove country name column | decided, not started |
@@ -122,38 +132,51 @@ Code is in `src/rules/mod.rs` (rules + unit tests), used by
 - `/json/config` has `replace_tables_hash`.
 - Migrations rename old values: INITIAL -> new, AUTO -> auto, PULL -> pull.
 
-### CS-1: Commit the rest and merge
+### CS-1: Merge
 
-The code is committed on the branch. Still to commit: `TODO.md` and
-`scripts/`. Do not include `.gitignore` and `radiobrowser-dev.toml`.
-Merge to master after CS-2 and CS-3, or earlier if the maintainer wants.
+Everything is committed on the branch. Merge to master when the maintainer
+wants.
 
-### CS-2: Test the check path with real streams
+### CS-2 and CS-3: Tests with two servers (done)
 
-Only compiled and unit tested so far. Run a server with `--enable-check true`
-against a few real stations and verify:
+`scripts/sync-test-two-servers.sh` runs two servers with two databases that
+pull from each other, and `scripts/test-helper-server.py` serves fake
+streams and plays an old server. No internet access needed. Verified:
 
-- a station with owner headers (`icy-index-metadata: 1`) gets a change with
-  `stream-header`, and a static entry for it is skipped with a warning
-- `favicon-check` and `favicon-extract` appear when
-  `--recheck-existing-favicon` / `--enable-extract-favicon` are on
-- a second check of the same station writes no further change
+- source `new` and the language codes arrive unchanged on the other server
+- both servers check the same streams and apply the same static list
+  without pulling: they write the same changes with the same change uuids
+  (`static-db`, `stream-header`, `favicon-check`, `favicon-extract`). After
+  the pull is switched on again, no server gets a second entry.
+- further checks of the same stations write no further change
+- a static entry for a station with owner headers is skipped with a warning
+- an old server without `source` results in `pull`, and its lowercase
+  codes arrive uppercase (NORM)
 
-### CS-3: Test sync between two servers
+Found and fixed by the test:
 
-This is the actual goal of the derived change uuid and is not verified yet.
-Needs two databases and two server processes, B started with `-m <url of A>`.
+- pull did not store the language codes of a change
+- a missing `iso_3166_2` arrived as empty text on the pulling server. A
+  static entry without the code then caused a change on that server only.
+  Missing and empty are treated as equal now, new rows store NULL.
 
-- both have checks enabled and the same static list and replace tables:
-  the same automatic change must end as one history entry on each server,
-  not two
-- `source` of a change made on A must arrive unchanged on B
-- an old server (without `source`) as pull source must result in `pull`
+Still open:
 
-While doing this, turn the smoke test into real tests inside the repository.
-Idea already explored by the maintainer: `testcontainers` /
-`testcontainers-modules` (needs network for cargo, all builds so far were
-offline).
+- **Real streams.** The fake streams only have headers. Playlists,
+  redirects, HLS and real favicons were not part of the test. Run one server
+  with `--enable-check` against a few real stations once.
+- **Race for a new station that has owner headers and an entry in the
+  static list.** If the cleanup runs before the first check, the static
+  entry is applied first, because the owner headers are not known yet. Two
+  servers can do this in a different order and write different changes.
+  Not seen in the test (the test adds the static entry after the first
+  check), only found by reading the code. Possible fix: do not apply static
+  entries to stations that were never checked.
+- **Real tests in the repository** (`cargo test`): the two scripts need
+  running databases. Idea of the maintainer: `testcontainers` /
+  `testcontainers-modules` (needs network for cargo).
+- Changes are offered to other servers when they are older than 60 seconds
+  (`get_changes` in `src/db/db_mysql/mod.rs`). Tests must wait that long.
 
 ### CS-4: Bug in resethistory (done)
 
@@ -222,15 +245,10 @@ the SQL makes `AT-9`, the next run is a change again.
 - `insert_station_by_change_internal` uppercases `countrycode` and
   `iso_3166_2` of pulled changes. Change uuid and source of the other server
   stay untouched. The import of backups (BAK-1) will use the same path.
+  Tested with two servers, see CS-2 and CS-3.
 - Unit tests in `src/rules/mod.rs`, and `scripts/smoke-test-change-source.sh`
   adds a station with lowercase codes and checks that it is normalized at
   once and gets no second change by the cleanup.
-
-### NORM-1: Test the pull path
-
-The uppercase on pull is only compiled, not tested. Do it together with
-CS-3 (two servers): a change with `at-9` on an old server must arrive as
-`AT-9`.
 
 ### Not part of NORM
 

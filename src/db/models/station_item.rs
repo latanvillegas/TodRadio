@@ -141,7 +141,11 @@ impl DbStationItem {
     }
 
     pub fn set_iso_3166_2(&mut self, iso_3166_2: Option<String>) {
-        if !self.iso_3166_2.eq(&iso_3166_2) {
+        // a missing code and an empty code mean the same, the API can not
+        // tell them apart. Changing one into the other is not a change.
+        let both_empty = self.iso_3166_2.as_deref().unwrap_or("").is_empty()
+            && iso_3166_2.as_deref().unwrap_or("").is_empty();
+        if !both_empty && !self.iso_3166_2.eq(&iso_3166_2) {
             debug!(
                 "station changed {}: iso_3166_2 '{:?}' -> '{:?}'",
                 self.stationuuid,
