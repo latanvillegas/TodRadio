@@ -1,0 +1,800 @@
+# TODO
+
+Open work for radiobrowser-api-rust, written so that a new contributor (or a new
+Claude Code session) can continue without re-asking questions that are already
+decided. Everything under "Decided" was agreed with the maintainer. Everything
+under "Open decision" must be asked before implementing.
+
+State when this file was written (2026-11-21):
+
+- Branch `feature/change-source-sync-fix` holds the finished work package CS
+  (see below), committed as `dac284b` (code) and `b746209` (changelog).
+  Not merged to master. `TODO.md` and `scripts/` are not committed yet.
+- `.gitignore` and `radiobrowser-dev.toml` have local changes of the maintainer.
+  Do not touch or commit them.
+
+## Ground rules (apply to every work package)
+
+- **New endpoints only in axum** (`src/api_axum/`). rouille (`src/api/mod.rs`) is
+  outdated, the maintainer is porting endpoints to axum step by step.
+- **Do not change the behaviour of existing rouille endpoints.** Agreed
+  exceptions: the vote endpoint (see V-2), and purely additive output fields
+  (like `source` in `/json/stations/changed`).
+- **No logins, no accounts.** Identity is an IP address or a key pair.
+- **Every timeout and limit must be configurable.** A new option needs all of:
+  `ConfigOptions` (clap arg + env) and `Config` in `src/config/config.rs`,
+  `build_config_from_options` and `load_config_from_file` in `src/config/mod.rs`,
+  an entry in `etc/config-example.toml`, and, if useful for other servers,
+  a field in `src/api/data/api_config.rs` (`/json/config`).
+- **Do not work on automatic deletion of stations.** The maintainer deletes
+  broken stations manually at the moment because of an old bug and will change
+  this himself.
+- **Absolute security of votes is not a goal.** Manipulation must be costly,
+  must decay by itself and must be visible in the open data. That is enough.
+- **Pull means full trust.** A server that is pulled from can change any
+  station. Today all servers are run by the maintainer. Decisions must never
+  depend on what another server claims, only on what this server verified.
+- Database changes go into `src/db/db_mysql/migrations.rs` with
+  `add_migration(name, up, down)`. Names are sorted, use a timestamp prefix.
+  One SQL statement per migration.
+- Update `CHANGELOG.md` (section Unreleased) and `static/docs.hbs` with every
+  change of the API or the config.
+- Language in code, docs and changelog is English.
+
+## How to build and test
+
+```bash
+cargo build --offline
+```
+
+```bash
+cargo test --offline
+```
+
+Unit tests exist only in `src/rules/mod.rs`. There are no database tests in the
+repository yet (see CS-3).
+
+End to end test against a local database (creates and DROPS all tables in the
+database `radio`, only use a throwaway database):
+
+```bash
+docker run -d -e MYSQL_DATABASE=radio -e MYSQL_USER=radiouser -e MYSQL_PASSWORD=password -e MYSQL_RANDOM_ROOT_PASSWORD=true -p 3306:3306 --rm --name dbserver mariadb:11 --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+```
+
+```bash
+scripts/smoke-test-change-source.sh
+```
+
+The script starts the debug binary on port 18080 with short intervals, adds a
+station, applies a static list entry and prints the station history. Build
+first, the script does not build.
+
+## Overview of work packages
+
+| Id | Title | State |
+|---|---|---|
+| CS | Change source and sync fix | done and committed on the branch, some tests missing |
+| NORM | Normalize stations when they are added | decided, not started |
+| V | Votes with time window | decided, not started |
+| FAV | Favourite lists across devices | decided, not started |
+| CTRY | Remove country name column | decided, not started |
+| CHK | Explain why a station is marked as broken | proposal, not decided |
+| BAK | Import of backups by CLI | decided, not started |
+| MET | More metrics for Grafana | accepted, not started |
+| TRUST | Trust levels for pull servers | idea, only when needed |
+| DOC | Outdated documentation and FAQ | not started |
+| API | Limit and paging problems | not started |
+| MISC | Smaller findings | not started |
+
+Suggested order: finish CS, then V, then FAV. CTRY, DOC, MET and BAK are independent.
+NORM is small and independent, it only builds on the rules of CS.
+MET-0 and MET-1 are small and useful early.
+
+---
+
+## CS: Change source and sync fix
+
+### What is done
+
+Code is in `src/rules/mod.rs` (rules + unit tests), used by
+`src/check/check.rs` and `src/cleanup/mod.rs`.
+
+- Column `StationHistory.Source` (VARCHAR 200) tells what triggered a change.
+  Values: `new`, `stream-header`, `static-db`, `favicon-check`,
+  `favicon-extract`, `language-replace`, `tag-replace`, `language-code`,
+  `url-normalize`, `pull`, `auto` (legacy). One history entry per check,
+  multiple triggers are joined by comma in a fixed order.
+- `/json/stations/changed` (json, xml, csv) has the field `source`.
+- Pull keeps the source of the other server (sanitized, display only).
+- Order of precedence for values: stream headers of the owner (own check,
+  flag `Station.ExtendedInfo`) > static list (db.radio-browser.info) >
+  automatic corrections. Precedence of headers over the static list is per
+  station, not per field.
+- Static list creates a regular change (only if something differs) instead
+  of rewriting the history. Its values run through the same normalizers
+  before they are compared, so there is no flapping with the replace tables.
+- Warnings in the log (once per reload of the lists): static entry ignored
+  because of stream headers; favicon from headers or static list not loadable.
+- Change uuid of automatic changes is derived (SHA-256 over previous change
+  uuid + station uuid + content, formatted as UUID version 8). Two servers
+  with the same starting state calculate the same uuid, existing change
+  uuids are skipped on pull (`insert_station_by_change_internal`).
+- `/json/config` has `replace_tables_hash`.
+- Migrations rename old values: INITIAL -> new, AUTO -> auto, PULL -> pull.
+
+### CS-1: Commit the rest and merge
+
+The code is committed on the branch. Still to commit: `TODO.md` and
+`scripts/`. Do not include `.gitignore` and `radiobrowser-dev.toml`.
+Merge to master after CS-2 and CS-3, or earlier if the maintainer wants.
+
+### CS-2: Test the check path with real streams
+
+Only compiled and unit tested so far. Run a server with `--enable-check true`
+against a few real stations and verify:
+
+- a station with owner headers (`icy-index-metadata: 1`) gets a change with
+  `stream-header`, and a static entry for it is skipped with a warning
+- `favicon-check` and `favicon-extract` appear when
+  `--recheck-existing-favicon` / `--enable-extract-favicon` are on
+- a second check of the same station writes no further change
+
+### CS-3: Test sync between two servers
+
+This is the actual goal of the derived change uuid and is not verified yet.
+Needs two databases and two server processes, B started with `-m <url of A>`.
+
+- both have checks enabled and the same static list and replace tables:
+  the same automatic change must end as one history entry on each server,
+  not two
+- `source` of a change made on A must arrive unchanged on B
+- an old server (without `source`) as pull source must result in `pull`
+
+While doing this, turn the smoke test into real tests inside the repository.
+Idea already explored by the maintainer: `testcontainers` /
+`testcontainers-modules` (needs network for cargo, all builds so far were
+offline).
+
+### CS-4: Bug in resethistory
+
+`resethistory()` in `src/db/db_mysql/mod.rs` inserts the literal text `{}` as
+source (a `format!` placeholder inside a plain string). Reported to the
+maintainer, not changed. Probably should be `new`.
+
+### CS-5: country-normalize
+
+`calc_country_field` / `calc_country_subdivision_field` change stations and
+history directly by SQL without a change entry. Not covered by CS. Becomes
+obsolete with CTRY, do it there. The uppercase of the codes moves into the
+rules with NORM, the direct SQL and the rewrite of the history stay until CTRY.
+
+### CS-6: Show the source on the website
+
+Other repository (`radiobrowser-web-angular`): show `source` in the change
+history of a station. The list of values and their meaning is in
+`static/docs.hbs`, section "Old versions of stations".
+
+---
+
+## NORM: Normalize stations when they are added
+
+### Problem
+
+`/json/add` (`add_station_opt` in `src/db/db_mysql/mod.rs`) stores the values
+nearly raw. Only `countrycode` is uppercased and the urls run through
+`fix_url`. Everything else is corrected later, in two different places:
+
+- `iso_3166_2` (`at-9` -> `AT-9`) and the name of the state (`Subcountry`)
+  by the hourly cleanup with direct SQL (`calc_country_subdivision_field`),
+  without a change entry (see CS-5). Seen in production by the maintainer.
+- tags (lowercase, replace table, sorted), languages and language codes by
+  the first check (`rules::normalize_station`), which writes a second change
+  right after `new`.
+
+`normalize_station` does not know the codes at all. An entry of the static
+list with a lowercase `iso_3166_2` would flap: the static list sets `at-9`,
+the SQL makes `AT-9`, the next run is a change again.
+
+### Decided
+
+- `countrycode` and `iso_3166_2` are always uppercase, from the beginning,
+  on every way into the database (add, stream headers, static list, pull).
+- `languagecodes` stay lowercase (convention of ISO 639, no change of the
+  API output, no migration), but are normalized when the station is added
+  too.
+- A station is normalized from its first history entry (`new`). The rules
+  exist in one place only, `src/rules/mod.rs`.
+- Response and parameters of `/json/add` do not change, only the stored
+  values are normalized at once instead of later. Accepted for this rouille
+  endpoint.
+
+### NORM-1: Codes in the shared normalizers
+
+In `src/rules/mod.rs`:
+
+- `normalize_code(&str) -> String` (trim + uppercase), used for
+  `countrycode` and `iso_3166_2`. Keep `Some`/`None`, do not turn an empty
+  string into NULL.
+- New step in `normalize_station` for both codes, reported as new
+  `ChangeSource::CountryNormalize` (`country-normalize`). Put it after
+  `UrlNormalize` in the enum, so the order inside existing source strings
+  stays the same.
+- Move the language/code loop out of `normalize_station` into a pure
+  function `normalize_language_fields(language, codes, tables)`.
+- Function for the add path that takes only field values, e.g.
+  `normalize_new_station_fields(tags, language, languagecodes, iso_3166_2,
+  tables)`, built from `normalize_tags`, `replace_languages`,
+  `normalize_language_fields`, `normalize_code`.
+
+Existing data: the hourly SQL `UPPER` already uppercased all stored codes,
+so the new step does not cause a mass change.
+
+### NORM-2: Normalize in add_station_opt
+
+- Add `tables: &ReplaceTables` to the signature (`src/db/db.rs`,
+  `src/db/db_mysql/mod.rs`), the caller in `src/api/mod.rs` passes
+  `ReplaceTables::from_config()` (the API process loads the tables already,
+  see `src/api/data/api_config.rs`).
+- Run tags, language, language codes and `iso_3166_2` through the function
+  of NORM-1 before the insert, after the existing `fix_multi_field`.
+- `state`: if the normalized `iso_3166_2` is in `get_cache_iso_3166_2()`
+  (keys are uppercase, e.g. `AT-9`), take the name from there, otherwise the
+  free text of the user. This is what the cleanup does one hour later anyway.
+- Urls stay as they are, `fix_url` returns the normalized form already.
+
+### NORM-3: Uppercase codes on pull
+
+`insert_station_by_change_internal` (`src/db/db_mysql/mod.rs`, insert and
+update): send `countrycode` and `iso_3166_2` through `rules::normalize_code`.
+Change uuid and source of the other server stay untouched. The import of
+backups (BAK-1) uses the same path and gets it for free.
+
+Stream headers and the static list are covered by NORM-1, because check and
+cleanup always call `normalize_station` after `apply_value_sources`.
+
+### NORM-4: Tests and docs
+
+- Unit tests in `src/rules/mod.rs`: codes are uppercased, reported as
+  `country-normalize` and stable on a second run; a static entry with `at-9`
+  against a station with `AT-9` does not differ (`static_entry_differs`);
+  `normalize_new_station_fields` with `Rock,POP`, language and code, `at-9`,
+  `languagecodes=GER` -> `ger`; add the new variant to
+  `all_sources_together_fit_into_column`.
+- `scripts/smoke-test-change-source.sh`: add with `iso_3166_2=at-9`, then
+  check at once that the station has `AT-9`, the state name and sorted
+  lowercase tags, and that `/json/stations/changed/<uuid>` has exactly one
+  entry with source `new`, also after a cleanup run.
+- `static/docs.hbs`: add `country-normalize` to the list of sources (section
+  "Old versions of stations"). `CHANGELOG.md` section Unreleased.
+
+### Not part of NORM
+
+The hourly SQL (`calc_country_field`, `calc_country_subdivision_field`) stays
+as a safety net. Removing it and the rewrite of the history is CTRY-2.
+
+---
+
+## V: Votes with time window
+
+### Problem
+
+- `votes` only ever increases. One station has more than 800000 votes with
+  about 1000 clicks a day.
+- Limit today: 1 vote per IP and station in 24 hours (`IPVoteCheck` table,
+  `vote_for_station` in `src/db/db_mysql/mod.rs`). The docs wrongly say
+  10 minutes.
+- The "IP" is the raw header text: `Forwarded` in `src/api_axum/vote.rs`,
+  `X-Forwarded-For` in `src/api/mod.rs`. If the proxy appends instead of
+  replaces, a client gets a new "IP" with every invented value.
+- `sync_votes` takes `GREATEST(Votes, :votes)` from the other server, so
+  votes can never go down. It also pulls the complete station list for that.
+
+### Decided
+
+- Keep the field `votes`, give it a new meaning: number of distinct
+  supporters within a time window.
+- Votes table similar to the click table, but with a salted hash instead of
+  the IP, one row per (station, voter hash), not synced between servers.
+- Voting again inside the window returns the same rejection message as
+  today, but refreshes the timestamp. A vote stays valid as long as it is
+  renewed from time to time.
+- Window is configurable (`vote-window`), default 90 days.
+- rouille and axum vote endpoints call the same database function and behave
+  the same ("variant A"). This is the agreed exception to the rouille rule.
+- Votes are no longer synced. Every server sums up what it stores locally
+  (votes, and later public favourite lists) into a new exported field
+  `local_votes`.
+- Once a day a server fetches `local_votes` of the other servers and adds
+  them to its own number. That sum is `votes`. Sums are never exported, so
+  nothing is counted twice.
+
+### V-0: Client IP for axum
+
+One function used by all axum endpoints: configurable number of trusted
+proxies, parse to an IP address, IPv6 reduced to its /64 network. Use it in
+`src/api_axum/vote.rs`. Do not change rouille.
+
+Open question for the maintainer: which paths does the production ingress
+route to axum (it listens on `listen_port + 1`)? Not visible in this repo.
+
+### V-1: Votes table
+
+- Migration: new table, e.g. `StationVote(StationUuid, VoterHash BINARY(32),
+  VoteTime DATETIME, UNIQUE(StationUuid, VoterHash))`. Drop `IPVoteCheck`.
+- Voter hash = SHA-256(salt + normalized IP). The salt is created at first
+  start and stored in the database, it must be stable for the whole window.
+- Config `vote-window`, default `90days`.
+- Rewrite `vote_for_station` (used by rouille and axum): upsert, same
+  messages as today.
+
+### V-2: Calculate local_votes and votes
+
+- In the cleanup worker (see `update_stations_clickcount` for the pattern):
+  delete expired votes, then
+  `local_votes = count of votes in window (+ living public lists, see FAV-4)`.
+- New column `Station.LocalVotes`, exported as `local_votes` in the station
+  struct (additive field).
+- `Station.Votes = LocalVotes + sum of the last known local_votes of every
+  other server`.
+
+### V-3: Exchange local_votes between servers
+
+- New small axum endpoint that returns only station uuid and `local_votes`,
+  only for stations with at least one. Independent from the change sync,
+  which has known problems.
+- Daily fetch from every configured server, stored per source server in an
+  own table (e.g. `StationVotePeer(Server, StationUuid, LocalVotes,
+  FetchedAt)`). Values of a server that does not answer for a configurable
+  time expire.
+- Every server must fetch from all others, because nobody forwards sums.
+- Only sum values from trusted servers (today: all configured pull servers).
+- Remove `sync_votes` and the full station list pull that only exists for it
+  (`src/pull/mod.rs`, comment "we need it to keep votes in sync").
+
+### V-4: Docs
+
+Fix the text of `votes` in `static/docs.hbs` ("only ever increases"), document
+`local_votes`, the window and the new endpoint. Say clearly that the numbers
+are hints for popularity, not verified voting results.
+
+### Open decision
+
+- Old vote numbers: set to zero at the switch (recommended) or save them once
+  in an own column. Not answered yet.
+- IP hashes are kept for the whole window (today IPs are kept 24 hours). The
+  maintainer accepted 90 days as configurable default, mention it in the docs.
+
+---
+
+## FAV: Favourite lists across devices
+
+### Goal
+
+Users want the same favourites on the website, in RadioDroid and other apps,
+without a login. Second goal: public lists count as votes.
+
+### Decided
+
+- Identity is a key pair. A list is addressed by its public key. A client
+  can hold several lists (one key each), the server has no concept of a user.
+- Transfer between devices by QR code. The QR code must contain the secret,
+  otherwise the second device can only read. Recommended: a link with a
+  32 byte seed after the `#` (never sent to the server).
+- Two kinds of lists, chosen **explicitly when the list is created, no
+  preselected default**, with pros and cons shown to the user:
+  - **public**: anybody who knows the address can read it, only the key
+    owner can change it. Counts for votes. "Public" means unlisted: no
+    endpoint that enumerates lists, lists are not part of backups.
+  - **private**: encrypted on the client, the server stores an opaque blob.
+    Does not count for votes.
+- Lists are deleted when they are not used for a configurable time, default
+  90 days. Two timestamps are enough: last change and last read access.
+- The server is a sync cache, not the source of truth. Clients keep a local
+  copy and upload it again with the same key if the server does not know the
+  list anymore.
+- Crypto must be easy in many languages and in the browser: Ed25519
+  signatures, HKDF-SHA256 for key derivation from the seed, AES-256-GCM for
+  private lists. Sign the payload as bytes, never as re-serialized JSON.
+  Version byte in the format, test vectors in the docs.
+- Entries contain station uuid plus name and stream url, so a client can
+  still show a station that was deleted on the server.
+- Multiple lists per user are fine (comes for free). **No directory and no
+  ranking of public lists** for now: free text titles are an attack surface
+  (see the vandalism of 2018 in the FAQ), and popular lists are a new target
+  for manipulation. Sharing happens by link.
+- Only own lists count for votes, not subscribed ones.
+- Lists are stored only on the server where they were created, no sync
+  between servers for now. The signed format allows it later.
+- Endpoints only in axum.
+
+### Proposed details (suggested, maintainer did not object, confirm when implementing)
+
+- Limits, all configurable: `list-timeout` 90 days, `list-max-entries` 500,
+  `list-max-bytes` 32 KB, `list-create-limit-per-day` per IP (/64 for IPv6),
+  `list-vote-min-age` 14 days.
+- Timestamps with day precision only.
+- Private blobs padded to fixed size steps, so the size does not reveal the
+  number of favourites.
+- For deletion any access counts. For votes only a signed access of the
+  owner inside the vote window counts, otherwise foreign reads keep dead
+  votes alive.
+- Switching the kind later: private to public is unproblematic. Public to
+  private must warn that copies may exist. The maintainer mentioned switching
+  as nice to have, the explicit choice at creation is the firm requirement.
+
+### FAV-1: Protocol specification
+
+Byte format of the signed envelope (version, kind, counter, payload), key
+derivation, QR link format, test vectors generated by a Rust test. Write it
+before the server code, third party developers need it.
+
+### FAV-2: Server storage
+
+Tables: list (public key, kind, version counter, signed payload, signature,
+timestamps, hash of creator IP) and list items for public lists (public key,
+station uuid) for counting. New dependency for Ed25519 verification, e.g.
+`ed25519-dalek` (needs network for cargo). The server only verifies
+signatures and sizes, it can never decrypt.
+
+### FAV-3: Endpoints
+
+Under a new prefix, e.g. `/v1/lists/{pubkey}`: signed write (create/update,
+counter must increase), read for anybody with the address, signed keep-alive
+of the owner, signed delete. Uncached router, body size limit. For public
+lists accept only valid station uuids, otherwise it becomes an anonymous
+file store.
+
+### FAV-4: Expiry and votes
+
+Cleanup worker deletes expired lists. Living public lists count into
+`local_votes` (V-2), each list once per station.
+
+### FAV-5: Clients (other repositories)
+
+Website first (`radiobrowser-web-angular`), then RadioDroid and the Rust
+client crate.
+
+---
+
+## CTRY: Remove the country name column
+
+### Decided
+
+The maintainer wants only the country code in the database, the name is
+calculated when the API answers. The partial search by name must keep working.
+
+### How
+
+The column `Station.Country` is filled every hour from the crate `celes`
+(`calc_country_field`). `StationHistory` and `/json/countries` already work
+without it. Places that use the column today:
+
+- search: advanced search parameter `country`, `bycountry`, `bycountryexact`
+- sorting: `order=country`
+- states: country filter of `/json/states`
+- stats: number of countries
+- output: field `country` of every station
+- pull: `change.country` from other servers
+
+Partial search: resolve the search term against the list of country names in
+code (about 250 entries) and query the database with `CountryCode IN (...)`.
+For `order=country` pass the codes in name order to the query.
+
+### CTRY-1: Switch search, sorting and output to the code
+
+Keep the column for now. All affected endpoints are in rouille, so the result
+must be identical. Write tests that compare old and new behaviour first.
+Possible difference: case sensitivity of the search (depends on the column
+collation, not checked).
+
+### CTRY-2: Uppercase the code when a station is added
+
+Then the hourly `UPDATE ... SET CountryCode=UPPER(CountryCode)` and the source
+value `country-normalize` are not needed (see CS-5).
+
+Update: the uppercase when a station is added is part of NORM, and NORM does
+introduce `country-normalize` for values that arrive by stream headers or the
+static list. What is left here is to remove the hourly SQL.
+
+### CTRY-3: Drop the column
+
+Later, by migration, after CTRY-1 ran in production for a while.
+
+Not possible for `state` (`Subcountry`): it is free text for most stations,
+only about 3% have an ISO 3166-2 code.
+
+---
+
+## CHK: Explain why a station is marked as broken
+
+**Proposal only.** The maintainer asked what could be improved, nothing is
+decided. Ask before implementing.
+
+Problem: users do not understand why a station is marked as broken. The
+station only has `lastcheckok` 0/1, the real error is free text in the check
+steps (`/json/checksteps`).
+
+Ideas, in suggested order:
+
+1. **Machine readable reason per check**, e.g. `dns`, `connect`, `tls`,
+   `http-403`, `http-404`, `http-5xx`, `redirect`, `playlist-empty`,
+   `not-audio`, `timeout`, plus the HTTP status. Export the last reason on
+   the station (e.g. `lastcheckerror`). Not checked yet whether the library
+   `av-stream-info-rust` returns structured errors or only text.
+2. **Separate "broken" from "not reachable from our check server"**. Checks
+   run from a datacenter in Germany. Three states: working / not reachable
+   from the check servers (403, 451, or still gets clicks) / dead (DNS error
+   or 404 for several days). Always say from where it was checked.
+3. **Do not switch on the first failure**, only after several failed checks
+   in a row, and show since when it fails.
+4. **Website**: check history per station as a chain (redirect, playlist,
+   stream), a plain sentence per reason with what the owner can do, and a
+   rate limited "check again" button.
+5. **More check locations**. The code merges checks of several sources and a
+   station is ok if at least one check is ok, but there is only one location
+   now. A pure check agent would not need to be a full API server.
+
+Also fix the docs: the description of the field `error` of a check step is
+a copy of the homepage description.
+
+---
+
+## BAK: Import of backups by CLI
+
+### Goal (decided)
+
+The current backups must be importable, simply by CLI. Purpose:
+
+- set up a server with data independent from the main server, without a
+  live connection
+- get the live server running again after a total loss
+
+### What exists
+
+- Export: `src/backup/mod.rs`, `export_stations_to_json`. Automatic backups
+  by the cleanup loop (`backup-dir`, `backup-max-age`, `backup-keep-count`)
+  and manual by `cli backup --dir <dir>`. Public copies are at
+  backups.radio-browser.info (daily).
+- Format: gzipped JSON array of `StationExport`
+  (`src/api/data/station_export.rs`): `stationuuid`, `name`, `url_stream`,
+  `url_homepage`, `url_favicon`, `tags`, `iso_3166_1` (country code),
+  `iso_3166_2`, `iso_639` (language codes), `geo_lat`, `geo_long`.
+- CLI subcommands: `CliSubcommands` in `src/config/config.rs`, mapped to
+  `ConfigSubCommand` in `src/config/mod.rs`, executed in `mainloopitem` in
+  `src/main.rs` (see `ManualBackup` as pattern).
+- There is no import. The FAQ on the website says it is being worked on.
+
+### BAK-0: Add state and language to the export (decided)
+
+`state` (free text, set for about half of the stations, only 3% have
+`iso_3166_2`) and `language` (names, needed for languages without a code)
+are not in the backup today and would be lost on restore.
+
+- Add both to `StationExport` and to the query in
+  `get_stations_basic_by_all` (`src/db/db_mysql/mod.rs`). That function
+  returns `DbStationItemEditor`, which is also the format of the static
+  update list. Do not add the fields to the static list by accident, use an
+  own struct for the export if needed.
+- Purely additive in the file. The import must still read old backups
+  without these fields (`#[serde(default)]`).
+
+### BAK-1: Import command
+
+`cli import --file <path or url>`; plain `.json` and `.json.gz`.
+
+- **Local file and http(s) url must both work (decided).** Do it the same
+  way as the lists from db.radio-browser.info are loaded: see
+  `read_list_station_json_file` in `src/config/data_mapping_item.rs`
+  (`Url::parse` succeeds -> `reqwest::blocking::get`, otherwise
+  `File::open`, both handed to one function that takes a reader).
+- Detect gzip by the first two bytes (`1f 8b`), not by the file name, an url
+  does not need to end with `.gz`. `flate2` is already a dependency.
+- Fail with a clear message on a http status that is not 2xx, do not try to
+  parse an error page as JSON.
+
+- **Keep the station uuids of the backup.** Favourites in all apps depend on
+  them.
+- Reuse the pull code path: convert every entry to `StationChangeItemNew`
+  and call `insert_station_by_change(list, "import")` in chunks. It inserts
+  the station and writes the history entry.
+- New source value `import` (add it to the list in `static/docs.hbs`,
+  section "Old versions of stations").
+- Change uuid: derive it from the content with
+  `rules::derive_change_uuid("", &station)`. Then importing the same backup
+  twice does nothing the second time, and two servers that import the same
+  backup have the same change uuids, so a later sync between them does not
+  create duplicates.
+- Validate like `/json/add`: uuid format, country code with 2 characters,
+  name length, `max-url-len`. Skip invalid entries and count them.
+- Skip an entry if its stream url already exists under another station uuid
+  (`/json/add` rejects duplicated urls too).
+- Print a summary: imported, skipped (already existing), skipped (invalid),
+  skipped (duplicate url). Offer `--dry-run`.
+- Take `state` and `language` from the backup if present (BAK-0). For old
+  backups without them: language names come from the language codes with
+  the next check (`language-code`), `state` stays empty.
+- The country name column is filled by the cleanup job
+  (`calc_country_field`). Nothing to do in the import.
+
+### BAK-2: Round trip test
+
+Export from a filled database, import into an empty one, export again: both
+files must have the same content. This is the acceptance test. Needs the
+database test setup from CS-3.
+
+### BAK-3: Docs
+
+README: how to set up a new server from a backup and how to recover. Say
+clearly what a backup does not contain: change history, votes, clicks,
+check results, and later favourite lists. After an import all stations are
+unchecked until the check worker went through them.
+
+### Open decision
+
+- **Stations that already exist** (same station uuid, different content).
+  Proposed: skip by default, overwrite only with `--update-existing`. Both
+  use cases of the maintainer start with an empty database, so this only
+  matters for repeated imports.
+
+---
+
+## MET: More metrics for Grafana
+
+The maintainer accepted this list as a work package. The single metrics are
+suggestions, pick by usefulness (order below).
+
+### What exists
+
+`src/prometheus_exporter.rs`, rendered on `/metrics` (rouille and axum),
+prefix `radio_browser`. Dashboard: `deployment/grafana-dashboard.json`.
+
+- API: `api_calls{method,url,status_code}`, `timer{method}` (histogram),
+  `content_type_requests{method,content_type}`
+- cache: `cache_hits`, `cache_misses`
+- `station_clicks`
+- gauges calculated from the database on every scrape (8 queries):
+  stations working / broken / todo / deletable, count of countries, tags,
+  languages
+
+The background jobs (check, cleanup, pull, backup, reload of lists) have no
+metrics at all.
+
+### MET-0: Fix before adding more
+
+- **Unbounded label `url`**: paths like `/json/states/Brazil` and any 404
+  path like `/api/views` become own time series (seen in production). Map
+  the label to known endpoint patterns, everything else to one value.
+  See `clean_url` in `src/api/mod.rs` and `src/api_axum/logs.rs`.
+- **The cleanup worker has no metrics endpoint**: when it runs as an own
+  process (`cli clean-up-worker`), Prometheus can not see its counters.
+  State values (e.g. age of the oldest check) can be calculated from the
+  database on scrape like the existing gauges. Counters and durations need
+  a small own `/metrics` port in the worker.
+  Open question for the maintainer: is the worker a separate process in
+  production? Not visible in this repo.
+- Do not add more database queries per scrape without caching them or
+  calculating them in the cleanup job.
+
+### MET-1: Health of background jobs (most useful)
+
+- age of the oldest check in seconds (would have shown the backlog of
+  2026-11-17, see MISC-4)
+- timestamp and duration of the last successful run per job: check,
+  cleanup, cache refresh, backup, reload of lists
+- error counter per job
+- age and size of the last backup
+
+### MET-2: Check results
+
+- checks by result (ok / failed), later by failure reason (see CHK)
+- duration of a check as histogram
+- number of stations with owner headers (`ExtendedInfo`)
+
+### MET-3: Changes and sync
+
+- changes by source (values of `StationHistory.Source`, see CS)
+- per pull server: seconds since last successful pull, pulled changes,
+  skipped changes (already existing change uuid), errors. The skipped ones
+  show whether the derived change uuid works.
+- size of the static list, entries skipped because of stream headers
+- `replace_tables_hash` as info metric, to see differing servers
+
+### MET-4: API in more detail
+
+- response time per endpoint, not only per method
+- label for rouille or axum, to see the progress of the migration and
+  which old endpoints still carry load
+- rejected requests: IP blacklist, rejected votes, rejected new stations by
+  reason (duplicate url, invalid)
+- distribution of the `limit` parameter
+
+### MET-5: Data quality
+
+Calculated once a day: share of stations without tags, without language,
+without favicon, with coordinates, http only, by codec.
+
+### MET-6: Who uses the API
+
+Calls by app, derived from the User-Agent. Only with a fixed list of known
+apps and `other` for the rest, otherwise the label is unbounded again.
+
+### MET-7: Votes and lists (after V and FAV)
+
+Votes inside the window, living lists by kind, rejected signatures, expired
+lists, age of `local_votes` per other server.
+
+### MET-8: Basics
+
+Version as info metric and start time of the process, to see rollouts in
+Grafana.
+
+Update `deployment/grafana-dashboard.json` and the metrics section of
+`static/docs.hbs` together with new metrics.
+
+---
+
+## TRUST: Trust levels for pull servers
+
+Only needed when the maintainer starts pulling from servers he does not run.
+Idea: a trust level per pull server.
+
+- trusted: like today, everything is taken
+- untrusted: may only do what an anonymous API user can do. New stations are
+  accepted and run through the same validation as `/json/add`. Changes of
+  existing stations, checks and votes are ignored.
+
+Later option: changes signed with a key per server.
+
+Until then: one sentence in the docs that pull means full trust.
+
+---
+
+## DOC: Outdated documentation and FAQ
+
+Found by reading the live website and API on 2026-11-21. Partly other
+repositories (website, api.radio-browser.info, docs).
+
+- Default `limit` is documented as 100000, the server default is 1000
+  (`api-default-limit`).
+- Vote limit is documented as 10 minutes, the code does 24 hours (changes
+  again with V).
+- FAQ lists servers `de2` and `fi1` with a cost table, only `de1` exists.
+  The recommended server discovery by DNS is ceremony with a single server.
+- FAQ: Angular 12, cache 60 seconds (is 600), deletion after 2 and 6 days.
+- Several links and texts say GitHub, the project is on GitLab.
+- Copy and paste errors in field descriptions: `languagecodes` and `error`
+  of checks, `icy-language-codes` on the owners page.
+- `bitrate` is described as bps in one place and kBit/s in another.
+- `iso_3166_2` and `serveruuid` are missing in the field table of a station.
+
+---
+
+## API: Limit and paging
+
+- `limit=100000` on `/json/stations` ends with 502 Bad Gateway after about
+  2 seconds instead of a clean error or a result. Find out whether the
+  server or the proxy gives up.
+- There is no total count for paging.
+
+---
+
+## MISC: Smaller findings
+
+- **MISC-1 Client IP in rouille**: rouille keeps using the raw
+  `X-Forwarded-For` text as IP (clicks, IP blacklist). Left as is because of
+  the rouille rule. Solved when these endpoints move to axum (V-0).
+- **MISC-2 Precedence per field**: stream headers win for the whole station.
+  If the owner only sets name and genre, the static list can not fix the
+  coordinates. Per field would be more exact and more work. Not requested.
+- **MISC-3 Deletions leave no trace**: when a station is deleted, its history
+  is deleted too. The reason (duplicate, static delete list, broken) is not
+  visible anywhere. Not requested.
+- **MISC-4 Check backlog**: on 2026-11-21 about three quarters of the
+  stations were last checked on 2026-11-17, `stations_todo` was at 53135,
+  although every station should be checked daily. Cause unknown, may be
+  related to the manual deletion.
+- **MISC-5 Replace tables on several servers**: tables are loaded from
+  db.radio-browser.info by the helm chart. Servers with different versions
+  differ for at most one `refresh-config-interval` (default 1 day). Real
+  flapping only happens if a rule is reversed. Compare `replace_tables_hash`
+  in `/json/config` to see whether all servers have the same tables.
