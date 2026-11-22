@@ -10,7 +10,7 @@
 use super::cache::DoNotCache;
 use super::stations::{CHANNEL_SIZE, CHUNK_SIZE, Chunk, ListSink, ListWriter, headers_for_format};
 use crate::DbConnection;
-use crate::db::MysqlConnection;
+use crate::db::{MysqlConnection, StationQuery};
 use anyhow::Result;
 use axum::{
     body::{Body, Bytes},
@@ -295,7 +295,14 @@ fn generate_one(
     let mut writer = ListWriter::new(format, sink)?
         .ok_or_else(|| anyhow::anyhow!("unknown output format '{}'", format))?;
     let mut count: u64 = 0;
-    connection.stream_stations_by_all("name", false, hidebroken, 0, u64::MAX, &mut |item| {
+    let query = StationQuery::All {
+        order: String::from("name"),
+        reverse: false,
+        hidebroken,
+        offset: 0,
+        limit: u64::MAX,
+    };
+    connection.stream_stations(query, &mut |item| {
         writer.item(item.into())?;
         count += 1;
         Ok(true)

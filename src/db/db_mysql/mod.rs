@@ -3,6 +3,7 @@ mod migrations;
 mod simple_migrate;
 
 use crate::db::db::DbConnectionWrite;
+use crate::db::StationQuery;
 use crate::db::db_error::DbError;
 use crate::db::models::DBCountry;
 use crate::db::models::DbStreamingServer;
@@ -1795,21 +1796,12 @@ impl DbConnection for MysqlConnection {
     }
 
     fn get_stations_by_uuid(&self, uuids: Vec<String>) -> Result<Vec<DbStationItem>> {
-        let search_params: Vec<Value> = uuids.iter().map(|item| item.clone().into()).collect();
-        let search_query: Vec<&str> = (0..search_params.len()).map(|_item| "?").collect();
-
-        if search_query.len() > 0 {
-            let query_select_stations_by_uuid = format!(
-                "SELECT {columns} FROM Station WHERE StationUuid IN ({items})",
-                items = search_query.join(","),
-                columns = MysqlConnection::COLUMNS
-            );
-            let mut conn = self.pool.get_conn()?;
-            let result = conn.exec_iter(query_select_stations_by_uuid, search_params)?;
-            self.get_list_from_query_result(result)
-        } else {
-            Ok(vec![])
-        }
+        let mut list = vec![];
+        self.sink_stations_by_uuid(uuids, &mut |item| {
+            list.push(item);
+            Ok(true)
+        })?;
+        Ok(list)
     }
 
     fn get_deletable_never_working(&self, seconds: u64) -> Result<u64> {
@@ -1821,12 +1813,12 @@ impl DbConnection for MysqlConnection {
     }
 
     fn get_stations_broken(&self, offset: u64, limit: u64) -> Result<Vec<DbStationItem>> {
-        self.get_stations_query(format!(
-            "SELECT {columns} from Station WHERE LastCheckOK=FALSE ORDER BY rand() LIMIT {offset},{limit}",
-            columns = MysqlConnection::COLUMNS,
-            offset = offset,
-            limit = limit
-        ))
+        let mut list = vec![];
+        self.sink_stations_broken(offset, limit, &mut |item| {
+            list.push(item);
+            Ok(true)
+        })?;
+        Ok(list)
     }
 
     fn get_stations_topvote(
@@ -1835,20 +1827,12 @@ impl DbConnection for MysqlConnection {
         offset: u64,
         limit: u64,
     ) -> Result<Vec<DbStationItem>> {
-        let query: String;
-        let hidebroken_string = if hidebroken {
-            " WHERE LastCheckOK=TRUE"
-        } else {
-            ""
-        };
-        query = format!(
-            "SELECT {columns} from Station {where} ORDER BY Votes DESC LIMIT {offset},{limit}",
-            columns = MysqlConnection::COLUMNS,
-            where = hidebroken_string,
-            offset = offset,
-            limit = limit
-        );
-        self.get_stations_query(query)
+        let mut list = vec![];
+        self.sink_stations_topvote(hidebroken, offset, limit, &mut |item| {
+            list.push(item);
+            Ok(true)
+        })?;
+        Ok(list)
     }
 
     fn get_stations_topclick(
@@ -1857,20 +1841,12 @@ impl DbConnection for MysqlConnection {
         offset: u64,
         limit: u64,
     ) -> Result<Vec<DbStationItem>> {
-        let query: String;
-        let hidebroken_string = if hidebroken {
-            " WHERE LastCheckOK=TRUE"
-        } else {
-            ""
-        };
-        query = format!(
-            "SELECT {columns} from Station {where} ORDER BY clickcount DESC LIMIT {offset},{limit}",
-            columns = MysqlConnection::COLUMNS,
-            where = hidebroken_string,
-            offset = offset,
-            limit = limit
-        );
-        self.get_stations_query(query)
+        let mut list = vec![];
+        self.sink_stations_topclick(hidebroken, offset, limit, &mut |item| {
+            list.push(item);
+            Ok(true)
+        })?;
+        Ok(list)
     }
 
     fn get_stations_lastclick(
@@ -1879,20 +1855,12 @@ impl DbConnection for MysqlConnection {
         offset: u64,
         limit: u64,
     ) -> Result<Vec<DbStationItem>> {
-        let query: String;
-        let hidebroken_string = if hidebroken {
-            " WHERE LastCheckOK=TRUE"
-        } else {
-            ""
-        };
-        query = format!(
-            "SELECT {columns} from Station {where} ORDER BY ClickTimestamp DESC LIMIT {offset},{limit}",
-            columns = MysqlConnection::COLUMNS,
-            where = hidebroken_string,
-            offset = offset,
-            limit = limit
-        );
-        self.get_stations_query(query)
+        let mut list = vec![];
+        self.sink_stations_lastclick(hidebroken, offset, limit, &mut |item| {
+            list.push(item);
+            Ok(true)
+        })?;
+        Ok(list)
     }
 
     fn get_stations_lastchange(
@@ -1901,20 +1869,12 @@ impl DbConnection for MysqlConnection {
         offset: u64,
         limit: u64,
     ) -> Result<Vec<DbStationItem>> {
-        let query: String;
-        let hidebroken_string = if hidebroken {
-            " WHERE LastCheckOK=TRUE"
-        } else {
-            ""
-        };
-        query = format!(
-            "SELECT {columns} from Station {where} ORDER BY Creation DESC LIMIT {offset},{limit}",
-            columns = MysqlConnection::COLUMNS,
-            where = hidebroken_string,
-            offset = offset,
-            limit = limit
-        );
-        self.get_stations_query(query)
+        let mut list = vec![];
+        self.sink_stations_lastchange(hidebroken, offset, limit, &mut |item| {
+            list.push(item);
+            Ok(true)
+        })?;
+        Ok(list)
     }
 
     fn get_stations_by_column(
@@ -1928,39 +1888,12 @@ impl DbConnection for MysqlConnection {
         offset: u64,
         limit: u64,
     ) -> Result<Vec<DbStationItem>> {
-        let order = filter_order(order);
-        let reverse_string = if reverse { "DESC" } else { "ASC" };
-        let hidebroken_string = if hidebroken {
-            " AND LastCheckOK=TRUE"
-        } else {
-            ""
-        };
-        let query: String = if exact {
-            format!(
-                "SELECT {columns} from Station WHERE LOWER({column_name})=? {hidebroken} ORDER BY {order} {reverse} LIMIT {offset},{limit}",
-                columns = MysqlConnection::COLUMNS,
-                order = order,
-                reverse = reverse_string,
-                hidebroken = hidebroken_string,
-                offset = offset,
-                limit = limit,
-                column_name = column_name
-            )
-        } else {
-            format!(
-                "SELECT {columns} from Station WHERE LOWER({column_name}) LIKE CONCAT('%',?,'%') {hidebroken} ORDER BY {order} {reverse} LIMIT {offset},{limit}",
-                columns = MysqlConnection::COLUMNS,
-                order = order,
-                reverse = reverse_string,
-                hidebroken = hidebroken_string,
-                offset = offset,
-                limit = limit,
-                column_name = column_name
-            )
-        };
-        let mut conn = self.pool.get_conn()?;
-        let results = conn.exec_iter(query, (search.to_lowercase(),))?;
-        self.get_list_from_query_result(results)
+        let mut list = vec![];
+        self.sink_stations_by_column(column_name, search, exact, order, reverse, hidebroken, offset, limit, &mut |item| {
+            list.push(item);
+            Ok(true)
+        })?;
+        Ok(list)
     }
 
     fn get_stations_by_column_multiple(
@@ -1974,47 +1907,12 @@ impl DbConnection for MysqlConnection {
         offset: u64,
         limit: u64,
     ) -> Result<Vec<DbStationItem>> {
-        let order = filter_order(order);
-        let reverse_string = if reverse { "DESC" } else { "ASC" };
-        let hidebroken_string = if hidebroken {
-            " AND LastCheckOK=TRUE"
-        } else {
-            ""
-        };
-        let query: String = if exact {
-            format!(
-                r"SELECT {columns} from Station WHERE ({column_name}=?
-             OR {column_name} LIKE CONCAT('%,',?,',%')
-             OR {column_name} LIKE CONCAT(?,',%')
-             OR {column_name} LIKE CONCAT('%,',?))
-             {hidebroken} ORDER BY {order} {reverse} LIMIT {offset},{limit}",
-                columns = MysqlConnection::COLUMNS,
-                order = order,
-                reverse = reverse_string,
-                hidebroken = hidebroken_string,
-                offset = offset,
-                limit = limit,
-                column_name = column_name
-            )
-        } else {
-            format!(
-                "SELECT {columns} from Station WHERE {column_name} LIKE CONCAT('%',?,'%') {hidebroken} ORDER BY {order} {reverse} LIMIT {offset},{limit}",
-                columns = MysqlConnection::COLUMNS,
-                order = order,
-                reverse = reverse_string,
-                hidebroken = hidebroken_string,
-                offset = offset,
-                limit = limit,
-                column_name = column_name
-            )
-        };
-        let mut conn = self.pool.get_conn()?;
-        let results = if exact {
-            conn.exec_iter(query, (&search, &search, &search, &search))?
-        } else {
-            conn.exec_iter(query, (search,))?
-        };
-        self.get_list_from_query_result(results)
+        let mut list = vec![];
+        self.sink_stations_by_column_multiple(column_name, search, exact, order, reverse, hidebroken, offset, limit, &mut |item| {
+            list.push(item);
+            Ok(true)
+        })?;
+        Ok(list)
     }
 
     fn get_stations_by_server_uuids(
@@ -2026,28 +1924,12 @@ impl DbConnection for MysqlConnection {
         offset: u64,
         limit: u64,
     ) -> Result<Vec<DbStationItem>> {
-        let order = filter_order(order);
-        let reverse_string = if reverse { "DESC" } else { "ASC" };
-        let hidebroken_string = if hidebroken {
-            " AND LastCheckOK=TRUE"
-        } else {
-            ""
-        };
-        let uuids_query: Vec<&str> = (0..uuids.len()).map(|_item| "?").collect();
-        let uuids_str = uuids_query.join(",");
-        let query = format!(
-            "SELECT {columns} from Station WHERE ServerUuid IN ({search}) {hidebroken} ORDER BY {order} {reverse} LIMIT {offset},{limit}",
-            columns = MysqlConnection::COLUMNS,
-            order = order,
-            reverse = reverse_string,
-            hidebroken = hidebroken_string,
-            offset = offset,
-            limit = limit,
-            search = uuids_str
-        );
-        let mut conn = self.pool.get_conn()?;
-        let results = conn.exec_iter(query, uuids)?;
-        self.get_list_from_query_result(results)
+        let mut list = vec![];
+        self.sink_stations_by_server_uuids(uuids, order, reverse, hidebroken, offset, limit, &mut |item| {
+            list.push(item);
+            Ok(true)
+        })?;
+        Ok(list)
     }
 
     fn get_stations_by_all(
@@ -2058,32 +1940,55 @@ impl DbConnection for MysqlConnection {
         offset: u64,
         limit: u64,
     ) -> Result<Vec<DbStationItem>> {
-        let query = query_stations_by_all(order, reverse, hidebroken, offset, limit);
-        let mut conn = self.pool.get_conn()?;
-        let results = conn.exec_iter(query, ())?;
-        self.get_list_from_query_result(results)
+        let mut list = vec![];
+        self.sink_stations_by_all(order, reverse, hidebroken, offset, limit, &mut |item| {
+            list.push(item);
+            Ok(true)
+        })?;
+        Ok(list)
     }
 
-    fn stream_stations_by_all(
+    fn stream_stations(
         &self,
-        order: &str,
-        reverse: bool,
-        hidebroken: bool,
-        offset: u64,
-        limit: u64,
+        query: StationQuery,
         callback: &mut dyn FnMut(DbStationItem) -> Result<bool>,
     ) -> Result<()> {
-        let query = query_stations_by_all(order, reverse, hidebroken, offset, limit);
-        let mut conn = self.pool.get_conn()?;
-        // rows are read from the connection while iterating
-        let results = conn.exec_iter(query, ())?;
-        for result in results {
-            let row = result?;
-            if !callback(row.into())? {
-                break;
+        match query {
+            StationQuery::All { order, reverse, hidebroken, offset, limit } => {
+                self.sink_stations_by_all(&order, reverse, hidebroken, offset, limit, callback)
             }
+            StationQuery::TopVote { hidebroken, offset, limit } => {
+                self.sink_stations_topvote(hidebroken, offset, limit, callback)
+            }
+            StationQuery::TopClick { hidebroken, offset, limit } => {
+                self.sink_stations_topclick(hidebroken, offset, limit, callback)
+            }
+            StationQuery::LastClick { hidebroken, offset, limit } => {
+                self.sink_stations_lastclick(hidebroken, offset, limit, callback)
+            }
+            StationQuery::LastChange { hidebroken, offset, limit } => {
+                self.sink_stations_lastchange(hidebroken, offset, limit, callback)
+            }
+            StationQuery::Broken { offset, limit } => {
+                self.sink_stations_broken(offset, limit, callback)
+            }
+            StationQuery::ByColumn { column, search, exact, order, reverse, hidebroken, offset, limit } => {
+                self.sink_stations_by_column(column, search, exact, &order, reverse, hidebroken, offset, limit, callback)
+            }
+            StationQuery::ByColumnMultiple { column, search, exact, order, reverse, hidebroken, offset, limit } => {
+                self.sink_stations_by_column_multiple(column, search, exact, &order, reverse, hidebroken, offset, limit, callback)
+            }
+            StationQuery::ByUuids(uuids) => self.sink_stations_by_uuid(uuids, callback),
+            StationQuery::ByServerUuids { uuids, order, reverse, hidebroken, offset, limit } => {
+                self.sink_stations_by_server_uuids(uuids, &order, reverse, hidebroken, offset, limit, callback)
+            }
+            StationQuery::Advanced(a) => self.sink_stations_advanced(
+                a.name, a.name_exact, a.country, a.country_exact, a.countrycode, a.state, a.state_exact,
+                a.language, a.language_exact, a.tag, a.tag_exact, a.tag_list, a.codec, a.bitrate_min,
+                a.bitrate_max, a.has_geo_info, a.has_extended_info, a.is_https, a.geo_lat, a.geo_long,
+                a.geo_distance, &a.order, a.reverse, a.hidebroken, a.offset, a.limit, callback,
+            ),
         }
-        Ok(())
     }
 
     fn get_stations_advanced(
@@ -2115,149 +2020,12 @@ impl DbConnection for MysqlConnection {
         offset: u64,
         limit: u64,
     ) -> Result<Vec<DbStationItem>> {
-        let order = filter_order(order);
-        let reverse_string = if reverse { "DESC" } else { "ASC" };
-        let hidebroken_string = if hidebroken {
-            " AND LastCheckOK=TRUE"
-        } else {
-            ""
-        };
-        let mut columns = format!("{}", MysqlConnection::COLUMNS);
-        if let Some(geo_lat) = geo_lat {
-            if geo_lat >= -90.0 && geo_lat <= 90.0 {
-                if let Some(geo_long) = geo_long {
-                    if geo_long >= -180.0 && geo_long <= 180.0 {
-                        columns.push_str(&format!(",ST_Distance_Sphere(POINT(GeoLong,GeoLat),POINT({lng},{lat})) AS GeoDistance", lng = geo_long, lat = geo_lat));
-                    }
-                }
-            }
-        }
-        let mut query = format!("SELECT {columns} from Station WHERE", columns = columns);
-        query.push_str(" Bitrate >= :bitrate_min AND Bitrate <= :bitrate_max");
-        match has_geo_info {
-            Some(has_geo_info) => {
-                if has_geo_info {
-                    query.push_str(" AND GeoLat IS NOT NULL AND GeoLong IS NOT NULL");
-                } else {
-                    query.push_str(" AND (GeoLat IS NULL OR GeoLong IS NULL)");
-                }
-            }
-            None => {}
-        }
-        match has_extended_info {
-            Some(has_extended_info) => {
-                if has_extended_info {
-                    query.push_str(" AND ExtendedInfo=1");
-                } else {
-                    query.push_str(" AND ExtendedInfo=0");
-                }
-            }
-            None => {}
-        }
-        match is_https {
-            Some(is_https) => {
-                if is_https {
-                    query.push_str(" AND UrlCache LIKE 'https://%'");
-                } else {
-                    query.push_str(" AND UrlCache LIKE 'http://%'");
-                }
-            }
-            None => {}
-        }
-        if name.is_some() {
-            if name_exact {
-                query.push_str(" AND Name=:name");
-            } else {
-                query.push_str(" AND Name LIKE CONCAT('%',:name,'%')");
-            }
-        }
-        if country.is_some() {
-            if country_exact {
-                query.push_str(" AND Country=:country");
-            } else {
-                query.push_str(" AND Country LIKE CONCAT('%',:country,'%')");
-            }
-        }
-        if countrycode.is_some() {
-            query.push_str(" AND UPPER(CountryCode)=UPPER(:countrycode)");
-        }
-        if state.is_some() {
-            if state_exact {
-                query.push_str(" AND Subcountry=:state");
-            } else {
-                query.push_str(" AND Subcountry LIKE CONCAT('%',:state,'%')");
-            }
-        }
-        if language.is_some() {
-            if language_exact {
-                query.push_str(" AND ( Language=:language OR Language LIKE CONCAT('%,',:language,',%') OR Language LIKE CONCAT('%,',:language) OR Language LIKE CONCAT(:language,',%'))");
-            } else {
-                query.push_str(" AND Language LIKE CONCAT('%',:language,'%')");
-            }
-        }
-        if tag.is_some() {
-            if tag_exact {
-                query.push_str(" AND ( Tags=:tag OR Tags LIKE CONCAT('%,',:tag,',%') OR Tags LIKE CONCAT('%,',:tag) OR Tags LIKE CONCAT(:tag,',%'))");
-            } else {
-                query.push_str(" AND Tags LIKE CONCAT('%',:tag,'%')");
-            }
-        }
-        if codec.is_some() {
-            query.push_str(" AND LOWER(Codec)=LOWER(:codec)");
-        }
-        if geo_distance.is_some() && geo_lat.is_some() && geo_long.is_some() {
-            query.push_str(" AND GeoLat IS NOT NULL AND GeoLong IS NOT NULL AND GeoLong>=-180 AND GeoLong<=180 AND GeoLat>=-90 AND GeoLat<=90");
-        }
-        let mut params: Vec<(String, Value)> = vec![
-            (String::from("name"), Value::from(name.unwrap_or_default())),
-            (
-                String::from("country"),
-                Value::from(country.unwrap_or_default()),
-            ),
-            (
-                String::from("countrycode"),
-                Value::from(countrycode.unwrap_or_default()),
-            ),
-            (
-                String::from("state"),
-                Value::from(state.unwrap_or_default()),
-            ),
-            (
-                String::from("language"),
-                Value::from(language.unwrap_or_default()),
-            ),
-            (String::from("tag"), Value::from(tag.unwrap_or_default())),
-            (
-                String::from("codec"),
-                Value::from(codec.unwrap_or_default()),
-            ),
-            (String::from("bitrate_min"), Value::from(bitrate_min)),
-            (String::from("bitrate_max"), Value::from(bitrate_max)),
-        ];
-        let mut i = 0;
-        for tag in tag_list {
-            if tag_exact {
-                query.push_str(&format!(" AND ( Tags=:tag{i} OR Tags LIKE CONCAT('%,',:tag{i},',%') OR Tags LIKE CONCAT('%,',:tag{i}) OR Tags LIKE CONCAT(:tag{i},',%'))",i=i));
-            } else {
-                query.push_str(&format!(" AND Tags LIKE CONCAT('%',:tag{i},'%')", i = i));
-            }
-            params.push((format!("tag{i}", i = i), Value::from(tag)));
-            i += 1;
-        }
-        query.push_str(&format!(" {hidebroken}", hidebroken = hidebroken_string,));
-        if let Some(geo_distance) = geo_distance {
-            query.push_str(&format!(" HAVING GeoDistance<={}", geo_distance));
-        }
-        query.push_str(&format!(
-            " ORDER BY {order} {reverse} LIMIT {offset},{limit}",
-            order = order,
-            reverse = reverse_string,
-            offset = offset,
-            limit = limit
-        ));
-        let mut conn = self.pool.get_conn()?;
-        let results = conn.exec_iter(query, params)?;
-        self.get_list_from_query_result(results)
+        let mut list = vec![];
+        self.sink_stations_advanced(name, name_exact, country, country_exact, countrycode, state, state_exact, language, language_exact, tag, tag_exact, tag_list, codec, bitrate_min, bitrate_max, has_geo_info, has_extended_info, is_https, geo_lat, geo_long, geo_distance, order, reverse, hidebroken, offset, limit, &mut |item| {
+            list.push(item);
+            Ok(true)
+        })?;
+        Ok(list)
     }
 
     fn get_changes(
@@ -2881,4 +2649,460 @@ fn fix_url(u: &str, allow_empty: bool) -> anyhow::Result<String> {
     }
     let url = url.to_string();
     Ok(url)
+}
+
+/// The queries for lists of stations. Each exists once: it hands the rows
+/// to a sink one by one. The functions of the trait either collect them
+/// (`get_stations_..`) or pass them on (`stream_stations`).
+impl MysqlConnection {
+    fn sink_station_query<P: Into<Params>>(
+        &self,
+        query: String,
+        params: P,
+        sink: &mut dyn FnMut(DbStationItem) -> Result<bool>,
+    ) -> Result<()> {
+        let mut conn = self.pool.get_conn()?;
+        // rows are read from the connection while iterating
+        let results = conn.exec_iter(query, params)?;
+        for result in results {
+            let row = result?;
+            if !sink(row.into())? {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    fn sink_stations_broken(&self, offset: u64, limit: u64, sink: &mut dyn FnMut(DbStationItem) -> Result<bool>) -> Result<()> {
+        self.sink_station_query(format!(
+            "SELECT {columns} from Station WHERE LastCheckOK=FALSE ORDER BY rand() LIMIT {offset},{limit}",
+            columns = MysqlConnection::COLUMNS,
+            offset = offset,
+            limit = limit
+        ), (), sink)
+    }
+
+    fn sink_stations_topvote(
+        &self,
+        hidebroken: bool,
+        offset: u64,
+        limit: u64,
+        sink: &mut dyn FnMut(DbStationItem) -> Result<bool>,
+    ) -> Result<()> {
+        let query: String;
+        let hidebroken_string = if hidebroken {
+            " WHERE LastCheckOK=TRUE"
+        } else {
+            ""
+        };
+        query = format!(
+            "SELECT {columns} from Station {where} ORDER BY Votes DESC LIMIT {offset},{limit}",
+            columns = MysqlConnection::COLUMNS,
+            where = hidebroken_string,
+            offset = offset,
+            limit = limit
+        );
+        self.sink_station_query(query, (), sink)
+    }
+
+    fn sink_stations_topclick(
+        &self,
+        hidebroken: bool,
+        offset: u64,
+        limit: u64,
+        sink: &mut dyn FnMut(DbStationItem) -> Result<bool>,
+    ) -> Result<()> {
+        let query: String;
+        let hidebroken_string = if hidebroken {
+            " WHERE LastCheckOK=TRUE"
+        } else {
+            ""
+        };
+        query = format!(
+            "SELECT {columns} from Station {where} ORDER BY clickcount DESC LIMIT {offset},{limit}",
+            columns = MysqlConnection::COLUMNS,
+            where = hidebroken_string,
+            offset = offset,
+            limit = limit
+        );
+        self.sink_station_query(query, (), sink)
+    }
+
+    fn sink_stations_lastclick(
+        &self,
+        hidebroken: bool,
+        offset: u64,
+        limit: u64,
+        sink: &mut dyn FnMut(DbStationItem) -> Result<bool>,
+    ) -> Result<()> {
+        let query: String;
+        let hidebroken_string = if hidebroken {
+            " WHERE LastCheckOK=TRUE"
+        } else {
+            ""
+        };
+        query = format!(
+            "SELECT {columns} from Station {where} ORDER BY ClickTimestamp DESC LIMIT {offset},{limit}",
+            columns = MysqlConnection::COLUMNS,
+            where = hidebroken_string,
+            offset = offset,
+            limit = limit
+        );
+        self.sink_station_query(query, (), sink)
+    }
+
+    fn sink_stations_lastchange(
+        &self,
+        hidebroken: bool,
+        offset: u64,
+        limit: u64,
+        sink: &mut dyn FnMut(DbStationItem) -> Result<bool>,
+    ) -> Result<()> {
+        let query: String;
+        let hidebroken_string = if hidebroken {
+            " WHERE LastCheckOK=TRUE"
+        } else {
+            ""
+        };
+        query = format!(
+            "SELECT {columns} from Station {where} ORDER BY Creation DESC LIMIT {offset},{limit}",
+            columns = MysqlConnection::COLUMNS,
+            where = hidebroken_string,
+            offset = offset,
+            limit = limit
+        );
+        self.sink_station_query(query, (), sink)
+    }
+
+    fn sink_stations_by_column(
+        &self,
+        column_name: &str,
+        search: String,
+        exact: bool,
+        order: &str,
+        reverse: bool,
+        hidebroken: bool,
+        offset: u64,
+        limit: u64,
+        sink: &mut dyn FnMut(DbStationItem) -> Result<bool>,
+    ) -> Result<()> {
+        let order = filter_order(order);
+        let reverse_string = if reverse { "DESC" } else { "ASC" };
+        let hidebroken_string = if hidebroken {
+            " AND LastCheckOK=TRUE"
+        } else {
+            ""
+        };
+        let query: String = if exact {
+            format!(
+                "SELECT {columns} from Station WHERE LOWER({column_name})=? {hidebroken} ORDER BY {order} {reverse} LIMIT {offset},{limit}",
+                columns = MysqlConnection::COLUMNS,
+                order = order,
+                reverse = reverse_string,
+                hidebroken = hidebroken_string,
+                offset = offset,
+                limit = limit,
+                column_name = column_name
+            )
+        } else {
+            format!(
+                "SELECT {columns} from Station WHERE LOWER({column_name}) LIKE CONCAT('%',?,'%') {hidebroken} ORDER BY {order} {reverse} LIMIT {offset},{limit}",
+                columns = MysqlConnection::COLUMNS,
+                order = order,
+                reverse = reverse_string,
+                hidebroken = hidebroken_string,
+                offset = offset,
+                limit = limit,
+                column_name = column_name
+            )
+        };
+        self.sink_station_query(query, (search.to_lowercase(),), sink)
+    }
+
+    fn sink_stations_by_column_multiple(
+        &self,
+        column_name: &str,
+        search: Option<String>,
+        exact: bool,
+        order: &str,
+        reverse: bool,
+        hidebroken: bool,
+        offset: u64,
+        limit: u64,
+        sink: &mut dyn FnMut(DbStationItem) -> Result<bool>,
+    ) -> Result<()> {
+        let order = filter_order(order);
+        let reverse_string = if reverse { "DESC" } else { "ASC" };
+        let hidebroken_string = if hidebroken {
+            " AND LastCheckOK=TRUE"
+        } else {
+            ""
+        };
+        let query: String = if exact {
+            format!(
+                r"SELECT {columns} from Station WHERE ({column_name}=?
+             OR {column_name} LIKE CONCAT('%,',?,',%')
+             OR {column_name} LIKE CONCAT(?,',%')
+             OR {column_name} LIKE CONCAT('%,',?))
+             {hidebroken} ORDER BY {order} {reverse} LIMIT {offset},{limit}",
+                columns = MysqlConnection::COLUMNS,
+                order = order,
+                reverse = reverse_string,
+                hidebroken = hidebroken_string,
+                offset = offset,
+                limit = limit,
+                column_name = column_name
+            )
+        } else {
+            format!(
+                "SELECT {columns} from Station WHERE {column_name} LIKE CONCAT('%',?,'%') {hidebroken} ORDER BY {order} {reverse} LIMIT {offset},{limit}",
+                columns = MysqlConnection::COLUMNS,
+                order = order,
+                reverse = reverse_string,
+                hidebroken = hidebroken_string,
+                offset = offset,
+                limit = limit,
+                column_name = column_name
+            )
+        };
+        if exact {
+            self.sink_station_query(query, (&search, &search, &search, &search), sink)
+        } else {
+            self.sink_station_query(query, (search,), sink)
+        }
+    }
+
+    fn sink_stations_by_server_uuids(
+        &self,
+        uuids: Vec<String>,
+        order: &str,
+        reverse: bool,
+        hidebroken: bool,
+        offset: u64,
+        limit: u64,
+        sink: &mut dyn FnMut(DbStationItem) -> Result<bool>,
+    ) -> Result<()> {
+        let order = filter_order(order);
+        let reverse_string = if reverse { "DESC" } else { "ASC" };
+        let hidebroken_string = if hidebroken {
+            " AND LastCheckOK=TRUE"
+        } else {
+            ""
+        };
+        let uuids_query: Vec<&str> = (0..uuids.len()).map(|_item| "?").collect();
+        let uuids_str = uuids_query.join(",");
+        let query = format!(
+            "SELECT {columns} from Station WHERE ServerUuid IN ({search}) {hidebroken} ORDER BY {order} {reverse} LIMIT {offset},{limit}",
+            columns = MysqlConnection::COLUMNS,
+            order = order,
+            reverse = reverse_string,
+            hidebroken = hidebroken_string,
+            offset = offset,
+            limit = limit,
+            search = uuids_str
+        );
+        self.sink_station_query(query, uuids, sink)
+    }
+
+    fn sink_stations_by_all(
+        &self,
+        order: &str,
+        reverse: bool,
+        hidebroken: bool,
+        offset: u64,
+        limit: u64,
+        sink: &mut dyn FnMut(DbStationItem) -> Result<bool>,
+    ) -> Result<()> {
+        let query = query_stations_by_all(order, reverse, hidebroken, offset, limit);
+        self.sink_station_query(query, (), sink)
+    }
+
+    fn sink_stations_advanced(
+        &self,
+        name: Option<String>,
+        name_exact: bool,
+        country: Option<String>,
+        country_exact: bool,
+        countrycode: Option<String>,
+        state: Option<String>,
+        state_exact: bool,
+        language: Option<String>,
+        language_exact: bool,
+        tag: Option<String>,
+        tag_exact: bool,
+        tag_list: Vec<String>,
+        codec: Option<String>,
+        bitrate_min: u64,
+        bitrate_max: u64,
+        has_geo_info: Option<bool>,
+        has_extended_info: Option<bool>,
+        is_https: Option<bool>,
+        geo_lat: Option<f64>,
+        geo_long: Option<f64>,
+        geo_distance: Option<f64>,
+        order: &str,
+        reverse: bool,
+        hidebroken: bool,
+        offset: u64,
+        limit: u64,
+        sink: &mut dyn FnMut(DbStationItem) -> Result<bool>,
+    ) -> Result<()> {
+        let order = filter_order(order);
+        let reverse_string = if reverse { "DESC" } else { "ASC" };
+        let hidebroken_string = if hidebroken {
+            " AND LastCheckOK=TRUE"
+        } else {
+            ""
+        };
+        let mut columns = format!("{}", MysqlConnection::COLUMNS);
+        if let Some(geo_lat) = geo_lat {
+            if geo_lat >= -90.0 && geo_lat <= 90.0 {
+                if let Some(geo_long) = geo_long {
+                    if geo_long >= -180.0 && geo_long <= 180.0 {
+                        columns.push_str(&format!(",ST_Distance_Sphere(POINT(GeoLong,GeoLat),POINT({lng},{lat})) AS GeoDistance", lng = geo_long, lat = geo_lat));
+                    }
+                }
+            }
+        }
+        let mut query = format!("SELECT {columns} from Station WHERE", columns = columns);
+        query.push_str(" Bitrate >= :bitrate_min AND Bitrate <= :bitrate_max");
+        match has_geo_info {
+            Some(has_geo_info) => {
+                if has_geo_info {
+                    query.push_str(" AND GeoLat IS NOT NULL AND GeoLong IS NOT NULL");
+                } else {
+                    query.push_str(" AND (GeoLat IS NULL OR GeoLong IS NULL)");
+                }
+            }
+            None => {}
+        }
+        match has_extended_info {
+            Some(has_extended_info) => {
+                if has_extended_info {
+                    query.push_str(" AND ExtendedInfo=1");
+                } else {
+                    query.push_str(" AND ExtendedInfo=0");
+                }
+            }
+            None => {}
+        }
+        match is_https {
+            Some(is_https) => {
+                if is_https {
+                    query.push_str(" AND UrlCache LIKE 'https://%'");
+                } else {
+                    query.push_str(" AND UrlCache LIKE 'http://%'");
+                }
+            }
+            None => {}
+        }
+        if name.is_some() {
+            if name_exact {
+                query.push_str(" AND Name=:name");
+            } else {
+                query.push_str(" AND Name LIKE CONCAT('%',:name,'%')");
+            }
+        }
+        if country.is_some() {
+            if country_exact {
+                query.push_str(" AND Country=:country");
+            } else {
+                query.push_str(" AND Country LIKE CONCAT('%',:country,'%')");
+            }
+        }
+        if countrycode.is_some() {
+            query.push_str(" AND UPPER(CountryCode)=UPPER(:countrycode)");
+        }
+        if state.is_some() {
+            if state_exact {
+                query.push_str(" AND Subcountry=:state");
+            } else {
+                query.push_str(" AND Subcountry LIKE CONCAT('%',:state,'%')");
+            }
+        }
+        if language.is_some() {
+            if language_exact {
+                query.push_str(" AND ( Language=:language OR Language LIKE CONCAT('%,',:language,',%') OR Language LIKE CONCAT('%,',:language) OR Language LIKE CONCAT(:language,',%'))");
+            } else {
+                query.push_str(" AND Language LIKE CONCAT('%',:language,'%')");
+            }
+        }
+        if tag.is_some() {
+            if tag_exact {
+                query.push_str(" AND ( Tags=:tag OR Tags LIKE CONCAT('%,',:tag,',%') OR Tags LIKE CONCAT('%,',:tag) OR Tags LIKE CONCAT(:tag,',%'))");
+            } else {
+                query.push_str(" AND Tags LIKE CONCAT('%',:tag,'%')");
+            }
+        }
+        if codec.is_some() {
+            query.push_str(" AND LOWER(Codec)=LOWER(:codec)");
+        }
+        if geo_distance.is_some() && geo_lat.is_some() && geo_long.is_some() {
+            query.push_str(" AND GeoLat IS NOT NULL AND GeoLong IS NOT NULL AND GeoLong>=-180 AND GeoLong<=180 AND GeoLat>=-90 AND GeoLat<=90");
+        }
+        let mut params: Vec<(String, Value)> = vec![
+            (String::from("name"), Value::from(name.unwrap_or_default())),
+            (
+                String::from("country"),
+                Value::from(country.unwrap_or_default()),
+            ),
+            (
+                String::from("countrycode"),
+                Value::from(countrycode.unwrap_or_default()),
+            ),
+            (
+                String::from("state"),
+                Value::from(state.unwrap_or_default()),
+            ),
+            (
+                String::from("language"),
+                Value::from(language.unwrap_or_default()),
+            ),
+            (String::from("tag"), Value::from(tag.unwrap_or_default())),
+            (
+                String::from("codec"),
+                Value::from(codec.unwrap_or_default()),
+            ),
+            (String::from("bitrate_min"), Value::from(bitrate_min)),
+            (String::from("bitrate_max"), Value::from(bitrate_max)),
+        ];
+        let mut i = 0;
+        for tag in tag_list {
+            if tag_exact {
+                query.push_str(&format!(" AND ( Tags=:tag{i} OR Tags LIKE CONCAT('%,',:tag{i},',%') OR Tags LIKE CONCAT('%,',:tag{i}) OR Tags LIKE CONCAT(:tag{i},',%'))",i=i));
+            } else {
+                query.push_str(&format!(" AND Tags LIKE CONCAT('%',:tag{i},'%')", i = i));
+            }
+            params.push((format!("tag{i}", i = i), Value::from(tag)));
+            i += 1;
+        }
+        query.push_str(&format!(" {hidebroken}", hidebroken = hidebroken_string,));
+        if let Some(geo_distance) = geo_distance {
+            query.push_str(&format!(" HAVING GeoDistance<={}", geo_distance));
+        }
+        query.push_str(&format!(
+            " ORDER BY {order} {reverse} LIMIT {offset},{limit}",
+            order = order,
+            reverse = reverse_string,
+            offset = offset,
+            limit = limit
+        ));
+        self.sink_station_query(query, params, sink)
+    }
+
+    fn sink_stations_by_uuid(&self, uuids: Vec<String>, sink: &mut dyn FnMut(DbStationItem) -> Result<bool>) -> Result<()> {
+        let search_params: Vec<Value> = uuids.iter().map(|item| item.clone().into()).collect();
+        let search_query: Vec<&str> = (0..search_params.len()).map(|_item| "?").collect();
+
+        if search_query.len() > 0 {
+            let query_select_stations_by_uuid = format!(
+                "SELECT {columns} FROM Station WHERE StationUuid IN ({items})",
+                items = search_query.join(","),
+                columns = MysqlConnection::COLUMNS
+            );
+            self.sink_station_query(query_select_stations_by_uuid, search_params, sink)
+        } else {
+            Ok(())
+        }
+    }
 }

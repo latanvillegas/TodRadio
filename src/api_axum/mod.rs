@@ -49,7 +49,10 @@ use config::endpoint_get_config;
 use countries::endpoint_get_countries;
 use logs::access_log;
 use metrics::endpoint_get_metrics;
-use stations::{endpoint_get_stations, endpoint_post_stations};
+use stations::{
+    endpoint_get_stations, endpoint_get_stations_command, endpoint_get_stations_search,
+    endpoint_post_stations, endpoint_post_stations_command, endpoint_post_stations_search,
+};
 use stats::endpoint_get_stats;
 use std::{net::SocketAddr, time::Duration};
 use std::{sync::Arc, thread};
@@ -131,6 +134,16 @@ fn get_router(appstate: AppState) -> Router {
         .route("/{format}/stats", get(endpoint_get_stats))
         .route("/{format}/stations", get(endpoint_get_stations))
         .route("/{format}/stations", post(endpoint_post_stations))
+        .route("/{format}/stations/{command}", get(endpoint_get_stations_command))
+        .route("/{format}/stations/{command}", post(endpoint_post_stations_command))
+        .route(
+            "/{format}/stations/{command}/{search}",
+            get(endpoint_get_stations_search),
+        )
+        .route(
+            "/{format}/stations/{command}/{search}",
+            post(endpoint_post_stations_search),
+        )
         .route("/{format}/countries", get(endpoint_get_countries))
         .route(
             "/{format}/countries/{filter}",

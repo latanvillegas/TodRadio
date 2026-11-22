@@ -81,10 +81,10 @@ pub trait DbConnection {
     fn get_stations_by_uuid(&self, uuids: Vec<String>) -> Result<Vec<DbStationItem>>;
     fn get_stations_by_column_multiple(&self,column_name: &str,search: Option<String>,exact: bool,order: &str,reverse: bool,hidebroken: bool,offset: u64,limit: u64) -> Result<Vec<DbStationItem>>;
     fn get_stations_by_all(&self,order: &str,reverse: bool,hidebroken: bool,offset: u64,limit: u64) -> Result<Vec<DbStationItem>>;
-    /// Same query as `get_stations_by_all`, but the stations are handed to the
-    /// callback one by one instead of collecting them in memory.
+    /// Run one of the queries for lists of stations and hand the stations to the
+    /// callback one by one, instead of collecting them in memory.
     /// The callback returns false to stop early.
-    fn stream_stations_by_all(&self,order: &str,reverse: bool,hidebroken: bool,offset: u64,limit: u64, callback: &mut dyn FnMut(DbStationItem) -> Result<bool>) -> Result<()>;
+    fn stream_stations(&self, query: StationQuery, callback: &mut dyn FnMut(DbStationItem) -> Result<bool>) -> Result<()>;
     fn get_stations_basic_by_all(&self) -> Result<Vec<DbStationItemEditor>>;
     fn get_stations_uuid_order_by_changes(&mut self, min_change_count: u32) -> Result<Vec<String>>;
     fn get_stations_advanced(
@@ -126,4 +126,53 @@ pub trait DbConnection {
     fn get_streaming_servers(&self, order: &str,reverse: bool,offset: u64,limit: u64, hidebroken: bool) -> Result<Vec<DbStreamingServer>>;
     fn get_streaming_servers_by_uuids(&self, uuids: Vec<String>, order: &str,reverse: bool,offset: u64,limit: u64) -> Result<Vec<DbStreamingServer>>;
     fn get_streaming_servers_by_station_uuids(&self, uuids: Vec<String>, order: &str,reverse: bool,offset: u64,limit: u64) -> Result<Vec<DbStreamingServer>>;
+}
+
+/// A query for a list of stations, see `DbConnection::stream_stations`
+#[derive(Debug, Clone)]
+pub enum StationQuery {
+    All { order: String, reverse: bool, hidebroken: bool, offset: u64, limit: u64 },
+    TopVote { hidebroken: bool, offset: u64, limit: u64 },
+    TopClick { hidebroken: bool, offset: u64, limit: u64 },
+    LastClick { hidebroken: bool, offset: u64, limit: u64 },
+    LastChange { hidebroken: bool, offset: u64, limit: u64 },
+    Broken { offset: u64, limit: u64 },
+    /// Search in a column with one value per station
+    ByColumn { column: &'static str, search: String, exact: bool, order: String, reverse: bool, hidebroken: bool, offset: u64, limit: u64 },
+    /// Search in a column with a list of values per station (tags, languages), or by url
+    ByColumnMultiple { column: &'static str, search: Option<String>, exact: bool, order: String, reverse: bool, hidebroken: bool, offset: u64, limit: u64 },
+    ByUuids(Vec<String>),
+    ByServerUuids { uuids: Vec<String>, order: String, reverse: bool, hidebroken: bool, offset: u64, limit: u64 },
+    Advanced(Box<StationSearch>),
+}
+
+/// Parameters of the advanced station search
+#[derive(Debug, Clone)]
+pub struct StationSearch {
+    pub name: Option<String>,
+    pub name_exact: bool,
+    pub country: Option<String>,
+    pub country_exact: bool,
+    pub countrycode: Option<String>,
+    pub state: Option<String>,
+    pub state_exact: bool,
+    pub language: Option<String>,
+    pub language_exact: bool,
+    pub tag: Option<String>,
+    pub tag_exact: bool,
+    pub tag_list: Vec<String>,
+    pub codec: Option<String>,
+    pub bitrate_min: u64,
+    pub bitrate_max: u64,
+    pub has_geo_info: Option<bool>,
+    pub has_extended_info: Option<bool>,
+    pub is_https: Option<bool>,
+    pub geo_lat: Option<f64>,
+    pub geo_long: Option<f64>,
+    pub geo_distance: Option<f64>,
+    pub order: String,
+    pub reverse: bool,
+    pub hidebroken: bool,
+    pub offset: u64,
+    pub limit: u64,
 }

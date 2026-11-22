@@ -73,24 +73,47 @@ where
 pub enum LooseValue {
     Bool(bool),
     Number(u64),
+    Signed(i64),
     Float(f64),
     Text(String),
+    /// A list in a json body, its texts are joined by comma
+    List(Vec<serde_json::Value>),
+    /// Anything else, counts as not sent
+    Other(serde_json::Value),
 }
 
 impl LooseValue {
-    pub fn as_string(&self) -> String {
+    /// The value as text, None if it counts as not sent
+    pub fn as_text(&self) -> Option<String> {
         match self {
-            LooseValue::Bool(value) => value.to_string(),
-            LooseValue::Number(value) => value.to_string(),
-            LooseValue::Float(value) => value.to_string(),
-            LooseValue::Text(value) => value.clone(),
+            LooseValue::Bool(value) => Some(value.to_string()),
+            LooseValue::Number(value) => Some(value.to_string()),
+            LooseValue::Signed(value) => Some(value.to_string()),
+            LooseValue::Float(value) => Some(value.to_string()),
+            LooseValue::Text(value) => Some(value.clone()),
+            LooseValue::List(list) => Some(
+                list.iter()
+                    .filter_map(|item| item.as_str())
+                    .map(|item| item.trim())
+                    .filter(|item| !item.is_empty())
+                    .collect::<Vec<&str>>()
+                    .join(","),
+            ),
+            LooseValue::Other(_) => None,
         }
     }
     pub fn as_bool(&self) -> Option<bool> {
-        self.as_string().parse().ok()
+        self.as_text()?.parse().ok()
+    }
+    /// Like `as_bool`, but a value that is no boolean is an error
+    pub fn as_bool_strict(&self) -> Result<Option<bool>, std::str::ParseBoolError> {
+        self.as_text().map(|text| text.parse::<bool>()).transpose()
     }
     pub fn as_u64(&self) -> Option<u64> {
-        self.as_string().parse().ok()
+        self.as_text()?.parse().ok()
+    }
+    pub fn as_f64(&self) -> Option<f64> {
+        self.as_text()?.parse().ok()
     }
 }
 
