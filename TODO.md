@@ -112,6 +112,9 @@ scripts/real-stream-test.sh
 | PG | PostgreSQL and SQLite as database backends | decided except the driver, not started |
 | MEM | Read only instances that hold everything in memory | dropped by the maintainer for now, see FILES |
 | FILES | Pre generated files for big lists | done for the complete station list, off by default |
+| AXUM | Port all endpoints of rouille to axum | decided, station list done, rest not started |
+| NOROUILLE | Remove rouille, axum becomes the main endpoint | decided, after AXUM |
+| DISKCACHE | Big answers of any endpoint in files | idea of the maintainer, assessed, not decided |
 | SCHEME | http and https as features of a station | in discussion, not decided |
 | BAK | Import of backups by CLI | decided, not started |
 | MET | More metrics for Grafana | accepted, not started |
@@ -1355,6 +1358,211 @@ content. Old files and unfinished files are removed. Unit tests in
   container in the pod of the API with a shared `emptyDir`.
 - Not tested: a full disk, a directory that can not be written, a database
   that is down while files exist.
+
+---
+
+## AXUM: Port all endpoints of rouille to axum
+
+### Decided
+
+All endpoints of rouille are implemented in axum. rouille will be removed
+afterwards (NOROUILLE).
+
+### What exists in axum
+
+`metrics`, `vote`, `config`, `stats`, `countries`, `countrycodes`,
+`languages`, `codecs`, `tags`, `states` (each with filter in the path, GET
+and POST) and `stations` (the list of all stations, streamed, see API).
+Access log and the metrics `api_calls`, `timer`, `content_type_requests`
+(`src/api_axum/logs.rs`), CORS, the cache layer.
+
+### What is missing (read in `do_api_calls`, `src/api/mod.rs`)
+
+Without format in the path:
+
+- `/health`, `/ping`
+- `/` (the docs, rendered from `static/docs.hbs` with the name of the
+  server), `/favicon.ico`, `/robots.txt`, `/main.css`
+
+Station lists, all with the output formats of `stations`:
+
+- `/stations/search` (many parameters, `get_stations_advanced`)
+- `/stations/byuuid`, `byurl`, `byserveruuid`
+- `/stations/byname/..`, `bynameexact`, `bycodec`, `bycodecexact`,
+  `bycountry`, `bycountryexact`, `bycountrycodeexact`, `bystate`,
+  `bystateexact`, `bytag`, `bytagexact`, `bylanguage`, `bylanguageexact`,
+  `byuuid/..`
+- `/stations/topvote`, `topclick`, `lastclick`, `lastchange`, `broken`,
+  each also with the number of rows in the path
+
+Sync and history:
+
+- `/stations/changed` and `/stations/changed/<uuid>`
+- `/checks` and `/checks/<uuid>`, `/clicks` and `/clicks/<uuid>`,
+  `/checksteps`
+
+Writing:
+
+- `/add`
+- `/url/<uuid>` (counts a click), and the old form `/v2/<format>/url/<uuid>`
+
+Other:
+
+- `/servers` (DNS lookup), `/streamingservers` with `byserveruuid` and
+  `bystationuuid`
+
+Behaviour of rouille around the endpoints that must be kept:
+
+- **Client IP and blacklist** (`api-ip-blacklist`): rouille rejects
+  blacklisted addresses with 403. Needs the function for the client IP
+  first (V-0, trusted proxies), also for clicks and votes.
+- **Parameters**: query string, form body, json body and
+  `multipart/form-data`. Body wins over query string, a value that can not
+  be understood counts as not sent (`LooseValue` in
+  `src/api_axum/paramtype.rs` does this for the station list). axum has no
+  multipart support in the project yet.
+- **Name of the server in answers**: rouille builds it from
+  `X-Forwarded-Host` or `Host` (used by the docs page and the playlists of
+  `/url`).
+- Unknown paths answer 404, unknown formats 406, `OPTIONS` answers 204.
+- Which answers are cached and which are not (`add`, `vote`, `url`,
+  `metrics`, `health`).
+
+### How
+
+- One endpoint or group at a time. Each can be routed to axum in the helm
+  chart when it is done, rouille stays as fallback until the end.
+- **The test is the comparison**: `scripts/axum-stations-test.sh` sends the
+  same request to both servers and compares status, headers and body.
+  Extend it for every ported endpoint (function `both`). When rouille is
+  removed, keep the expected answers as files, so the comparison stays
+  possible.
+- Station lists: reuse `ListWriter` and add a database function that hands
+  over row by row for each query (like `stream_stations_by_all`), so they
+  are streamed from the start. Streaming is worth it for everything that
+  grows with `limit`: search, `by..`, top lists, and `changed`, `checks`,
+  `clicks` (other servers pull 10000 rows per request by default).
+- Small answers stay as they are: build the answer in memory.
+
+### Suggested order
+
+1. Client IP (V-0) and blacklist, because everything that writes needs it.
+2. `health`, `ping`, static files and the docs page (small, needed to
+   switch the port).
+3. Station lists: top lists, `by..`, `byuuid`, then `search`.
+4. `changed`, `checks`, `clicks`, `checksteps` (needed by mirrors, GEO).
+5. `url`, `add`, `servers`, `streamingservers`.
+
+### Open
+
+- Is `multipart/form-data` used by any client? If not, drop it with
+  rouille. The access log knows the content types
+  (`content_type_requests`).
+- Keep the old form `/v2/<format>/url/<uuid>`? rouille marks it as
+  deprecated.
+
+---
+
+## NOROUILLE: Remove rouille, axum becomes the main endpoint
+
+### Decided
+
+When all endpoints are in axum, rouille is deleted and axum listens on the
+main port.
+
+### Steps
+
+- axum listens on `listen-port` instead of `listen-port + 1`. During a
+  transition both ports can answer, so the helm chart can be changed
+  without a downtime. Decide whether the second port stays for one release.
+- Remove `src/api/mod.rs` (the server part), `src/api/parameters.rs`,
+  `src/api/all_params.rs`, `src/api/api_response.rs` and what only they
+  use. The data structs in `src/api/data/` and the cache backends in
+  `src/api/cache/` are used by axum and stay, move them if wanted.
+- Remove the dependency `rouille`. The warning of cargo about `buf_redux`
+  and `multipart` ("will be rejected by a future version of Rust") comes
+  from it and disappears.
+- Option `threads` only sets the threads of rouille. Decide what it means
+  for axum (threads of the tokio runtime) or remove it. The memory per
+  thread measured for rouille (API) does not apply to axum.
+- The cache of rouille and the one of axum use different keys and formats.
+  After the switch only `cache2:` keys are written, the old ones expire.
+- Helm chart: remove the routing of single urls to axum.
+- Docs, README, `etc/config-example.toml`, CHANGELOG.
+
+### Before
+
+- All endpoints ported and compared (AXUM).
+- Run both in production for a while with the same requests routed to
+  axum, watch the metrics (`api_calls` by status code) for differences.
+
+---
+
+## DISKCACHE: Big answers of any endpoint in files
+
+**Idea of the maintainer, assessed, not decided.**
+
+### Idea
+
+In addition to the lists that are written in advance (FILES): every answer
+above a size (the maintainer named 10 MB) is written to a file when it is
+asked, and the next equal request is answered from that file.
+
+### Is it possible?
+
+Yes, and most parts exist:
+
+- The cache layer of axum (`src/api_axum/cache.rs`) already passes every
+  answer on piece by piece and collects a copy up to `cache-max-size`.
+  Instead of throwing the copy away when the answer gets too big, it can
+  continue into a file. At the end the file is registered under the cache
+  key.
+- Answering from a file with `ETag`, gzip and `304` exists in
+  `src/api_axum/list_files.rs` (`serve`).
+
+### Is it wanted? Assessment
+
+For:
+
+- Big answers that are not the complete list in default order would be
+  cached too: the complete list with another `order`, all stations of a big
+  country, searches with a high limit. Today each of them is a database
+  query of seconds every time.
+- No list of urls to maintain, it adapts to what clients ask.
+
+Against:
+
+- **The number of different big requests has no limit.** Every value of
+  `offset`, `limit`, `order` and every search term is an own file of up to
+  65 MB. Without a limit for the total size the disk runs full, and a
+  single client can cause that on purpose. Needs a maximum total size and a
+  rule what is removed first, plus the expiry by time.
+- **The first request still pays everything**, and writing the file costs
+  on top. If most big requests are asked only once per interval, the files
+  are written for nothing.
+- It is not known whether big answers repeat. The complete list in default
+  order is covered by FILES. For the rest the metrics must show it.
+- The sync requests of other servers (`changed`, `checks`, `clicks` with
+  the last known uuid) are different every time and never hit.
+- Each pod has its own files, like FILES.
+- Between `cache-max-size` (1 MB, redis) and 10 MB nothing would be
+  cached. Simpler: everything above `cache-max-size` goes to disk.
+
+### Proposal, if it is done
+
+- Measure first which big requests repeat (needs the size of the answer
+  and the parameters in the metrics or the access log, see MET).
+- Write a file only for a request that was seen a second time within the
+  interval, so single requests cost nothing extra. The counter of seen keys
+  is small and in memory.
+- Options: on or off, maximum total size of the directory, time to live.
+  When the maximum is reached, remove the files that were not read for the
+  longest time.
+- Never for answers that depend on the client or change data, and not for
+  the sync endpoints.
+- Keep FILES as it is: lists written in advance cost no first request and
+  are still there when the database is down. DISKCACHE is an addition for
+  what can not be known in advance.
 
 ---
 
