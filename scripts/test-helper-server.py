@@ -58,6 +58,15 @@ STREAMS = {
         "icy-language-codes": "de",
         "icy-br": "128",
     },
+    # owner headers with so many language codes that the names of the
+    # languages are longer than 100 characters (TODO.md LANG)
+    "/manylang.mp3": {
+        "icy-index-metadata": "1",
+        "icy-version": "2",
+        "icy-name": "Many Languages Radio",
+        "icy-language-codes": "ab,aa,af,ak,sq,am,ar,an,hy,as,av,ae,ay,az,bm,ba,eu,be,bn,bi,bs,br,bg,my,ca",
+        "icy-br": "128",
+    },
 }
 
 OLD_CHANGES = [

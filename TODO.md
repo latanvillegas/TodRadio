@@ -90,6 +90,13 @@ files (one database, about 3 minutes, 518 checks):
 scripts/axum-stations-test.sh
 ```
 
+A list of languages that is longer than 100 characters on every way into
+the database, see LANG (both databases, about 4 minutes):
+
+```bash
+scripts/language-length-test.sh
+```
+
 Test with real streams (needs internet access, one database, about 4 minutes):
 
 ```bash
@@ -121,6 +128,7 @@ scripts/real-stream-test.sh
 | TRUST | Trust levels for pull servers | idea, only when needed |
 | DOC | Outdated documentation and FAQ | not started |
 | API | Memory of big answers, limit and paging | station list streamed in axum and cache rebuilt, not routed yet |
+| LANG | Language column as TEXT | checked and tested, possible, migration not added, decision open |
 | MISC | Smaller findings | not started |
 
 Suggested order: finish CS, then V, then FAV. CTRY, DOC, MET and BAK are independent.
@@ -236,6 +244,19 @@ Still open:
   `testcontainers-modules` (needs network for cargo).
 - Changes are offered to other servers when they are older than 60 seconds
   (`get_changes` in `src/db/db_mysql/mod.rs`). Tests must wait that long.
+- **Pull writes one history entry per station and batch.** If several
+  changes of one station arrive in the same batch,
+  `insert_station_by_change_internal` applies all of them to the station
+  and `backup_stations_by_uuid` then copies the final state to the history
+  once. The pulling server has only the last change of that station, the
+  earlier change uuids are missing in its history. Seen in the test of LANG
+  (A had 11 history entries, B 10 after pulling everything at once). Not
+  seen in `scripts/sync-test-two-servers.sh`, because there the changes
+  arrive in different batches. Not fixed.
+- Pull lowercases the languages of a change (`fix_multi_field`), the rules
+  do not. A language with uppercase letters that is already in the database
+  of one server arrives lowercase on the other, without a change entry. Same
+  kind of difference as with the language codes (see above).
 
 ### CS-4: Bug in resethistory (done)
 
@@ -526,8 +547,9 @@ For `order=country` pass the codes in name order to the query.
 
 Keep the column for now. All affected endpoints are in rouille, so the result
 must be identical. Write tests that compare old and new behaviour first.
-Possible difference: case sensitivity of the search (depends on the column
-collation, not checked).
+Possible difference: case sensitivity of the search. The column `Country`
+is `utf8mb4_bin` (exact comparison) after all migrations, checked with a
+local database, see LANG.
 
 ### CTRY-2: Uppercase the code when a station is added
 
@@ -984,12 +1006,17 @@ implementing.
   the crate `mysql`. The 100 migrations can not be reused, PostgreSQL needs
   an own schema.
 - **Different behaviour, the biggest risk**: the collation decides how text
-  is compared, and it is mixed per column today (read in
-  `migrations.rs`, check against the real database before porting): the
-  tables are `utf8mb4_bin` (exact comparison), but `Station.Name`,
-  `Country`, `Language` and `Subcountry` are `utf8mb4_unicode_ci`, which
-  ignores case **and accents** (`u` equals `ü`). `Tags` was changed to
-  `utf8mb4_bin`. PostgreSQL and SQLite compare exactly by default.
+  is compared, and it is mixed per column today (checked with a local
+  MariaDB 11.8 after all migrations, see LANG; check against the real
+  database before porting): the tables are `utf8mb4_bin` (exact
+  comparison), but `Station.Name` and `Station.Subcountry` are
+  `utf8mb4_unicode_ci`, which ignores case **and accents** (`u` equals
+  `ü`). `Station.Country` and `Station.Language` were created as
+  `utf8mb4_unicode_ci` too, but are `utf8mb4_bin` now: their migrations of
+  2020 and 2021 (`MODIFY COLUMN` without `COLLATE`) reset them to the
+  default of the table. `Tags` was changed to `utf8mb4_bin` on purpose.
+  In `StationHistory` every column is `utf8mb4_bin`. PostgreSQL and SQLite
+  compare exactly by default.
   - PostgreSQL: `citext` and `ILIKE` ignore case but not accents. Ignoring
     both needs an ICU collation that is not deterministic, and `LIKE` with
     such a collation only works in new versions of PostgreSQL (not
@@ -2153,6 +2180,158 @@ Useful also if streaming works, for the answers that stay in memory:
   list without noticing. Proposal: not before FILES offers the complete
   list in a cheap way.
 - Total count for paging: a header (e.g. `X-Total-Count`) would be additive.
+
+---
+
+## LANG: Language column as TEXT
+
+**Checked and tested (2026-11-22): possible. The migration is not added
+yet, the maintainer decides** (see "Open decision").
+
+### Problem
+
+`Station.Language` and `StationHistory.Language` hold a list of languages
+separated by comma, but are `VARCHAR(100)` (50 until 2021-10). The
+maintainer saw stations where that is too small.
+
+The server produces such values itself: the rule `language-code`
+(`add_languages_from_codes` in `src/rules/mod.rs`) adds the name of every
+language code, and `LanguageCodes` is `TEXT` without a limit. A name has 7
+characters on average, so about 12 codes are enough for more than 100
+characters. All 194 names of `etc/language-to-code.csv` together are 1617
+characters. `/json/add` has no length check for `language`.
+
+### What happens today (tested)
+
+MariaDB runs in strict mode by default (`STRICT_TRANS_TABLES`), the
+statement fails with `ERROR 1406: Data too long for column 'Language'`:
+
+- **`/json/add`** with a long list of languages, or with many language
+  codes and no language at all, is rejected. The user gets the raw text of
+  the database error as message.
+- **Check**: a station whose owner sends many codes in `icy-language-codes`
+  (or that has many codes in the database) can not be written. Nothing of
+  the check is stored: no check entry, no change, `LastLocalCheckTime` stays
+  empty. The station counts as never checked and is checked again in every
+  round, with one line in the log each time:
+  `dbcheck: failed to write check result for station <uuid>: .. Data too long for column 'Language'`.
+  A station that was checked before should keep its old check result
+  (not tested).
+- **Pull**: a server with the old column that pulls a long value from a
+  server with the new column fails for the whole batch, every time
+  (`Error pulling from '..': .. Data too long for column 'Language' at row 9`).
+  0 of 10 stations arrived in the test, the pull does not get past that
+  change. Between two servers with the old column this can not happen, the
+  value can not exist on the other side.
+
+Without strict mode the value would be cut at 100 characters silently. To
+see what production has:
+
+```sql
+SELECT @@sql_mode;
+```
+
+```sql
+SELECT COUNT(*) FROM Station WHERE CHAR_LENGTH(Language) >= 100;
+```
+
+The stations that can not be written are named in the log of the check
+(search for `Data too long for column 'Language'`). Candidates in the
+database are stations whose last own check is missing or old, which can
+have other reasons too:
+
+```sql
+SELECT StationUuid, Name, Creation, LastLocalCheckTime FROM Station WHERE LastLocalCheckTime IS NULL OR LastLocalCheckTime < UTC_TIMESTAMP() - INTERVAL 3 DAY;
+```
+
+### Is TEXT possible? Yes
+
+Read in the code:
+
+- No index, no unique key, no foreign key and no view uses the column. The
+  view `StationCheck` does not contain it, `StationCheckHistory` has no
+  language column.
+- The queries work the same on `TEXT`: search with `=` and `LIKE`
+  (`bylanguage`, `bylanguageexact`, advanced search), `order=language`, the
+  split by comma for `LanguageCache`. `Name` and `Tags` are `TEXT` already
+  and are used in the same ways.
+- The crate `mysql` reads both types the same.
+- `LanguageCache.LanguageName` (`VARCHAR(150)`) holds single names, it
+  stays.
+
+Tested with `scripts/language-length-test.sh` (two databases, MariaDB
+11.8, the column changed by hand) and with the migration added temporarily:
+
+- 18 requests to rouille and 18 to axum (`order=language` in json, xml and
+  csv, `bylanguage`, `bylanguageexact`, search by language, `/json/languages`,
+  with values that differ only by case or accents) answer byte for byte the
+  same before and after the change.
+- With `TEXT` all three ways work with a list of 206 characters: both
+  variants of `/json/add`, the check of the owner station (one change
+  `stream-header,language-code`, no further change by further checks), and
+  the pull to a second server. No errors in the logs.
+- `scripts/axum-stations-test.sh` (518 checks) and
+  `scripts/sync-test-two-servers.sh` pass with the migration.
+
+### What to take care of
+
+- **Name the collation in the migration.** The column is `utf8mb4_bin`
+  today, not `utf8mb4_unicode_ci` as it was created (see PG). `MODIFY
+  COLUMN` without `COLLATE` takes the default of the table. That is the
+  same `utf8mb4_bin` here, but written out nothing depends on it. Verify
+  production with `SHOW CREATE TABLE Station` before the rollout: if the
+  column is `utf8mb4_unicode_ci` there, the migration below would change
+  the search by language from "ignores case and accents" to exact.
+- **The tables are rebuilt and writes wait meanwhile.** `VARCHAR` to `TEXT`
+  is not possible online (`ALGORITHM=INPLACE is not supported. Reason:
+  Cannot change column type`). Measured locally: `Station` with 56000 rows
+  0.5 seconds, `StationHistory` with 1000000 rows 6 seconds. The size of
+  `StationHistory` in production is not known here.
+- **No way back with long values.** The down migration fails with `Data
+  too long` as soon as one longer value exists (tested).
+- **All servers must have the new column before long values spread**, see
+  "Pull" above. With one server no problem.
+- **After the rollout** the stations that could not be written get their
+  check and their change with the next round. Expect some changes
+  `stream-header` / `language-code` at once.
+- `ORDER BY` on the `TEXT` column was slower in one measurement (56000
+  rows: 97 ms instead of 31 ms). Only `order=language` is affected.
+- There is no upper limit anymore (`TEXT` is 64 KB). Same situation as
+  `tags` today.
+
+### Proposed migrations
+
+One statement each, at the end of `src/db/db_mysql/migrations.rs`:
+
+    migrations.add_migration("20261122_120000_Change_Station_Language_Text",
+    r#"ALTER TABLE Station MODIFY COLUMN Language TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL;"#,
+    r#"ALTER TABLE Station MODIFY COLUMN Language VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL;"#);
+
+    migrations.add_migration("20261122_120001_Change_StationHistory_Language_Text",
+    r#"ALTER TABLE StationHistory MODIFY COLUMN Language TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL;"#,
+    r#"ALTER TABLE StationHistory MODIFY COLUMN Language VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL;"#);
+
+Use a current timestamp in the names. `scripts/language-length-test.sh`
+works in both states: with the old column it reports what happens, changes
+the column by hand and tests again, with the migration it only tests.
+CHANGELOG entry, no change of `static/docs.hbs` (the API is the same).
+
+### Open decision
+
+- **`TEXT` or a bigger `VARCHAR`?** `VARCHAR(100)` to e.g. `VARCHAR(2000)`
+  is done at once without a rebuild and without waiting writes
+  (`ALGORITHM=INSTANT`, 10 ms for 1000000 rows in the test), and sorting
+  stays as fast as today. But it is again a number that can be too small,
+  and free text of users has no limit either. Recommendation: `TEXT`, like
+  `LanguageCodes` and `Tags`, the rebuild takes seconds.
+- **Maximum length for `language` in `/json/add`**, configurable? Would be
+  new behaviour of a rouille endpoint. Not needed for this package.
+- The message of `/json/add` contains the raw database error. Not changed.
+
+### Also found
+
+- Pull writes only one history entry per station and batch, see CS "Still
+  open".
 
 ---
 
