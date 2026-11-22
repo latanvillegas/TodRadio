@@ -205,7 +205,17 @@ both "servers, xml" "/xml/servers"
 echo "== all other endpoints, same answers as rouille"
 q "insert into StationCheckHistory(StationUuid,CheckUuid,Source,Codec,Bitrate,Hls,CheckOK,CheckTime,InsertTime,UrlCache) select StationUuid, uuid(), 'test', 'MP3', 128, 0, 1, '2026-01-02 03:04:05', '2026-01-02 03:04:05', Url from Station limit 20" >/dev/null
 expect "checks in the database" "$(q 'select count(*) from StationCheckHistory')" "20"
+# more rows for the lists that are streamed: checks of a second source with
+# metadata, older checks, clicks, and changes that are old enough to be offered
+q "insert into StationCheckHistory(StationUuid,CheckUuid,Source,Codec,Bitrate,Hls,CheckOK,CheckTime,InsertTime,UrlCache,Name,Description,Tags,CountryCode,Homepage,Favicon,MetainfoOverridesDatabase,Public,ServerSoftware,Sampling,LanguageCodes,TimingMs,SslError,CountrySubdivisionCode,GeoLat,GeoLong) select StationUuid, uuid(), 'other \"source\" <x> & co', 'AAC', 64, 1, 0, UTC_TIMESTAMP() - INTERVAL 2 HOUR, UTC_TIMESTAMP() - INTERVAL 2 HOUR, Url, concat('Name; \"', Name, '\"'), 'Line 1, with comma', 'a,b', 'AT', 'http://example.com/', '', 1, 1, 'Icecast 2.4', 44100, 'de,en', 123, 1, 'AT-9', 48.2, 16.3 from Station limit 40" >/dev/null
+q "insert into StationCheckHistory(StationUuid,CheckUuid,Source,Codec,Bitrate,Hls,CheckOK,CheckTime,InsertTime,UrlCache) select StationUuid, uuid(), 'test', 'MP3', 128, 0, 1, UTC_TIMESTAMP() - INTERVAL 5 MINUTE, UTC_TIMESTAMP() - INTERVAL 5 MINUTE, Url from Station limit 10" >/dev/null
+q "insert into StationClick(StationUuid,ClickUuid,IP,ClickTimestamp,InsertTime) select StationUuid, uuid(), '10.0.0.1', '2026-01-02 03:04:05', '2026-01-02 03:04:05' from Station limit 50" >/dev/null
+q "insert into StationClick(StationUuid,ClickUuid,IP,ClickTimestamp,InsertTime) select StationUuid, uuid(), '10.0.0.2', UTC_TIMESTAMP() - INTERVAL 5 MINUTE, UTC_TIMESTAMP() - INTERVAL 5 MINUTE from Station limit 15" >/dev/null
+q "update StationHistory set Creation='2026-01-02 03:04:05'" >/dev/null
+expect "checks, clicks and changes in the database" "$(q 'select concat_ws(" ", (select count(*) from StationCheckHistory), (select count(*) from StationClick), (select count(*) from StationHistory))')" "70 65 300"
 C1=$(q "select CheckUuid from StationCheckHistory order by CheckID limit 1 offset 4"); H1=$(q "select ChangeUuid from StationHistory order by StationChangeID limit 1 offset 4")
+C2=$(q "select CheckUuid from StationCheckHistory order by CheckID limit 1 offset 30"); K1=$(q "select ClickUuid from StationClick order by ClickID limit 1 offset 7")
+UNKNOWN=00000000-0000-0000-0000-000000000000
 both "health" "/health"
 both "ping" "/ping"
 both "docs page" "/" -H "X-Forwarded-Host: api.example.org"
@@ -222,11 +232,38 @@ for f in json xml csv; do
    both "$f changes after a change" "/$f/stations/changed?lastchangeuuid=$H1&limit=10"
    both "$f changes of a station" "/$f/stations/changed/$U0"
    both "$f clicks" "/$f/clicks"
+   both "$f clicks with limit" "/$f/clicks?limit=7"
+   both "$f clicks after a click" "/$f/clicks?lastclickuuid=$K1"
+   both "$f clicks after a click, with limit" "/$f/clicks?lastclickuuid=$K1&limit=3"
+   both "$f clicks of the last hour" "/$f/clicks?seconds=3600"
+   both "$f clicks of a station" "/$f/clicks/$U0"
+   both "$f clicks of a station, last hour" "/$f/clicks/$U0?seconds=3600"
+   both "$f clicks of an unknown station (empty)" "/$f/clicks/$UNKNOWN"
+   both "$f clicks after an unknown click" "/$f/clicks?lastclickuuid=$UNKNOWN&limit=4"
+   both "$f checks of the last hour" "/$f/checks?seconds=3600"
+   both "$f checks after a check of the second source" "/$f/checks?lastcheckuuid=$C2&limit=20"
+   both "$f checks of a station after a check" "/$f/checks/$U0?lastcheckuuid=$C1"
+   both "$f checks of a station, last hour" "/$f/checks/$U0?seconds=3600&limit=1"
+   both "$f checks of an unknown station (empty)" "/$f/checks/$UNKNOWN"
+   both "$f checks with limit 0 (empty)" "/$f/checks?limit=0"
+   both "$f all changes" "/$f/stations/changed?limit=100000"
+   both "$f changes of a station after a change" "/$f/stations/changed/$U0?lastchangeuuid=$H1"
+   both "$f changes of an unknown station (empty)" "/$f/stations/changed/$UNKNOWN"
+   both "$f changes after an unknown change" "/$f/stations/changed?lastchangeuuid=$UNKNOWN&limit=4"
+   both "$f changes by POST form" "/$f/stations/changed" -X POST -d "limit=6&lastchangeuuid=$H1"
+   both "$f clicks by POST json" "/$f/clicks" -X POST -H "Content-Type: application/json" -d "{\"limit\":6,\"lastclickuuid\":\"$K1\"}"
+   both "$f checks by POST, body wins over query" "/$f/checks?limit=2" -X POST -d "limit=6"
+   both "$f checks of a station, uuid in upper case" "/$f/checks/$(echo $U0 | tr a-f A-F)"
    both "$f checksteps" "/$f/checksteps?uuids=$U0"
    both "$f streamingservers" "/$f/streamingservers"
 done
 both "checks by POST" "/json/checks" -X POST -H "Content-Type: application/json" -d '{"limit":3}'
 both "changes in an unknown format" "/m3u/stations/changed"
+both "checks in an unknown format" "/pls/checks"
+both "clicks in an unknown format" "/foo/clicks/$U0"
+# rouille ignored a body it could not read and answered 200
+expect "POST with an unknown content type is not supported" "$(curl -s -o /dev/null -w "%{http_code}" -X POST -H "Content-Type: text/plain" -d "limit=3" "$A/json/checks")" "415"
+both "clicks by PUT" "/json/clicks" -X PUT
 both "streamingservers byserveruuid" "/json/streamingservers/byserveruuid?uuids=$U0"
 both "streamingservers bystationuuid" "/json/streamingservers/bystationuuid?uuids=$U0"
 for f in json xml m3u pls soundtouch csv; do

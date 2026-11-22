@@ -134,59 +134,68 @@ impl StationCheck {
         Ok(String::from_utf8(x).unwrap_or("encoding error".to_string()))
     }
 
+    /// Write a single check as element of the xml list
+    pub fn xml_write_check<W: std::io::Write>(
+        xml: &mut xml_writer::XmlWriter<W>,
+        entry: StationCheck,
+    ) -> std::io::Result<()> {
+        xml.begin_elem("check")?;
+        xml.attr_esc("stationuuid", &entry.stationuuid)?;
+        xml.attr_esc("checkuuid", &entry.checkuuid)?;
+        xml.attr_esc("source", &entry.source)?;
+        xml.attr_esc("codec", &entry.codec)?;
+        xml.attr_esc("bitrate", &entry.bitrate.to_string())?;
+        xml.attr_esc("hls", &entry.hls.to_string())?;
+        xml.attr_esc("ok", &entry.ok.to_string())?;
+        xml.attr_esc("urlcache", &entry.urlcache)?;
+        if let Some(timestamp_iso8601) = entry.timestamp_iso8601 {
+            xml.attr_esc(
+                "timestamp_iso8601",
+                &timestamp_iso8601.to_rfc3339_opts(SecondsFormat::Secs, true),
+            )?;
+        }
+        xml.attr_esc("timestamp", &entry.timestamp)?;
+
+        xml.attr_esc(
+            "metainfo_overrides_database",
+            &entry.metainfo_overrides_database.unwrap_or(0).to_string(),
+        )?;
+        xml.attr_esc("public", &entry.public.unwrap_or(0).to_string())?;
+        xml.attr_esc("name", &entry.name.unwrap_or_default())?;
+        xml.attr_esc("description", &entry.description.unwrap_or_default())?;
+        xml.attr_esc("tags", &entry.tags.unwrap_or_default())?;
+        xml.attr_esc("homepage", &entry.homepage.unwrap_or_default())?;
+        xml.attr_esc("loadbalancer", &entry.loadbalancer.unwrap_or_default())?;
+        xml.attr_esc("favicon", &entry.favicon.unwrap_or_default())?;
+        xml.attr_esc("countrycode", &entry.countrycode.unwrap_or_default())?;
+
+        xml.attr_esc(
+            "countrysubdivisioncode",
+            &entry.countrysubdivisioncode.unwrap_or_default(),
+        )?;
+        xml.attr_esc(
+            "server_software",
+            &entry.server_software.unwrap_or_default(),
+        )?;
+        xml.attr_esc("sampling", &entry.sampling.unwrap_or(0).to_string())?;
+        xml.attr_esc("timing_ms", &entry.timing_ms.unwrap_or(0).to_string())?;
+        xml.attr_esc("languagecodes", &entry.languagecodes.unwrap_or_default())?;
+        xml.attr_esc("ssl_error", &entry.ssl_error.unwrap_or(0).to_string())?;
+        if let Some(geo_lat) = &entry.geo_lat {
+            xml.attr_esc("geo_lat", &geo_lat.to_string())?;
+        }
+        if let Some(geo_long) = &entry.geo_long {
+            xml.attr_esc("geo_long", &geo_long.to_string())?;
+        }
+        xml.end_elem()?;
+        Ok(())
+    }
+
     pub fn serialize_station_checks(entries: Vec<StationCheck>) -> std::io::Result<String> {
         let mut xml = xml_writer::XmlWriter::new(Vec::new());
         xml.begin_elem("result")?;
         for entry in entries {
-            xml.begin_elem("check")?;
-            xml.attr_esc("stationuuid", &entry.stationuuid)?;
-            xml.attr_esc("checkuuid", &entry.checkuuid)?;
-            xml.attr_esc("source", &entry.source)?;
-            xml.attr_esc("codec", &entry.codec)?;
-            xml.attr_esc("bitrate", &entry.bitrate.to_string())?;
-            xml.attr_esc("hls", &entry.hls.to_string())?;
-            xml.attr_esc("ok", &entry.ok.to_string())?;
-            xml.attr_esc("urlcache", &entry.urlcache)?;
-            if let Some(timestamp_iso8601) = entry.timestamp_iso8601 {
-                xml.attr_esc(
-                    "timestamp_iso8601",
-                    &timestamp_iso8601.to_rfc3339_opts(SecondsFormat::Secs, true),
-                )?;
-            }
-            xml.attr_esc("timestamp", &entry.timestamp)?;
-
-            xml.attr_esc(
-                "metainfo_overrides_database",
-                &entry.metainfo_overrides_database.unwrap_or(0).to_string(),
-            )?;
-            xml.attr_esc("public", &entry.public.unwrap_or(0).to_string())?;
-            xml.attr_esc("name", &entry.name.unwrap_or_default())?;
-            xml.attr_esc("description", &entry.description.unwrap_or_default())?;
-            xml.attr_esc("tags", &entry.tags.unwrap_or_default())?;
-            xml.attr_esc("homepage", &entry.homepage.unwrap_or_default())?;
-            xml.attr_esc("loadbalancer", &entry.loadbalancer.unwrap_or_default())?;
-            xml.attr_esc("favicon", &entry.favicon.unwrap_or_default())?;
-            xml.attr_esc("countrycode", &entry.countrycode.unwrap_or_default())?;
-
-            xml.attr_esc(
-                "countrysubdivisioncode",
-                &entry.countrysubdivisioncode.unwrap_or_default(),
-            )?;
-            xml.attr_esc(
-                "server_software",
-                &entry.server_software.unwrap_or_default(),
-            )?;
-            xml.attr_esc("sampling", &entry.sampling.unwrap_or(0).to_string())?;
-            xml.attr_esc("timing_ms", &entry.timing_ms.unwrap_or(0).to_string())?;
-            xml.attr_esc("languagecodes", &entry.languagecodes.unwrap_or_default())?;
-            xml.attr_esc("ssl_error", &entry.ssl_error.unwrap_or(0).to_string())?;
-            if let Some(geo_lat) = &entry.geo_lat {
-                xml.attr_esc("geo_lat", &geo_lat.to_string())?;
-            }
-            if let Some(geo_long) = &entry.geo_long {
-                xml.attr_esc("geo_long", &geo_long.to_string())?;
-            }
-            xml.end_elem()?;
+            StationCheck::xml_write_check(&mut xml, entry)?;
         }
         xml.end_elem()?;
         xml.close()?;

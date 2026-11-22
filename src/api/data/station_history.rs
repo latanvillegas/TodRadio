@@ -128,39 +128,48 @@ impl StationHistoryCurrent {
         Ok(String::from_utf8(x).unwrap_or("encoding error".to_string()))
     }
 
+    /// Write a single change as element of the xml list
+    pub fn xml_write_change<W: std::io::Write>(
+        xml: &mut xml_writer::XmlWriter<W>,
+        entry: StationHistoryCurrent,
+    ) -> std::io::Result<()> {
+        xml.begin_elem("station")?;
+        xml.attr_esc("changeuuid", &entry.changeuuid)?;
+        xml.attr_esc("stationuuid", &entry.stationuuid)?;
+        xml.attr_esc("name", &entry.name)?;
+        xml.attr_esc("url", &entry.url)?;
+        xml.attr_esc("homepage", &entry.homepage)?;
+        xml.attr_esc("favicon", &entry.favicon)?;
+        xml.attr_esc("tags", &entry.tags)?;
+        xml.attr_esc("country", &entry.country)?;
+        xml.attr_esc("countrycode", &entry.countrycode)?;
+        if let Some(iso_3166_2) = &entry.iso_3166_2 {
+            xml.attr_esc("iso_3166_2", &iso_3166_2)?;
+        }
+        xml.attr_esc("state", &entry.state)?;
+        xml.attr_esc("language", &entry.language)?;
+        let station_votes_str = format!("{}", entry.votes);
+        xml.attr_esc("votes", &station_votes_str)?;
+        let station_lastchangetime_str = format!("{}", entry.lastchangetime);
+        xml.attr_esc("lastchangetime", &station_lastchangetime_str)?;
+        if let Some(geo_lat) = &entry.geo_lat {
+            xml.attr_esc("geo_lat", &geo_lat.to_string())?;
+        }
+        if let Some(geo_long) = &entry.geo_long {
+            xml.attr_esc("geo_long", &geo_long.to_string())?;
+        }
+        if let Some(source) = &entry.source {
+            xml.attr_esc("source", source)?;
+        }
+        xml.end_elem()?;
+        Ok(())
+    }
+
     pub fn serialize_changes_list(entries: Vec<StationHistoryCurrent>) -> std::io::Result<String> {
         let mut xml = xml_writer::XmlWriter::new(Vec::new());
         xml.begin_elem("result")?;
         for entry in entries {
-            xml.begin_elem("station")?;
-            xml.attr_esc("changeuuid", &entry.changeuuid)?;
-            xml.attr_esc("stationuuid", &entry.stationuuid)?;
-            xml.attr_esc("name", &entry.name)?;
-            xml.attr_esc("url", &entry.url)?;
-            xml.attr_esc("homepage", &entry.homepage)?;
-            xml.attr_esc("favicon", &entry.favicon)?;
-            xml.attr_esc("tags", &entry.tags)?;
-            xml.attr_esc("country", &entry.country)?;
-            xml.attr_esc("countrycode", &entry.countrycode)?;
-            if let Some(iso_3166_2) = &entry.iso_3166_2 {
-                xml.attr_esc("iso_3166_2", &iso_3166_2)?;
-            }
-            xml.attr_esc("state", &entry.state)?;
-            xml.attr_esc("language", &entry.language)?;
-            let station_votes_str = format!("{}", entry.votes);
-            xml.attr_esc("votes", &station_votes_str)?;
-            let station_lastchangetime_str = format!("{}", entry.lastchangetime);
-            xml.attr_esc("lastchangetime", &station_lastchangetime_str)?;
-            if let Some(geo_lat) = &entry.geo_lat {
-                xml.attr_esc("geo_lat", &geo_lat.to_string())?;
-            }
-            if let Some(geo_long) = &entry.geo_long {
-                xml.attr_esc("geo_long", &geo_long.to_string())?;
-            }
-            if let Some(source) = &entry.source {
-                xml.attr_esc("source", source)?;
-            }
-            xml.end_elem()?;
+            StationHistoryCurrent::xml_write_change(&mut xml, entry)?;
         }
         xml.end_elem()?;
         xml.close()?;

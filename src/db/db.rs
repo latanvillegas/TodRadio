@@ -95,6 +95,8 @@ pub trait DbConnection {
         geo_lat: Option<f64>, geo_long: Option<f64>, geo_distance: Option<f64>,
         order: &str,reverse: bool,hidebroken: bool,offset: u64,limit: u64) -> Result<Vec<DbStationItem>>;
     fn get_changes(&self, stationuuid: Option<String>, changeuuid: Option<String>, limit: u64) -> Result<Vec<StationHistoryItem>>;
+    /// Like `get_changes`, but the rows are handed to the callback one by one
+    fn stream_changes(&self, stationuuid: Option<String>, changeuuid: Option<String>, limit: u64, callback: &mut dyn FnMut(StationHistoryItem) -> Result<bool>) -> Result<()>;
 
     fn get_stations_broken(&self, offset: u64, limit: u64) -> Result<Vec<DbStationItem>>;
     fn get_stations_topvote(&self, hidebroken: bool, offset: u64, limit: u64) -> Result<Vec<DbStationItem>>;
@@ -114,6 +116,10 @@ pub trait DbConnection {
     fn get_states(&self, country: Option<String>, search: Option<String>, order: String, reverse: bool, hidebroken: bool, offset: u64, limit: u64) -> Result<Vec<State>>;
     fn get_checks(&self, stationuuid: Option<String>, checkuuid: Option<String>, seconds: u64, include_history: bool, limit: u64) -> Result<Vec<StationCheckItem>>;
     fn get_clicks(&self, stationuuid: Option<String>, clickuuid: Option<String>, seconds: u64, limit: u64) -> Result<Vec<StationClickItem>>;
+    /// Like `get_checks`, but the rows are handed to the callback one by one
+    fn stream_checks(&self, stationuuid: Option<String>, checkuuid: Option<String>, seconds: u64, include_history: bool, limit: u64, callback: &mut dyn FnMut(StationCheckItem) -> Result<bool>) -> Result<()>;
+    /// Like `get_clicks`, but the rows are handed to the callback one by one
+    fn stream_clicks(&self, stationuuid: Option<String>, clickuuid: Option<String>, seconds: u64, limit: u64, callback: &mut dyn FnMut(StationClickItem) -> Result<bool>) -> Result<()>;
     
     fn get_duplicated_stations(&self, column_key: &str, max_duplicates: usize) -> Result<Vec<String>>;
     fn find_duplicates_url(&mut self, limit: u64) -> Result<Vec<UrlDuplicates>>;

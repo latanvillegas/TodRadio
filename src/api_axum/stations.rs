@@ -418,6 +418,19 @@ fn stream_list(
 
 /// Answer a query for a list of stations as a stream
 async fn station_stream(appstate: AppState, format: String, query: StationQuery) -> Response<Body> {
+    let inner_format = format.clone();
+    stream_response(appstate, format, move |connection, tx| {
+        stream_list(connection, &inner_format, query, tx)
+    })
+    .await
+}
+
+/// Answer with a stream: `produce` runs in an own thread, reads from the
+/// database and writes the answer into the channel piece by piece.
+pub async fn stream_response<F>(appstate: AppState, format: String, produce: F) -> Response<Body>
+where
+    F: FnOnce(MysqlConnection, mpsc::Sender<Chunk>) -> Result<()> + Send + 'static,
+{
     let connection = appstate.db_readonly;
 
     // Every stream keeps a database connection and a thread until the
@@ -428,16 +441,15 @@ async fn station_stream(appstate: AppState, format: String, query: StationQuery)
     };
 
     let (tx, mut rx) = mpsc::channel::<Chunk>(CHANNEL_SIZE);
-    let format_inner = format.clone();
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
         let tx_error = tx.clone();
-        let result = stream_list(connection, &format_inner, query, tx);
+        let result = produce(connection, tx);
         if let Err(err) = result {
             if tx_error.is_closed() {
-                debug!("Station list stream: client did not wait for the end");
+                debug!("List stream: client did not wait for the end");
             } else {
-                error!("Station list stream: {}", err);
+                error!("List stream: {}", err);
                 // ends the answer early, the client can see that it is not complete
                 let _ = tx_error.blocking_send(Err(std::io::Error::other(err.to_string())));
             }

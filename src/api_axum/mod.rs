@@ -10,6 +10,7 @@ mod logs;
 mod metrics;
 mod other;
 mod paramtype;
+mod rows;
 mod states;
 mod stations;
 mod stats;
@@ -212,8 +213,13 @@ fn get_router(appstate: AppState) -> Router {
             post(endpoint_post_states_filtered),
         )
         // everything else is answered like in rouille, see other.rs
-        .route("/{format}/stations/changed", any(other::endpoint_other))
-        .route("/{format}/stations/changed/{uuid}", any(other::endpoint_other))
+        // the lists that other servers pull, as streams
+        .route("/{format}/stations/changed", any(rows::endpoint_rows))
+        .route("/{format}/stations/changed/{uuid}", any(rows::endpoint_rows))
+        .route("/{format}/checks", any(rows::endpoint_rows))
+        .route("/{format}/checks/{uuid}", any(rows::endpoint_rows))
+        .route("/{format}/clicks", any(rows::endpoint_rows))
+        .route("/{format}/clicks/{uuid}", any(rows::endpoint_rows))
         .route("/", any(other::endpoint_other))
         .route("/{format}", any(other::endpoint_other))
         .route("/{format}/{command}", any(other::endpoint_other))

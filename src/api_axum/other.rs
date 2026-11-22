@@ -152,6 +152,54 @@ pub fn no_cache(mut response: Response) -> Response {
     response
 }
 
+/// The parameters of a request: values of the body (form or json, only for
+/// POST) count before values of the query string. Also returns the content
+/// type of the request without its parameters, `nothing` if there is none.
+pub async fn read_parameters(
+    req: Request<Body>,
+    config: &crate::config::Config,
+) -> Result<(AllParameters, String), Response> {
+    let path = req.uri().path().to_string();
+    let query = req.uri().query().unwrap_or("").to_string();
+    let raw_url = if query.is_empty() {
+        path
+    } else {
+        format!("{}?{}", path, query)
+    };
+    let content_type = req
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .map(|value| value.split(';').next().unwrap_or("").trim().to_string())
+        .unwrap_or_else(|| String::from("nothing"));
+
+    let mut values: HashMap<String, String> = HashMap::new();
+    if req.method() == Method::POST {
+        let body = match axum::body::to_bytes(req.into_body(), MAX_REQUEST_BODY).await {
+            Ok(body) => body,
+            Err(_) => return Err(StatusCode::PAYLOAD_TOO_LARGE.into_response()),
+        };
+        match content_type.as_str() {
+            "application/x-www-form-urlencoded" => decode_form(&body, &mut values),
+            "application/json" => decode_json(&body, &mut values),
+            "nothing" => {}
+            _ => {
+                return Err(text_response(
+                    StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                    String::from("Content-Type must be JSON or Form"),
+                ));
+            }
+        }
+    }
+    decode_form(query.as_bytes(), &mut values);
+
+    let params = RequestParameters::from_values(values);
+    match AllParameters::from_request_parameters(raw_url, &params, config) {
+        Ok(all_params) => Ok((all_params, content_type)),
+        Err(err) => Err(text_response(StatusCode::INTERNAL_SERVER_ERROR, err.to_string())),
+    }
+}
+
 pub async fn endpoint_other(
     State(appstate): State<AppState>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
@@ -162,23 +210,11 @@ pub async fn endpoint_other(
         return StatusCode::NOT_FOUND.into_response();
     }
     let path = req.uri().path().to_string();
-    let query = req.uri().query().unwrap_or("").to_string();
     // the old form /v2/<format>/url/<uuid> is not supported anymore
     if path.starts_with("/v2/") {
         return StatusCode::NOT_FOUND.into_response();
     }
-    let raw_url = if query.is_empty() {
-        path.clone()
-    } else {
-        format!("{}?{}", path, query)
-    };
-
     let headers = req.headers().clone();
-    let content_type = headers
-        .get(header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .map(|value| value.split(';').next().unwrap_or("").trim().to_string())
-        .unwrap_or_else(|| String::from("nothing"));
     let base_url = headers
         .get("X-Forwarded-Host")
         .or(headers.get(header::HOST))
@@ -187,33 +223,10 @@ pub async fn endpoint_other(
         .unwrap_or_else(|| appstate.config.server_url.clone());
     let remote_ip = client_ip(&headers, &addr);
 
-    // values of the body count before values of the query string
-    let mut values: HashMap<String, String> = HashMap::new();
-    if method == Method::POST {
-        let body = match axum::body::to_bytes(req.into_body(), MAX_REQUEST_BODY).await {
-            Ok(body) => body,
-            Err(_) => return StatusCode::PAYLOAD_TOO_LARGE.into_response(),
-        };
-        match content_type.as_str() {
-            "application/x-www-form-urlencoded" => decode_form(&body, &mut values),
-            "application/json" => decode_json(&body, &mut values),
-            "nothing" => {}
-            _ => {
-                return text_response(
-                    StatusCode::UNSUPPORTED_MEDIA_TYPE,
-                    String::from("Content-Type must be JSON or Form"),
-                );
-            }
-        }
-    }
-    decode_form(query.as_bytes(), &mut values);
-
-    let params = RequestParameters::from_values(values);
-    let all_params =
-        match AllParameters::from_request_parameters(raw_url, &params, &appstate.config) {
-            Ok(all_params) => all_params,
-            Err(err) => return text_response(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
-        };
+    let (all_params, content_type) = match read_parameters(req, &appstate.config).await {
+        Ok(parameters) => parameters,
+        Err(response) => return response,
+    };
 
     let connection_readwrite = appstate.db_readwrite;
     let connection_readonly = appstate.db_readonly;

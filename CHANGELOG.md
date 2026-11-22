@@ -36,6 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * DATABASE: column `Subcountry` (state) of stations and station changes is `VARCHAR(250)` instead of `VARCHAR(50)`
 * DATABASE: column `Language` of stations and station changes is `TEXT` instead of `VARCHAR(100)`. Stations with a list of languages longer than 100 characters could not be added, checked or pulled
 * METRICS: the label `url` of `api_calls` only has the fixed part of known endpoints as values, every other path is counted as `other`
+* API: the lists of changes, checks and clicks (`/json/stations/changed`, `/json/checks`, `/json/clicks`) are sent as a stream with constant memory, like the lists of stations
+* API: a POST with a content type that is neither `application/x-www-form-urlencoded` nor `application/json` is answered with status 415. The old web server ignored the body
 * API: the old web server (rouille) is removed. The new one (axum) answers on `listen-port`, the second port (`listen-port` + 1) does not exist anymore
 * API: content types follow the standards: `application/json` without charset, `text/xml; charset=utf-8`, `text/csv; charset=utf-8` (was `text/plain`), `text/turtle; charset=utf-8`, `text/html; charset=utf-8`. Before, the two web servers sent different ones
 * API: `vote` answers with headers that forbid caching, like the other endpoints that change data

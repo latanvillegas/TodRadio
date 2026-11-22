@@ -50,21 +50,30 @@ impl StationClick {
         Ok(String::from_utf8(x).unwrap_or("encoding error".to_string()))
     }
 
+    /// Write a single click as element of the xml list
+    pub fn xml_write_click<W: std::io::Write>(
+        xml: &mut xml_writer::XmlWriter<W>,
+        entry: StationClick,
+    ) -> std::io::Result<()> {
+        xml.begin_elem("click")?;
+        xml.attr_esc("stationuuid", &entry.stationuuid)?;
+        xml.attr_esc("clickuuid", &entry.clickuuid)?;
+        if let Some(clicktimestamp_iso8601) = entry.clicktimestamp_iso8601 {
+            xml.attr_esc(
+                "clicktimestamp_iso8601",
+                &clicktimestamp_iso8601.to_rfc3339_opts(SecondsFormat::Secs, true),
+            )?;
+        }
+        xml.attr_esc("clicktimestamp", &entry.clicktimestamp)?;
+        xml.end_elem()?;
+        Ok(())
+    }
+
     pub fn serialize_station_clicks(entries: Vec<StationClick>) -> std::io::Result<String> {
         let mut xml = xml_writer::XmlWriter::new(Vec::new());
         xml.begin_elem("result")?;
         for entry in entries {
-            xml.begin_elem("click")?;
-            xml.attr_esc("stationuuid", &entry.stationuuid)?;
-            xml.attr_esc("clickuuid", &entry.clickuuid)?;
-            if let Some(clicktimestamp_iso8601) = entry.clicktimestamp_iso8601 {
-                xml.attr_esc(
-                    "clicktimestamp_iso8601",
-                    &clicktimestamp_iso8601.to_rfc3339_opts(SecondsFormat::Secs, true),
-                )?;
-            }
-            xml.attr_esc("clicktimestamp", &entry.clicktimestamp)?;
-            xml.end_elem()?;
+            StationClick::xml_write_click(&mut xml, entry)?;
         }
         xml.end_elem()?;
         xml.close()?;

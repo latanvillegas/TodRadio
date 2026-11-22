@@ -113,6 +113,24 @@ impl MysqlConnection {
         Ok(list)
     }
 
+    /// Hand the rows of a result to a callback one by one, they are read
+    /// from the connection while iterating. The callback returns false to stop.
+    fn sink_rows<A>(
+        results: QueryResult<mysql::Binary>,
+        sink: &mut dyn FnMut(A) -> Result<bool>,
+    ) -> Result<()>
+    where
+        A: From<Row>,
+    {
+        for result in results {
+            let row = result?;
+            if !sink(row.into())? {
+                break;
+            }
+        }
+        Ok(())
+    }
+
     fn get_stations_query(&self, query: String) -> Result<Vec<DbStationItem>> {
         let mut conn = self.pool.get_conn()?;
         let results = conn.exec_iter(query, ())?;
@@ -2042,7 +2060,22 @@ impl DbConnection for MysqlConnection {
         stationuuid: Option<String>,
         changeuuid: Option<String>,
         limit: u64,
-    ) -> Result<Vec<StationHistoryItem>> {
+        ) -> Result<Vec<StationHistoryItem>> {
+        let mut list = vec![];
+        self.stream_changes(stationuuid, changeuuid, limit, &mut |item| {
+            list.push(item);
+            Ok(true)
+        })?;
+        Ok(list)
+    }
+
+    fn stream_changes(
+        &self,
+        stationuuid: Option<String>,
+        changeuuid: Option<String>,
+        limit: u64,
+            callback: &mut dyn FnMut(StationHistoryItem) -> Result<bool>,
+    ) -> Result<()> {
         let changeuuid_str = if changeuuid.is_some() {
             " AND StationChangeID >= IFNULL((SELECT StationChangeID FROM StationHistory WHERE ChangeUuid=:changeuuid),0)
               AND StationChangeID <= (SELECT MAX(StationChangeID) FROM StationHistory WHERE Creation <= UTC_TIMESTAMP() - INTERVAL 60 SECOND)
@@ -2079,7 +2112,7 @@ impl DbConnection for MysqlConnection {
                 "changeuuid" => changeuuid.unwrap_or(String::from(""))
             },
         )?;
-        self.get_list_from_query_result(results)
+        MysqlConnection::sink_rows(results, callback)
     }
 
     fn get_pull_server_lastid(&self, server: &str) -> Result<Option<String>> {
@@ -2170,7 +2203,24 @@ impl DbConnection for MysqlConnection {
         seconds: u64,
         include_history: bool,
         limit: u64,
-    ) -> Result<Vec<StationCheckItem>> {
+        ) -> Result<Vec<StationCheckItem>> {
+        let mut list = vec![];
+        self.stream_checks(stationuuid, checkuuid, seconds, include_history, limit, &mut |item| {
+            list.push(item);
+            Ok(true)
+        })?;
+        Ok(list)
+    }
+
+    fn stream_checks(
+        &self,
+        stationuuid: Option<String>,
+        checkuuid: Option<String>,
+        seconds: u64,
+        include_history: bool,
+        limit: u64,
+            callback: &mut dyn FnMut(StationCheckItem) -> Result<bool>,
+    ) -> Result<()> {
         let table_name = if include_history {
             "StationCheckHistory"
         } else {
@@ -2224,7 +2274,7 @@ impl DbConnection for MysqlConnection {
         let mut conn = self.pool.get_conn()?;
         let results = conn.exec_iter(query, query_params)?;
 
-        self.get_list_from_query_result(results)
+        MysqlConnection::sink_rows(results, callback)
     }
 
     fn get_clicks(
@@ -2233,7 +2283,23 @@ impl DbConnection for MysqlConnection {
         clickuuid: Option<String>,
         seconds: u64,
         limit: u64,
-    ) -> Result<Vec<StationClickItem>> {
+        ) -> Result<Vec<StationClickItem>> {
+        let mut list = vec![];
+        self.stream_clicks(stationuuid, clickuuid, seconds, limit, &mut |item| {
+            list.push(item);
+            Ok(true)
+        })?;
+        Ok(list)
+    }
+
+    fn stream_clicks(
+        &self,
+        stationuuid: Option<String>,
+        clickuuid: Option<String>,
+        seconds: u64,
+        limit: u64,
+            callback: &mut dyn FnMut(StationClickItem) -> Result<bool>,
+    ) -> Result<()> {
         let where_seconds = if seconds > 0 {
             format!(
                 "AND TIMESTAMPDIFF(SECOND,ClickTimestamp,UTC_TIMESTAMP())<{seconds}",
@@ -2279,7 +2345,7 @@ impl DbConnection for MysqlConnection {
         let mut conn = self.pool.get_conn()?;
         let results = conn.exec_iter(query, query_params)?;
 
-        self.get_list_from_query_result(results)
+        MysqlConnection::sink_rows(results, callback)
     }
 
     fn get_extra(
