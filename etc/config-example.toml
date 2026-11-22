@@ -41,6 +41,16 @@
 ## Max number of station lists that are read from the database and sent
 ## at the same time (axum endpoints), further requests wait
 #api-max-parallel-streams = 16
+## The complete station list is the most expensive answer. If a directory is
+## set, the API writes it there as files (all stations, and only the working
+## ones) and answers requests for the complete list from these files (axum
+## endpoints). Empty: no files, every request is a database query.
+#list-files-dir = "/var/radiobrowser/lists"
+## Interval in which the files are written again
+#list-files-interval = "10mins"
+## Output formats that are written as files, split by comma.
+## Possible: json, xml, csv, m3u, pls, xspf, ttl, soundtouch
+#list-files-formats = "json"
 ## Max character len of cache items
 # max-cache-item-len = 40
 ## Max character len of url, homepage and favicon of added stations

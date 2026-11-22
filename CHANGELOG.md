@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 ### Added
 * API (axum): station list `/{format}/stations` in all output formats, sent as a stream with constant memory. Same output as the rouille endpoint. Not routed by default
+* API (axum): the complete station list is written to files regularly and answered from them, with `ETag`, `304 Not Modified`, `Last-Modified`, `Cache-Control` and a gzip variant. Off by default
+* CONFIG: `list-files-dir`, `list-files-interval`, `list-files-formats` for the files of the complete station list
+* METRICS: `list_file_hits`, requests for the complete station list that were answered from a file
 * CONFIG: `cache-max-size`, max size of an answer that is stored in the cache (axum), default 1 MB
 * CONFIG: `api-max-parallel-streams`, max number of station lists that are streamed at the same time (axum), default 16
 * API: field `source` in station changes, tells what did trigger the change
@@ -30,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * DB: sources in station history renamed: INITIAL -> new, AUTO -> auto, PULL -> pull
 
 ### Fixed
+* DOCS: default of the parameter `limit` is 1000, not 100000
 * SYNC: language codes of pulled changes were not stored
 * SYNC: a missing subdivision code did arrive as empty text on the pulling server, which could cause an extra change by the static update list
 * CLI: reset of the history did write `{}` as source instead of `new`

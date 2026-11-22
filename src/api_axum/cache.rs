@@ -18,6 +18,11 @@ use futures::StreamExt;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
+/// Marker in the extensions of an answer that must not be stored in the
+/// cache, e.g. because it has headers that the cache does not keep.
+#[derive(Clone, Copy, Debug)]
+pub struct DoNotCache;
+
 /// Max size of a request body with parameters
 const MAX_REQUEST_BODY: usize = 2 * 1024 * 1024;
 
@@ -160,7 +165,11 @@ pub async fn cache_layer(
     state.registry.cache_misses.inc();
 
     let max_size = state.config.cache_max_size;
-    if response.status() != StatusCode::OK || !state.cache.is_enabled() || max_size == 0 {
+    if response.status() != StatusCode::OK
+        || !state.cache.is_enabled()
+        || max_size == 0
+        || response.extensions().get::<DoNotCache>().is_some()
+    {
         return response;
     }
 

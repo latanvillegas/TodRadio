@@ -362,6 +362,18 @@ pub struct ConfigOptions {
     #[arg(long, env = "API_MAX_PARALLEL_STREAMS", default_value_t = 16)]
     pub api_max_parallel_streams: usize,
 
+    /// Directory for the files of the complete station list (axum). Empty: no files are written
+    #[arg(long, env = "LIST_FILES_DIR", default_value = "")]
+    pub list_files_dir: String,
+
+    /// Interval in which the files of the complete station list are written again
+    #[arg(long, env = "LIST_FILES_INTERVAL", default_value = "10mins")]
+    pub list_files_interval: String,
+
+    /// Output formats of the files of the complete station list, split by comma
+    #[arg(long, env = "LIST_FILES_FORMATS", default_value = "json")]
+    pub list_files_formats: String,
+
     /// Max character length of a tag
     #[arg(long, env = "MAX_LEN_TAG", default_value_t = 40)]
     pub max_cache_item_len: usize,
@@ -460,4 +472,7 @@ pub struct Config {
     pub max_url_len: usize,
     pub cache_max_size: usize,
     pub api_max_parallel_streams: usize,
+    pub list_files_dir: String,
+    pub list_files_interval: Duration,
+    pub list_files_formats: String,
 }

@@ -1012,7 +1012,7 @@ stepuuid,parent_stepuuid,checkuuid,stationuuid,url,urltype,error,creation_iso860
               </tr>
               <tr>
                 <td>limit</td>
-                <td>100000</td>
+                <td>1000</td>
                 <td>0,1,2,....</td>
                 <td>number of returned datarows (stations) starting with offset</td>
               </tr>
@@ -1108,7 +1108,7 @@ stepuuid,parent_stepuuid,checkuuid,stationuuid,url,urltype,error,creation_iso860
               </tr>
               <tr>
                 <td>limit</td>
-                <td>100000</td>
+                <td>1000</td>
                 <td>0,1,2,....</td>
                 <td>number of returned datarows (stations) starting with offset</td>
               </tr>
@@ -1203,7 +1203,7 @@ stepuuid,parent_stepuuid,checkuuid,stationuuid,url,urltype,error,creation_iso860
             </tr>
             <tr>
               <td>limit</td>
-              <td>100000</td>
+              <td>1000</td>
               <td>0,1,2,....</td>
               <td>number of returned datarows (stations) starting with offset</td>
             </tr>
@@ -1308,7 +1308,7 @@ stepuuid,parent_stepuuid,checkuuid,stationuuid,url,urltype,error,creation_iso860
             </tr>
             <tr>
               <td>limit</td>
-              <td>100000</td>
+              <td>1000</td>
               <td>0,1,2,....</td>
               <td>number of returned datarows (stations) starting with offset</td>
             </tr>
@@ -1411,7 +1411,7 @@ stepuuid,parent_stepuuid,checkuuid,stationuuid,url,urltype,error,creation_iso860
           </tr>
           <tr>
             <td>limit</td>
-            <td>100000</td>
+            <td>1000</td>
             <td>0,1,2,....</td>
             <td>number of returned datarows (stations) starting with offset</td>
           </tr>
@@ -1503,7 +1503,7 @@ stepuuid,parent_stepuuid,checkuuid,stationuuid,url,urltype,error,creation_iso860
           </tr>
           <tr>
             <td>limit</td>
-            <td>100000</td>
+            <td>1000</td>
             <td>0,1,2,....</td>
             <td>number of returned datarows (stations) starting with offset</td>
           </tr>
@@ -1619,7 +1619,7 @@ stepuuid,parent_stepuuid,checkuuid,stationuuid,url,urltype,error,creation_iso860
           </tr>
           <tr>
             <td>limit</td>
-            <td>100000</td>
+            <td>1000</td>
             <td>0,1,2,....</td>
             <td>number of returned datarows (stations) starting with offset</td>
           </tr>
@@ -1682,6 +1682,20 @@ stepuuid,parent_stepuuid,checkuuid,stationuuid,url,urltype,error,creation_iso860
       <h1 class="display-4">List of all radio stations</h1>
       <p class="lead">A list of all radio stations. Please use <a href="#Count_station_click">Count station click</a>
         API call to let the click be counted, supported output formats: JSON, XML, CSV, M3U, PLS, XSPF, TTL</p>
+      <p>Without a <code>limit</code> only the first stations are returned (default 1000). To get the complete list,
+        send a <code>limit</code> that is at least as high as the number of stations (see
+        <a href="#Server_stats">Server stats</a>), e.g. <code>limit=100000</code>, and keep the default
+        <code>order</code>, <code>reverse</code> and <code>offset</code>. The complete list is big, please do not load
+        it more often than needed:</p>
+      <ul>
+        <li>The server may answer the complete list from a prepared file that is written again every few minutes.
+          Such an answer has the headers <code>ETag</code>, <code>Last-Modified</code> and
+          <code>Cache-Control</code>.</li>
+        <li>Remember the <code>ETag</code> and send it with the next request in the header
+          <code>If-None-Match</code>. If nothing changed, the answer is <code>304 Not Modified</code> without a
+          body. Many http libraries do not do this by themselves.</li>
+        <li>Send <code>Accept-Encoding: gzip</code>, the compressed list is much smaller.</li>
+      </ul>
       <hr class="my-4">
       <div class="h5">Syntax:</div>
       <div class="syntax">
@@ -1725,7 +1739,7 @@ stepuuid,parent_stepuuid,checkuuid,stationuuid,url,urltype,error,creation_iso860
           </tr>
           <tr>
             <td>limit</td>
-            <td>100000</td>
+            <td>1000</td>
             <td>0,1,2,....</td>
             <td>number of returned datarows (stations) starting with offset</td>
           </tr>
@@ -1795,7 +1809,7 @@ stepuuid,parent_stepuuid,checkuuid,stationuuid,url,urltype,error,creation_iso860
           </tr>
           <tr>
             <td>limit</td>
-            <td>100000</td>
+            <td>1000</td>
             <td>0,1,2,....</td>
             <td>number of returned datarows (checks)</td>
           </tr>
@@ -1858,7 +1872,7 @@ stepuuid,parent_stepuuid,checkuuid,stationuuid,url,urltype,error,creation_iso860
           </tr>
           <tr>
             <td>limit</td>
-            <td>100000</td>
+            <td>1000</td>
             <td>positive integer values</td>
             <td>OPTIONAL, number of returned datarows</td>
           </tr>
@@ -2245,7 +2259,7 @@ stepuuid,parent_stepuuid,checkuuid,stationuuid,url,urltype,error,creation_iso860
           </tr>
           <tr>
             <td>limit</td>
-            <td>100000</td>
+            <td>1000</td>
             <td>0,1,2,....</td>
             <td>OPTIONAL, number of returned datarows (stations) starting with offset</td>
           </tr>
@@ -2381,7 +2395,7 @@ stepuuid,parent_stepuuid,checkuuid,stationuuid,url,urltype,error,creation_iso860
           </tr>
           <tr>
             <td>limit</td>
-            <td>100000</td>
+            <td>1000</td>
             <td>0,1,2,....</td>
             <td>number of returned datarows (stations) starting with offset</td>
           </tr>
@@ -2440,7 +2454,7 @@ stepuuid,parent_stepuuid,checkuuid,stationuuid,url,urltype,error,creation_iso860
           </tr>
           <tr>
             <td>limit</td>
-            <td>100000</td>
+            <td>1000</td>
             <td>0,1,2,....</td>
             <td>number of returned datarows (stations) starting with offset</td>
           </tr>
@@ -2501,7 +2515,7 @@ stepuuid,parent_stepuuid,checkuuid,stationuuid,url,urltype,error,creation_iso860
           </tr>
           <tr>
             <td>limit</td>
-            <td>100000</td>
+            <td>1000</td>
             <td>0,1,2,....</td>
             <td>number of returned datarows (stations) starting with offset</td>
           </tr>
@@ -2560,7 +2574,7 @@ stepuuid,parent_stepuuid,checkuuid,stationuuid,url,urltype,error,creation_iso860
           </tr>
           <tr>
             <td>limit</td>
-            <td>100000</td>
+            <td>1000</td>
             <td>0,1,2,....</td>
             <td>number of returned datarows (stations) starting with offset</td>
           </tr>
@@ -2636,7 +2650,7 @@ stepuuid,parent_stepuuid,checkuuid,stationuuid,url,urltype,error,creation_iso860
           </tr>
           <tr>
             <td>limit</td>
-            <td>100000</td>
+            <td>1000</td>
             <td>0,1,2,....</td>
             <td>number of returned datarows (changes)</td>
           </tr>
@@ -2685,7 +2699,7 @@ stepuuid,parent_stepuuid,checkuuid,stationuuid,url,urltype,error,creation_iso860
           </tr>
           <tr>
             <td>limit</td>
-            <td>100000</td>
+            <td>1000</td>
             <td>0,1,2,....</td>
             <td>number of returned datarows (stations) starting with offset</td>
           </tr>

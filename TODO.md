@@ -83,8 +83,8 @@ scripts/sync-test-two-servers.sh
 
 It prints PASS or FAIL per check and takes about 5 minutes.
 
-Station list of axum against rouille, and the cache of axum (one database,
-about 1 minute):
+Station list of axum against rouille, the cache of axum and the list files
+(one database, about 2 minutes):
 
 ```bash
 scripts/axum-stations-test.sh
@@ -111,7 +111,7 @@ scripts/real-stream-test.sh
 | HLS | Metadata and opt out for owners of HLS streams | decided, not started |
 | PG | PostgreSQL and SQLite as database backends | decided except the driver, not started |
 | MEM | Read only instances that hold everything in memory | dropped by the maintainer for now, see FILES |
-| FILES | Pre generated files for big lists | basic design decided, not started |
+| FILES | Pre generated files for big lists | done for the complete station list, off by default |
 | SCHEME | http and https as features of a station | in discussion, not decided |
 | BAK | Import of backups by CLI | decided, not started |
 | MET | More metrics for Grafana | accepted, not started |
@@ -1253,53 +1253,108 @@ Candidates, in every output format: `/json/stations`, `/json/countries`,
 (`topclick`, `topvote`, `lastclick`, `lastchange`), maybe the stations per
 country code (about 220 files per format).
 
-### Open
+### Decided later (2026-11-22)
 
-- **Measure first**: a local server with the real amount of data, the same
-  requests with cache none, builtin, redis and with a file behind a web
-  server, for a small and a big answer. Needs the complete station list of
-  the real server once (about 64 MB).
-- **The big lists are not in axum.** axum serves the small lists today
-  (`countries`, `countrycodes`, `languages`, `codecs`, `tags`, `states`,
-  `stats`, `config`). `/json/stations` and the top lists, where files help
-  most, are rouille endpoints. If axum delivers their files, these paths
-  must be routed to axum, but a request with parameters for the same path
-  can only be answered by rouille until the endpoint is ported. Ways out:
-  port the station lists to axum first, or let rouille deliver the file
-  too, or route by "has parameters" in the ingress.
-- **nginx on the same directory in Kubernetes**: two pods can only share a
-  directory with storage that both can mount. Simple way: nginx as a second
+- From files comes the **complete station list in two variants**: all
+  stations, and only the working ones (`hidebroken=true`).
+- **Formats are configurable, default only json.** Formats without files
+  are streamed from the database like before.
+- Written **regularly in advance**, the **interval is configurable**.
+- The default limit of 1000 stays (asked by the maintainer, who set it
+  because the answers got too long). Files make the complete list cheap for
+  the server, not for the client: about 65 MB, compressed still some MB. A
+  default that returns everything without being asked hits mobile apps.
+
+### Done: complete station list from files
+
+`src/api_axum/list_files.rs`, used by `src/api_axum/stations.rs`.
+
+- **When does a request get the file?** `/json/stations` without
+  parameters only returns 1000 stations, the complete list always has a
+  parameter. So "file only without parameters" does not work. axum decides
+  by the evaluated parameters (`is_complete_list`): `order` is missing or
+  `name`, no `reverse`, `offset` 0, and the limit in effect is at least the
+  number of stations in the file. Then the file is byte for byte what the
+  database would answer. Everything else goes to the database like before.
+- Options: `list-files-dir` (empty = off, the default),
+  `list-files-interval` (default 10 minutes), `list-files-formats` (default
+  `json`).
+- A thread of the API process writes the files: at start, then every
+  interval. It is the API process and not the cleanup worker, because a
+  worker in an own pod does not share the disk.
+- One pass through the database writes the file, its gzip variant and the
+  hash for the `ETag` at once (`FileSink`), with the same `ListWriter` as
+  the stream. The files get their final name when they are complete. The
+  name contains the time, so an answer that is still running keeps its
+  file. Files of the generation before the last one are removed, also files
+  of an earlier run at start.
+- If writing fails, the old file is used for up to 3 intervals, then the
+  database answers again.
+- Answer: `ETag`, `Last-Modified`, `Cache-Control: public, max-age=<time
+  until the next file>`, `Vary: Accept-Encoding`, `Content-Length`. `304 Not
+  Modified` for a known `ETag` (`If-None-Match`). The gzip file if the
+  client accepts gzip.
+- File answers are never stored in the cache (`DoNotCache`), the cache
+  would not keep these headers.
+- Metric `list_file_hits`.
+- `static/docs.hbs`: how to get the complete list, `ETag` and gzip.
+
+### Measured (2026-11-22)
+
+56000 stations, debug build, same data as in the package API:
+
+| Complete list as json (65 MB) | Duration | Memory (peak) |
+|---|---|---|
+| rouille, from the database | 3.2 s | 206 MB |
+| axum, streamed from the database | 3.0 s | 48 MB |
+| axum, from the file | 0.02 s | 44 MB |
+| axum, from the gzip file (4 MB) | 0.002 s | 44 MB |
+| axum, known `ETag` (304) | 0.001 s | |
+| 16 at the same time, from the database | 5.6 s | 109 MB |
+| 16 at the same time, from the file | 0.12 s | 55 MB |
+
+- Writing one json variant (file, gzip, hash) takes about 7.5 seconds,
+  one xml variant about 12 seconds, in a debug build. The memory of the
+  process stays at about 43 MB.
+- The gzip file of the test data is very small (4 MB) because the data is
+  the same 4000 stations 14 times. Real data compressed to about 20% in an
+  earlier test, so expect about 13 MB.
+- The files are the same as the answer of rouille, both variants.
+
+### Tests
+
+`scripts/axum-stations-test.sh`, phase "list files" (34 of the 107 checks):
+complete list as json and xml in both variants and by POST is the same as
+rouille and counted as file hit. Limit that cuts, other order, reverse,
+offset and a format without files go to the database. Headers, 304, gzip
+(smaller, unpacked the same, same `ETag`), not taken from the cache. After
+a change in the database the next file has a new `ETag` and the new
+content. Old files and unfinished files are removed. Unit tests in
+`list_files.rs`.
+
+### Still open
+
+- **Not routed, off by default.** Set `list-files-dir` and route
+  `/{format}/stations` to axum in the helm chart (see API).
+- **Every API pod writes its own files.** Pods can differ for one
+  interval, and every pod does the database query for every file every
+  interval (two per format). Fine for some pods, with many pods a shared
+  directory would be better.
+- **What do apps really ask?** The file is only used for the default order.
+  If apps ask the complete list with `order=votes` or similar, they do not
+  benefit. Check with the metrics which parameters come with high limits
+  (see MET-0 for the label `url`).
+- `If-Modified-Since` is not evaluated, only `If-None-Match`.
+- Range requests (to continue an aborted download) are not supported.
+- The new options are not in `/json/config`.
+- Other lists as files: stations per country code, top lists.
+- nginx or the ingress directly on the directory: possible, the names are
+  `stations-all-<time>.<format>` and `stations-working-<time>.<format>`
+  plus `.gz`. The time in the name and the decision by parameters would
+  have to be handled there. With Kubernetes nginx must be a second
   container in the pod of the API with a shared `emptyDir`.
-- **Several API pods** each write their own files. They can differ for one
-  interval. Acceptable? (The cache has the same property today.)
-- **Routing**: a request with parameters (query string or POST body) for
-  the same path must still reach the API. The rule "file only if there are
-  no parameters" must be possible in the ingress.
-- **Which urls and formats?** Take the most requested ones from the
-  metrics (`api_calls`), see MET-0 for the problem with the label `url`.
-- **How often** are the files written (proposal: an own interval option,
-  default like `cache-ttl`), by which worker (proposal: the cleanup worker,
-  like the backup). If the worker runs as an own process or pod, it does
-  not share the disk with the API, then the API process must write them.
-- Write a file complete under a temporary name and rename it, so that a
-  request never sees half a file. Also write the compressed variants (gzip)
-  and deliver them when the client accepts them.
-- **Caching headers for the files**:
-  - `Last-Modified` from the time the file was written, and an `ETag` that
-    is calculated once when the file is written (hash of the content),
-    stored next to the file.
-  - Answer `304 Not Modified` without body to `If-None-Match` and
-    `If-Modified-Since`. Costs only a look at the file. An app that asks
-    for the complete list every 10 minutes then mostly gets an empty answer
-    instead of about 65 MB.
-  - `Cache-Control: public, max-age=<time until the next file is written>`
-    and `Vary: Accept-Encoding`.
-  - Document it for app developers (`static/docs.hbs`): many http libraries
-    do not send `If-None-Match` by themselves.
-- New options need all places named in the ground rules (config struct,
-  file, example, `/json/config`).
-- Answers contain no data that depends on the client? To check: the
-  station urls in some formats and the `Host` header.
+- Not tested: a full disk, a directory that can not be written, a database
+  that is down while files exist.
 
 ---
 
@@ -1615,8 +1670,8 @@ Until then: one sentence in the docs that pull means full trust.
 Found by reading the live website and API on 2026-11-21. Partly other
 repositories (website, api.radio-browser.info, docs).
 
-- Default `limit` is documented as 100000, the server default is 1000
-  (`api-default-limit`).
+- (done) Default `limit` was documented as 100000, the server default is
+  1000 (`api-default-limit`). Corrected in `static/docs.hbs`.
 - Vote limit is documented as 10 minutes, the code does 24 hours (changes
   again with V).
 - FAQ lists servers `de2` and `fi1` with a cost table, only `de1` exists.
@@ -1818,7 +1873,8 @@ answered with status 500 at first.
   should come from a file (FILES).
 - An error in the middle can not change the status code anymore, the
   answer just ends. Not tested.
-- Big answers are never cached, every request is a database query.
+- Big answers are never cached, every request is a database query. The
+  complete list in the default order comes from a file now (FILES).
 - Compression: not checked whether the ingress compresses a streamed
   answer.
 - The other station endpoints of rouille (search, by.., top lists) still

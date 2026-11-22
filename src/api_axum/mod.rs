@@ -5,6 +5,7 @@ mod config;
 mod countries;
 mod countrycodes;
 mod languages;
+mod list_files;
 mod logs;
 mod metrics;
 mod paramtype;
@@ -72,7 +73,15 @@ pub fn start_axum_in_thread(
         });
     }
 
-    thread::spawn(|| {
+    let list_files = list_files::ListFiles::new(config.list_files_interval);
+    list_files::start_generator(
+        list_files.clone(),
+        connection_readonly.clone(),
+        &config.list_files_dir,
+        &config.list_files_formats,
+    );
+
+    thread::spawn(move || {
         let bind_addr = format!("{}:{}", config.listen_host, config.listen_port + 1);
         let rt = tokio::runtime::Builder::new_multi_thread()
             .enable_all()
@@ -80,6 +89,7 @@ pub fn start_axum_in_thread(
             .expect("tokio runtime");
 
         let state = AppState {
+            list_files,
             stream_limit: Arc::new(tokio::sync::Semaphore::new(
                 config.api_max_parallel_streams.max(1),
             )),

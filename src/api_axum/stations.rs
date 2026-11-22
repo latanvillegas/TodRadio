@@ -12,6 +12,7 @@
 //! list, so the first station is held back until the second one arrives.
 
 use super::AppState;
+use super::list_files;
 use crate::DbConnection;
 use crate::api::data::Station;
 use crate::api::data::StationSoundTouch;
@@ -21,7 +22,7 @@ use anyhow::Result;
 use axum::{
     body::{Body, Bytes},
     extract::{Path, Query, State},
-    http::{HeaderValue, Response, StatusCode, header},
+    http::{HeaderMap, HeaderValue, Response, StatusCode, header},
     response::IntoResponse,
 };
 use futures::StreamExt;
@@ -30,9 +31,9 @@ use std::io::Write;
 use tokio::sync::mpsc;
 
 /// Size of one piece of the answer
-const CHUNK_SIZE: usize = 32 * 1024;
+pub const CHUNK_SIZE: usize = 32 * 1024;
 /// Number of pieces that may wait for the client
-const CHANNEL_SIZE: usize = 4;
+pub const CHANNEL_SIZE: usize = 4;
 
 #[derive(Deserialize, Debug, Default)]
 pub struct ApiStationListParameters {
@@ -64,17 +65,23 @@ impl ApiStationListParameters {
     }
 }
 
-type Chunk = Result<Bytes, std::io::Error>;
+pub type Chunk = Result<Bytes, std::io::Error>;
+
+/// Target of a `ListWriter`
+pub trait ListSink: Write {
+    /// Called once after the last byte was written
+    fn finish_sink(&mut self) -> std::io::Result<()>;
+}
 
 /// Collects written bytes and hands them to the channel in pieces.
 /// Writing waits while the channel is full and fails if the client is gone.
-struct ChunkWriter {
+pub struct ChunkWriter {
     buffer: Vec<u8>,
     tx: mpsc::Sender<Chunk>,
 }
 
 impl ChunkWriter {
-    fn new(tx: mpsc::Sender<Chunk>) -> Self {
+    pub fn new(tx: mpsc::Sender<Chunk>) -> Self {
         ChunkWriter {
             buffer: Vec::with_capacity(CHUNK_SIZE + 4096),
             tx,
@@ -89,6 +96,12 @@ impl ChunkWriter {
         self.tx
             .blocking_send(Ok(Bytes::from(chunk)))
             .map_err(|_| std::io::Error::new(std::io::ErrorKind::BrokenPipe, "client is gone"))
+    }
+}
+
+impl ListSink for ChunkWriter {
+    fn finish_sink(&mut self) -> std::io::Result<()> {
+        self.send()
     }
 }
 
@@ -108,28 +121,29 @@ impl Write for ChunkWriter {
 }
 
 /// Writes a list of stations in one of the output formats, station by station
-enum ListWriter {
-    Json { writer: ChunkWriter, first: bool },
-    Xml(xml_writer::XmlWriter<'static, ChunkWriter>),
-    Xspf(xml_writer::XmlWriter<'static, ChunkWriter>),
-    Csv(csv::Writer<ChunkWriter>),
-    M3u(ChunkWriter),
-    Ttl(ChunkWriter),
+pub enum ListWriter<W: ListSink> {
+    Json { writer: W, first: bool },
+    Xml(xml_writer::XmlWriter<'static, W>),
+    Xspf(xml_writer::XmlWriter<'static, W>),
+    Csv(csv::Writer<W>),
+    M3u(W),
+    Ttl(W),
     Pls {
-        writer: ChunkWriter,
+        writer: W,
         /// name and url of every station
         entries: Vec<(String, String)>,
     },
     SoundTouch {
-        writer: ChunkWriter,
+        writer: W,
         /// the first station, as long as it is the only one
         first: Option<StationSoundTouch>,
         count: usize,
     },
 }
 
-impl ListWriter {
-    fn new(format: &str, mut writer: ChunkWriter) -> Result<Option<Self>> {
+impl<W: ListSink> ListWriter<W> {
+    /// None if the format is not known
+    pub fn new(format: &str, mut writer: W) -> Result<Option<Self>> {
         Ok(Some(match format {
             "json" => {
                 writer.write_all(b"[")?;
@@ -170,7 +184,7 @@ impl ListWriter {
         }))
     }
 
-    fn item(&mut self, station: Station) -> Result<()> {
+    pub fn item(&mut self, station: Station) -> Result<()> {
         match self {
             ListWriter::Json { writer, first } => {
                 if !*first {
@@ -216,8 +230,8 @@ impl ListWriter {
         Ok(())
     }
 
-    /// Write the end of the list and send what is left
-    fn finish(self) -> Result<()> {
+    /// Write the end of the list and finish the target, which is handed back
+    pub fn finish(self) -> Result<W> {
         let mut writer = match self {
             ListWriter::Json { mut writer, .. } => {
                 writer.write_all(b"]")?;
@@ -269,13 +283,13 @@ impl ListWriter {
                 writer
             }
         };
-        writer.send()?;
-        Ok(())
+        writer.finish_sink()?;
+        Ok(writer)
     }
 }
 
 /// Content type and content disposition of an output format, like the rouille endpoints
-fn headers_for_format(format: &str) -> Option<(&'static str, Option<&'static str>)> {
+pub fn headers_for_format(format: &str) -> Option<(&'static str, Option<&'static str>)> {
     match format {
         "json" | "soundtouch" => Some(("application/json", None)),
         "xml" => Some(("text/xml", None)),
@@ -298,7 +312,7 @@ fn headers_for_format(format: &str) -> Option<(&'static str, Option<&'static str
     }
 }
 
-fn response_with_headers(format: &str, body: Body) -> Response<Body> {
+pub fn response_with_headers(format: &str, body: Body) -> Response<Body> {
     let (content_type, disposition) = match headers_for_format(format) {
         Some(headers) => headers,
         None => return (StatusCode::NOT_ACCEPTABLE,).into_response(),
@@ -335,13 +349,15 @@ fn stream_list(
         writer.item(item.into())?;
         Ok(true)
     })?;
-    writer.finish()
+    writer.finish()?;
+    Ok(())
 }
 
 async fn station_list(
     appstate: AppState,
     format: String,
     params: ApiStationListParameters,
+    headers: HeaderMap,
 ) -> Response<Body> {
     if headers_for_format(&format).is_none() {
         return (StatusCode::NOT_ACCEPTABLE,).into_response();
@@ -358,6 +374,13 @@ async fn station_list(
         .and_then(|v| v.as_u64())
         .unwrap_or(appstate.config.api_default_limit)
         .min(appstate.config.api_max_limit);
+    // the complete list comes from a file, if there is a current one
+    if let Some(info) = appstate.list_files.get(&format, hidebroken) {
+        if list_files::is_complete_list(&order, reverse, offset, limit, info.count) {
+            appstate.registry.list_file_hits.inc();
+            return list_files::serve(info, &format, &headers, appstate.list_files.interval()).await;
+        }
+    }
     let connection = appstate.db_readonly;
 
     // Every stream keeps a database connection and a thread until the
@@ -410,18 +433,20 @@ pub async fn endpoint_get_stations(
     State(appstate): State<AppState>,
     Path(format): Path<String>,
     Query(params): Query<ApiStationListParameters>,
+    headers: HeaderMap,
 ) -> Response<Body> {
-    station_list(appstate, format, params).await
+    station_list(appstate, format, params, headers).await
 }
 
 pub async fn endpoint_post_stations(
     State(appstate): State<AppState>,
     Path(format): Path<String>,
     Query(mut params): Query<ApiStationListParameters>,
+    headers: HeaderMap,
     body: Option<JsonOrForm<ApiStationListParameters>>,
 ) -> Response<Body> {
     if let Some(body) = body {
         params.merge(body.into_inner());
     }
-    station_list(appstate, format, params).await
+    station_list(appstate, format, params, headers).await
 }

@@ -122,6 +122,61 @@ curl -s -o "$S/t1" "$A/json/tags?limit=5"; sleep 0.5; curl -s -o "$S/t2" "$A/jso
 expect "other cached endpoint still works (tags)" "$(( $(hits) - H3 ))$(cmp -s "$S/t1" "$S/t2" && echo same)" "1same"
 stop
 
+echo "== list files (json and xml, written every 5 seconds)"
+start --list-files-dir "$S/lists" --list-files-interval 5secs --list-files-formats json,xml --cache-type built-in
+for i in $(seq 20); do [ "$(ls "$S/lists" 2>/dev/null | grep -c -v tmp)" -ge 8 ] && break; sleep 1; done
+expect "8 files: 2 formats, 2 variants, each plain and gzip" "$(ls "$S/lists" | grep -c -v tmp)" "8"
+fhits(){ curl -s $A/metrics | awk '/^[a-z_]*list_file_hits /{print $2}'; }
+hdr(){ grep -i "^$1:" "$2" | head -1 | cut -d' ' -f2- | tr -d '\r'; }
+F0=$(fhits)
+for f in json xml; do
+   both "$f complete list" "/$f/stations?limit=100000"
+   both "$f complete list, only working" "/$f/stations?limit=100000&hidebroken=true"
+done
+both "limit exactly the number of stations" "/json/stations?limit=300"
+both "complete list by POST" "/json/stations" -X POST -H "Content-Type: application/json" -d '{"limit":5000}'
+expect "these 6 answers came from files" "$(( $(fhits) - F0 ))" "6"
+F1=$(fhits)
+both "limit cuts the list: database" "/json/stations?limit=299"
+both "other order: database" "/json/stations?limit=100000&order=votes"
+both "reverse: database" "/json/stations?limit=100000&reverse=true"
+both "offset: database" "/json/stations?limit=100000&offset=1"
+both "format without files: database" "/csv/stations?limit=100000"
+expect "these 5 answers did not come from files" "$(( $(fhits) - F1 ))" "0"
+both "default limit (1000) covers all 300 stations" "/json/stations"
+expect "so it came from a file" "$(( $(fhits) - F1 ))" "1"
+curl -s -D "$S/f1" -o "$S/fb1" "$A/json/stations?limit=100000"
+ETAG=$(hdr etag "$S/f1")
+expect "file answer has an etag" "$([ -n "$ETAG" ] && echo yes)" "yes"
+expect "file answer has last-modified" "$([ -n "$(hdr last-modified "$S/f1")" ] && echo yes)" "yes"
+expect "file answer has cache-control" "$(hdr cache-control "$S/f1" | grep -c "public, max-age=")" "1"
+expect "file answer has its length" "$(hdr content-length "$S/f1")" "$(stat -c %s "$S/fb1")"
+expect "database answer has no etag" "$(curl -s -D - -o /dev/null "$A/json/stations?limit=299" | grep -ci "^etag:")" "0"
+expect "known etag: 304 without body" "$(curl -s -o /dev/null -w "%{http_code} %{size_download}" -H "If-None-Match: $ETAG" "$A/json/stations?limit=100000")" "304 0"
+curl -s -D "$S/f3" -o "$S/fb3" -H 'If-None-Match: "other"' "$A/json/stations?limit=100000"
+expect "other etag: 200 with body" "$(head -1 "$S/f3" | cut -d' ' -f2) $(cmp -s "$S/fb1" "$S/fb3" && echo same)" "200 same"
+curl -s -D "$S/f4" -o "$S/fb4" -H "Accept-Encoding: gzip" "$A/json/stations?limit=100000"
+expect "gzip accepted: compressed answer" "$(hdr content-encoding "$S/f4")" "gzip"
+expect "compressed answer is smaller" "$([ "$(stat -c %s "$S/fb4")" -lt "$(stat -c %s "$S/fb1")" ] && echo yes)" "yes"
+expect "unpacked it is the same" "$(gunzip -c "$S/fb4" | cmp -s - "$S/fb1" && echo same)" "same"
+expect "same etag for plain and compressed" "$(hdr etag "$S/f4")" "$ETAG"
+curl -s -o /dev/null "$A/json/stations?limit=100000"; curl -s -D "$S/f5" -o /dev/null "$A/json/stations?limit=100000"
+expect "file answers are not taken from the cache (etag still there)" "$(hdr etag "$S/f5")" "$ETAG"
+q "update Station set Name='Changed Name For File Test' where StationUuid='$(python3 -c "import uuid; print(uuid.UUID(int=100000))")'"
+for i in $(seq 20); do curl -s -D "$S/f6" -o "$S/fb6" "$A/json/stations?limit=100000"; [ "$(hdr etag "$S/f6")" != "$ETAG" ] && break; sleep 1; done
+expect "after a change the next file has another etag" "$([ "$(hdr etag "$S/f6")" != "$ETAG" ] && echo yes)" "yes"
+expect "and the new content" "$(grep -c "Changed Name For File Test" "$S/fb6")" "1"
+# the unknown parameter gives rouille a new cache key, so it asks the database
+both "new file is what the database answers" "/json/stations?limit=100000&fresh=1"
+sleep 12
+expect "old files are removed (at most 2 generations)" "$([ "$(ls "$S/lists" | grep -c -v tmp)" -le 16 ] && echo yes)" "yes"
+expect "no unfinished files are left" "$(ls "$S/lists" | grep -c tmp)" "0"
+stop
+start --list-files-dir "$S/lists" --list-files-interval 5secs --list-files-formats json
+for i in $(seq 20); do [ "$(ls "$S/lists" | grep -c -v tmp)" -ge 4 ] && break; sleep 1; done
+expect "files of an earlier run are removed at start" "$(ls "$S/lists" | grep -c xml)" "0"
+stop
+
 echo "== errors in log: $(grep -cE " ERROR |panicked" "$S/server.log")"
 grep -E " ERROR |panicked" "$S/server.log" | cut -c1-240 | sort | uniq -c | sort -rn | head -5
 echo "== result: $FAILED failed"

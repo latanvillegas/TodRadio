@@ -16,6 +16,7 @@ pub struct RegistryLinks {
     pub clicks: IntCounter,
     pub cache_hits: IntCounter,
     pub cache_misses: IntCounter,
+    pub list_file_hits: IntCounter,
 
     pub stations_broken: IntGauge,
     pub stations_working: IntGauge,
@@ -41,6 +42,10 @@ pub fn create_registry(prefix: &str) -> Result<RegistryLinks> {
     let clicks = IntCounter::new("station_clicks", "Clicks on stations")?;
     let cache_hits = IntCounter::new("cache_hits", "Cache hits")?;
     let cache_misses = IntCounter::new("cache_misses", "Cache misses")?;
+    let list_file_hits = IntCounter::new(
+        "list_file_hits",
+        "Requests for the complete station list that were answered from a file",
+    )?;
 
     let stations_broken = IntGauge::new("stations_broken", "Count of stations that are broken")?;
     let stations_working = IntGauge::new(
@@ -70,6 +75,7 @@ pub fn create_registry(prefix: &str) -> Result<RegistryLinks> {
     registry.register(Box::new(clicks.clone()))?;
     registry.register(Box::new(cache_hits.clone()))?;
     registry.register(Box::new(cache_misses.clone()))?;
+    registry.register(Box::new(list_file_hits.clone()))?;
     registry.register(Box::new(stations_broken.clone()))?;
     registry.register(Box::new(stations_working.clone()))?;
     registry.register(Box::new(stations_todo.clone()))?;
@@ -87,6 +93,7 @@ pub fn create_registry(prefix: &str) -> Result<RegistryLinks> {
         clicks,
         cache_hits,
         cache_misses,
+        list_file_hits,
         stations_broken,
         stations_working,
         stations_todo,

@@ -13,4 +13,6 @@ pub struct AppState {
     pub registry: RegistryLinks,
     /// Limits the number of station lists that are streamed at the same time
     pub stream_limit: Arc<tokio::sync::Semaphore>,
+    /// Files of the complete station list
+    pub list_files: super::list_files::ListFiles,
 }
