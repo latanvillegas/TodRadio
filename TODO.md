@@ -112,7 +112,7 @@ scripts/real-stream-test.sh
 | PG | PostgreSQL and SQLite as database backends | decided except the driver, not started |
 | MEM | Read only instances that hold everything in memory | dropped by the maintainer for now, see FILES |
 | FILES | Pre generated files for big lists | done for the complete station list, off by default |
-| AXUM | Port all endpoints of rouille to axum | decided, station list done, rest not started |
+| AXUM | Port all endpoints of rouille to axum | decided, no open questions, station list done, rest not started |
 | NOROUILLE | Remove rouille, axum becomes the main endpoint | decided, after AXUM |
 | DISKCACHE | Big answers of any endpoint in files | idea of the maintainer, assessed, not decided |
 | SCHEME | http and https as features of a station | in discussion, not decided |
@@ -1370,6 +1370,9 @@ content. Old files and unfinished files are removed. Unit tests in
 - **`multipart/form-data` is not implemented in axum.** The maintainer saw
   in the metrics in Grafana that it is never used in practice. It
   disappears with rouille.
+- **The old form `/v2/<format>/url/<uuid>` is not ported.** According to
+  the maintainer it is not used in practice anymore. It disappears with
+  rouille too.
 
 ### What exists in axum
 
@@ -1407,7 +1410,8 @@ Sync and history:
 Writing:
 
 - `/add`
-- `/url/<uuid>` (counts a click), and the old form `/v2/<format>/url/<uuid>`
+- `/url/<uuid>` (counts a click). The old form `/v2/<format>/url/<uuid>`
+  is not ported (see "Decided"), axum answers it with 404.
 
 Other:
 
@@ -1456,11 +1460,6 @@ Behaviour of rouille around the endpoints that must be kept:
 4. `changed`, `checks`, `clicks`, `checksteps` (needed by mirrors, GEO).
 5. `url`, `add`, `servers`, `streamingservers`.
 
-### Open
-
-- Keep the old form `/v2/<format>/url/<uuid>`? rouille marks it as
-  deprecated.
-
 ---
 
 ## NOROUILLE: Remove rouille, axum becomes the main endpoint
@@ -1479,7 +1478,9 @@ main port.
   `src/api/all_params.rs`, `src/api/api_response.rs` and what only they
   use. The data structs in `src/api/data/` and the cache backends in
   `src/api/cache/` are used by axum and stay, move them if wanted.
-- Add to the CHANGELOG that `multipart/form-data` is not supported anymore.
+- Add to the CHANGELOG that `multipart/form-data` and `/v2/<format>/url/<uuid>`
+  are not supported anymore, and remove `/v2/` from `static/docs.hbs` if it
+  is mentioned there.
 - Remove the dependency `rouille`. The warning of cargo about `buf_redux`
   and `multipart` ("will be rejected by a future version of Rust") comes
   from it and disappears.
