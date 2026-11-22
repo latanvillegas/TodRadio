@@ -44,6 +44,9 @@ State (2026-11-22):
 - Update `CHANGELOG.md` (section Unreleased) and `static/docs.hbs` with every
   change of the API or the config.
 - Language in code, docs and changelog is English.
+- **The name of a state is the one of the ISO 3166-2 list of the Debian /
+  Ubuntu package `iso-codes`** (`etc/iso_3166_2.csv`, see ISOLIST). Entries
+  of the state replace table must end in such a name or be empty.
 
 ## How to build and test
 
@@ -131,6 +134,9 @@ scripts/real-stream-test.sh
 | LANG | Language column as TEXT | done and tested, check the collation in production before the rollout |
 | STATE | State replace table, code from country and state | done and tested, first entries see STATE_AT, not rolled out |
 | STATE_AT | First state replace file, Austria | done, 9 entries, not rolled out |
+| STATE_DE | State replace entries for Germany | done, 127 entries, not rolled out |
+| STATE_CH | State replace entries for Switzerland | done, 21 entries, not rolled out |
+| ISOLIST | ISO 3166-2 list of iso-codes, state by rule instead of hourly SQL | done and tested, not rolled out |
 | MISC | Smaller findings | not started |
 
 Suggested order: finish CS, then V, then FAV. CTRY, DOC, MET and BAK are independent.
@@ -255,7 +261,12 @@ Still open:
   earlier change uuids are missing in its history. Seen in the test of LANG
   (A had 11 history entries, B 10 after pulling everything at once). Not
   seen in `scripts/sync-test-two-servers.sh`, because there the changes
-  arrive in different batches. Not fixed.
+  arrive in different batches.
+  **Fixed (2026-11-22)**: `insert_station_by_change` splits the changes
+  into rounds with one change per station at most, every round writes its
+  history entries. It became visible in the test with two servers when
+  the state became a rule (ISOLIST): a pulled station gets a change by the
+  first check, and the next server pulls both changes at once.
 - Pull lowercases the languages of a change (`fix_multi_field`), the rules
   do not. A language with uppercase letters that is already in the database
   of one server arrives lowercase on the other, without a change entry. Same
@@ -273,6 +284,9 @@ written with `{}` before are not repaired, run the reset again if needed.
 history directly by SQL without a change entry. Not covered by CS. Becomes
 obsolete with CTRY, do it there. The uppercase of the codes moves into the
 rules with NORM, the direct SQL and the rewrite of the history stay until CTRY.
+
+Update: `calc_country_subdivision_field` is removed, the state is a rule
+with a change entry now (ISOLIST). `calc_country_field` is left.
 
 ### CS-6: Show the source on the website
 
@@ -337,6 +351,7 @@ the SQL makes `AT-9`, the next run is a change again.
 
 The hourly SQL (`calc_country_field`, `calc_country_subdivision_field`) stays
 as a safety net. Removing it and the rewrite of the history is CTRY-2.
+(`calc_country_subdivision_field` was removed later, see ISOLIST.)
 
 ---
 
@@ -564,6 +579,9 @@ value `country-normalize` are not needed (see CS-5).
 Update: the uppercase when a station is added is part of NORM, and NORM does
 introduce `country-normalize` for values that arrive by stream headers or the
 static list. What is left here is to remove the hourly SQL.
+
+Update: done for the subdivision code and the state (ISOLIST). Left is
+`calc_country_field`: `UPPER(CountryCode)` and the country name.
 
 ### CTRY-3: Drop the column
 
@@ -2357,8 +2375,8 @@ only tests the three ways now (the part for the old column is skipped),
 
 ### Also found
 
-- Pull writes only one history entry per station and batch, see CS "Still
-  open".
+- Pull wrote only one history entry per station and batch, see CS "Still
+  open". Fixed with ISOLIST.
 
 ---
 
@@ -2371,7 +2389,8 @@ too many values in the database are wrong. The maintainer needs a way to
 correct them, "like tag-replace or language-replace". Until now the rules
 did not touch `state` at all. Only stations with a known ISO 3166-2 code
 get the name of their state from the ISO list (when they are added, and by
-the hourly SQL `calc_country_subdivision_field`).
+the hourly SQL `calc_country_subdivision_field`, which became a rule later,
+see ISOLIST).
 
 ### Decided
 
@@ -2441,8 +2460,7 @@ Chosen while implementing, the maintainer only said "like tag-replace"
   do not depend on global state and can be tested.
 - **Rollout: expect many changes in the first check round**, one for every
   station whose country and state fit (about half of the stations have a
-  state, only about 3% a code). Afterwards the hourly SQL keeps the names
-  of these stations equal to the list.
+  state, only about 3% a code). Numbers see ISOLIST.
 
 ### Tests
 
@@ -2477,8 +2495,8 @@ Chosen while implementing, the maintainer only said "like tag-replace"
   from `a` to `c`. Same as with the other tables.
 - **Stations with a code that is not in the ISO list** are handled like
   stations without a code, the table applies.
-- The hourly SQL for stations with a known code stays as it is (CTRY-2,
-  CS-5).
+- (done) The hourly SQL for stations with a known code is a rule now, see
+  ISOLIST.
 
 ### Possible extensions (not asked for)
 
@@ -2561,8 +2579,8 @@ Calculated with the 312 stations: 54 stations are corrected by the table
 (36 of them `Vienna` without a code), 123 get a code. Afterwards 166 of
 the 169 stations with a state have a code (43 today). 2 stations lose an
 invalid state. The 19 stations with `AT-9` and `Vienna` are not changed by
-the table (their code is known), the hourly SQL renames them to `Wien`
-as soon as the server has the corrected ISO list.
+the table (their code is known), they get the name `Wien` from their code
+with the next check (ISOLIST) as soon as the server has the new ISO list.
 
 Tested with a local server: every one of the 19 values added by
 `/json/add` with `countrycode=AT` ends with the expected state and code.
@@ -2572,11 +2590,8 @@ Tested with a local server: every one of the 19 values added by
 - **The ISO list of production must be corrected too** (`AT-9` is
   `Vienna` there, seen in the data), if it is not the file of this
   repository.
-- **The ISO list has only 25 entries** (AT and DE), `iso-codes` has 5046.
-  The code from country and state only works for countries that are in
-  the list. The complete list could be generated from `iso-codes`. Not
-  done: the hourly SQL would then rename the state of every station with
-  a code to the name of the list.
+- (done) The ISO list had only 25 entries (AT and DE). It is generated
+  from `iso-codes` with all 5046 entries now, see ISOLIST.
 - **`Tirol- Südtirol/Alto Adige/`** (1 station in AT, 1 in IT) is not in
   the file: an entry would change the station in Italy too. Needs entries
   per country (STATE, possible extensions) or a correction by hand.
@@ -2586,6 +2601,217 @@ Tested with a local server: every one of the 19 values added by
 - Rollout: the file must be offered where production loads its tables
   from (db.radio-browser.info), see STATE.
 - Other countries: the same way, `/json/states` has 3997 values.
+
+---
+
+## STATE_DE: State replace entries for Germany
+
+**Done (2026-11-22)**, 127 entries in `etc/state-replace.csv`. Made like
+STATE_AT.
+
+### Data
+
+All stations with `countrycode=DE` of de1.api.radio-browser.info on
+2026-11-22: 5619 stations, 2660 without a state, 248 with a code, 175
+different values. 22 values (1789 stations) are names of the ISO list
+already, among them `Berlin` 318, `Bayern` 252, `Baden-Württemberg` 226.
+
+### Entries, by kind
+
+| Kind | Examples | To |
+|---|---|---|
+| English names | `Bavaria` (275), `North Rhine-Westphalia` (248), `Saxony` (89), `Lower Saxony` (61), `Saxony-Anhalt` (47), `Thuringia` (46), `Rhineland-Palatinate` (20) | name of the Land |
+| Abbreviations with 3 letters | `NRW` (111), `RLP`, `NDS` | name of the Land |
+| Other spellings and typos | `north rhine westphalia`, `Baden Wuertemberg`, `Mecklenburg Vorpommern`, `Niedersachcen`, `Schleswig-Holtstein`, `Babaria`, `Берлин` | name of the Land |
+| Land with additions | `Bayern, München, AAC`, `Hessen (Kassel)`, `Saarland (Germany)`, `Deutschland und NRW` (31), `Niedersachsen (Ostfriesland)` | name of the Land |
+| Cities and districts | `Cologne`, `München`, `Leipzig`, `Würzburg`, `Mannheim`, `Lübeck`, `Magdeburg`, `Halle (Saale)` | Land of the city |
+| The country | `Deutschland (Germany)` (21), `Germany`, `Deutschland` | (empty) |
+| More than one Land | `Berlin-Brandenburg` (23), `Berlin/Brandenburg`, `SN, ST, TH` | (empty) |
+| No state at all | `Bitte wählen Sie Region, Land oder Bundesland`, `Privatkunde`, `WDR`, `Prussia`, an url | (empty) |
+
+### Effect
+
+Calculated with the 5619 stations: 1296 stations are corrected by the
+table (75 of them lose an invalid state), 2597 get a code. Afterwards 2840
+of the remaining 2884 stations with a state have a code (248 today).
+
+### Not in the file (44 stations)
+
+- **Abbreviations with 2 letters** (`BW`, `SN`, `ST`, `TH`, `SH`, `He`,
+  `ba`, `no`): an entry applies to every country, and two letters mean
+  something else elsewhere (`ba` is used for Bahia in Brazil).
+- **Values that are right in another country** and point to a wrong
+  country of the station, not a wrong state: `Kielce`, `Belize City`,
+  `helmond`, `Netherlands`, `Moscow (Russia)`, `Oberösterreich`,
+  `Siebenbürgen`, `Radviliškio Raj`, `St. Gallen`, `Aarau`, `Nord`.
+- **Ambiguous**: `Franken` (13, mostly Bayern, a part is in
+  Baden-Württemberg, and the value exists with FR), `Frankfurt` (Main or
+  Oder), `Baden`, `Hanover`, `Neunkirchen`, `BACH`.
+
+Entries whose value also exists with another country today, accepted
+because the text itself names the Land: `Bavaria` (ES 1), `Deutschland und
+NRW` (DK 1), `Deutschland / NRW /` (DZ 1), `Baden-Wuerttemberg` (DK 1),
+`Deutschland (Germany)` (TT 1, removed).
+
+---
+
+## STATE_CH: State replace entries for Switzerland
+
+**Done (2026-11-22)**, 21 entries in `etc/state-replace.csv`.
+
+### Data
+
+All stations with `countrycode=CH` of de1.api.radio-browser.info on
+2026-11-22: 542 stations, 355 without a state, 8 with a code, 43 different
+values.
+
+The names of `iso-codes` for the cantons are in the language of the
+canton, with one exception: **`CH-BE` is `Berne`**, not `Bern`. Others:
+`Genève`, `Zürich`, `Sankt Gallen`, `Luzern`, `Neuchâtel`, `Graubünden`,
+`Ticino`, `Vaud`, `Valais`, `Fribourg`.
+
+### Entries
+
+| From | To |
+|---|---|
+| geneva (26), geneve | Genève |
+| bern (16), kanton bern, thun (svizera) | Berne |
+| basel (12) | Basel-Stadt |
+| st. gallen | Sankt Gallen |
+| neuchatel | Neuchâtel |
+| canton of vaud, waadt, lausanne | Vaud |
+| wallis, monthey | Valais |
+| grison | Graubünden |
+| zurich, winterthur | Zürich |
+| aarau | Aargau |
+| suisse romande (29), romandie, german swiss, switzerland | (empty) |
+
+### Effect
+
+Calculated with the 542 stations: 110 stations are corrected by the table
+(35 of them lose a value that is no canton), 142 get a code. Afterwards
+150 of the remaining 152 stations with a state have a code (8 today).
+
+### Still open
+
+- **`Suisse Romande` (29 stations) is removed.** It is a region of
+  several cantons, not a canton, so it can not end as a name of the list.
+  The information that the station is from the French speaking part is
+  lost. If that is not wanted, remove the entry.
+- `Basel` is replaced by `Basel-Stadt`. A station from Basel-Landschaft
+  that only says `Basel` gets the wrong canton.
+- `Bern` becomes `Berne`, because the list says so.
+- Not in the file: `NE` (2 letters), `Saarland` and `Burgenland` (wrong
+  country of the station).
+
+---
+
+## ISOLIST: ISO 3166-2 list of iso-codes, state by rule instead of hourly SQL
+
+**Done (2026-11-22).**
+
+### Decided by the maintainer
+
+- The standard for the name of a state is the ISO 3166-2 list of the
+  Debian / Ubuntu package `iso-codes`. It is the only list that is nearly
+  complete and can be used with little effort. The old own list had the
+  names in English, `iso-codes` has them in the language of the country.
+- The hourly SQL `calc_country_subdivision_field` is replaced by a rule
+  that runs for every station with its check, where the other corrections
+  happen. So not all entries of the list run through the database every
+  hour.
+
+### What iso-codes contains (version 4.18.0)
+
+- 5046 entries for 200 countries, several levels (1456 have a `parent`,
+  e.g. `IT-BZ` Bolzano below `IT-32`).
+- Names in the language of the country or transliterated: `Bayern`,
+  `Lombardia`, `Genève`, `Moskva`, `Al Qāhirah`, `Beijing Shi`. Some with
+  additions: `Catalunya [Cataluña]`, `Praha, Hlavní město`, `London, City
+  of`.
+- 36 names exist twice in their country (AZ, BD, ..). The rules set no
+  code for them.
+- The longest name has 51 characters.
+
+### Done
+
+- `scripts/iso-3166-2-from-iso-codes.py` writes `etc/iso_3166_2.csv` from
+  `/usr/share/iso-codes/json/iso_3166-2.json` (`apt install iso-codes`),
+  names as they are, sorted by code. Run it again after an update of the
+  package and commit the file. The file has all 5046 entries now (25
+  before, which are unchanged).
+- Migrations `20261122_230000_Change_Station_Subcountry` and
+  `20261122_230001_Change_StationHistory_Subcountry`: `Subcountry` is
+  `VARCHAR(250)` instead of `VARCHAR(50)`, like `Country`. The collations
+  are written out as the columns have them (`Station`:
+  `utf8mb4_unicode_ci`, `StationHistory`: `utf8mb4_bin`, looked up in a
+  local database).
+- Rule in `normalize_station` (`src/rules/mod.rs`): a station with a code
+  of the list gets the name of the list as state. Source `state-code`,
+  which now means "state and code aligned by the ISO list" in both
+  directions (code from country and state, see STATE, or state from the
+  code).
+- `calc_country_subdivision_field` is removed (cleanup, database layer,
+  trait). That was two things: the names by code, and the hourly `UPPER()`
+  of the codes in `Station` and `StationHistory`. Codes are uppercased on
+  every way into the database since NORM, the rule `country-normalize`
+  catches old rows with the check.
+- This finishes CS-5 and CTRY-2 for the state. `calc_country_field`
+  (country name) is still hourly SQL, see CTRY.
+
+### What changes in behaviour
+
+- A new name in the list reaches a station with its next check (about a
+  day), not within an hour.
+- The change is in the history with source and derived change uuid. Old
+  history entries are not rewritten anymore, they keep the name of their
+  time.
+- Stations that are never checked keep their state.
+
+### Rollout
+
+- **The list of production must be replaced** (`iso-3166-2-list`, today
+  probably at db.radio-browser.info), otherwise nothing of this has an
+  effect.
+- **First check round: many changes.** Calculated with `/json/states` of
+  the real server (3997 values, 25130 stations with a state): 801 values
+  with 11848 stations already are a name of the list and get a code, one
+  change `state-code` each. Stations that have a code and an English name
+  get the name of the list, also with additions (`Catalunya [Cataluña]`).
+- English names without a code stay until there are entries in the state
+  replace table (like STATE_AT, country by country). The biggest values
+  that do not match: `Sydney NSW` (AU, 397), `Bavaria` (DE, 279), `North
+  Rhine-Westphalia` (DE, 248), `Dubai` (AE, 230), `Athens` (GR, 191),
+  `Moscow` (RU, 188).
+- `replace_tables_hash` changes with the new list.
+
+### Tests
+
+- Unit tests: a known code sets the name (also over an entry of the
+  replace table), lowercase code, a second run changes nothing, a static
+  entry without code does not flap, the list of the repository can be
+  loaded and fits into the columns.
+- A database of the version before is migrated, a station with the name
+  of 51 characters can be added by code and by name.
+- `scripts/sync-test-two-servers.sh`: a station with a code and another
+  name (written past the rules) gets the name of the code by the check on
+  both servers with the same change uuid.
+- `scripts/axum-stations-test.sh`, `scripts/language-length-test.sh`.
+- Unit test for `etc/state-replace.csv`: every replacement is a name of
+  the list or empty, keys are lowercase and unique.
+- Every state value of the stations of AT, DE and CH (245 values) added by
+  `/json/add` to a local server with both files: state and code in the
+  database are as calculated.
+
+### Still open
+
+- Names with additions in brackets or after a comma are taken as they
+  are. A user who types `Catalunya` does not match `Catalunya [Cataluña]`.
+  Could be handled by entries in the replace table or by a cleaned second
+  name per entry.
+- The levels are not used: a station with a province does not get its
+  region.
+- `/json/states` lists every state text of the stations, not the list.
 
 ---
 
