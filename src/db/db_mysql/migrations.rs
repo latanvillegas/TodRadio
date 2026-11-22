@@ -573,5 +573,15 @@ r#"ALTER TABLE StationHistory MODIFY COLUMN Source VARCHAR(100) NOT NULL DEFAULT
 r#"UPDATE StationHistory SET Source=CASE Source WHEN "INITIAL" THEN "new" WHEN "AUTO" THEN "auto" WHEN "PULL" THEN "pull" ELSE Source END WHERE Source IN ("INITIAL","AUTO","PULL");"#,
 r#"UPDATE StationHistory SET Source=CASE Source WHEN "new" THEN "INITIAL" WHEN "auto" THEN "AUTO" WHEN "pull" THEN "PULL" ELSE Source END WHERE Source IN ("new","auto","pull");"#);
 
+    // TEXT like LanguageCodes and Tags: a list of languages has no fixed length.
+    // The collation is written out, MODIFY would take the default of the table otherwise.
+    migrations.add_migration("20261122_210000_Change_Station_Language_Text",
+r#"ALTER TABLE Station MODIFY COLUMN Language TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL;"#,
+r#"ALTER TABLE Station MODIFY COLUMN Language VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL;"#);
+
+    migrations.add_migration("20261122_210001_Change_StationHistory_Language_Text",
+r#"ALTER TABLE StationHistory MODIFY COLUMN Language TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL;"#,
+r#"ALTER TABLE StationHistory MODIFY COLUMN Language VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL;"#);
+
     Ok(migrations)
 }

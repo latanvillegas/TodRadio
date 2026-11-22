@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * WORKER: warning if a favicon set by stream headers or static update list can not be loaded
 
 ### Changed
+* DATABASE: column `Language` of stations and station changes is `TEXT` instead of `VARCHAR(100)`. Stations with a list of languages longer than 100 characters could not be added, checked or pulled
 * METRICS: the label `url` of `api_calls` only has the fixed part of known endpoints as values, every other path is counted as `other`
 * API (axum): `vote` and the access log take the address of the client from `X-Forwarded-For` like every other endpoint, not from `Forwarded`
 * API (axum): the cache passes answers on as a stream and only stores answers up to `cache-max-size`
