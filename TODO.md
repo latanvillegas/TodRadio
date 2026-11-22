@@ -142,6 +142,8 @@ scripts/real-stream-test.sh
 | STATE_PT | State replace entries for Portugal | done, 16 entries, not rolled out |
 | STATE_BE | State replace entries for Belgium | done, 22 entries, open: names of the regions |
 | STATE_NL | State replace entries for the Netherlands | done, 114 entries, not rolled out |
+| STATE_GB | State replace entries for the United Kingdom | done in part, 48 entries, open decision: London and the counties that are not in the list |
+| STATE_DK | State replace entries for Denmark | done, 37 entries, not rolled out |
 | ISOLIST | ISO 3166-2 list of iso-codes, state by rule instead of hourly SQL | done and tested, not rolled out |
 | MISC | Smaller findings | not started |
 
@@ -3027,6 +3029,128 @@ of the 409 stations with a state have a code (16 today).
   `Burgenland` (wrong country), `Enkh`, `0`.
 
 Tested like STATE_DE: every state value of the stations of BE and NL (182
+values) added by `/json/add` to a local server ends with the calculated
+state and code.
+
+---
+
+## STATE_GB: State replace entries for the United Kingdom
+
+**Done only in part (2026-11-22)**, 48 entries in `etc/state-replace.csv`
+and 2 more general ones (`Select a state`, `unknown`). **The biggest
+values are not in the file, they need a decision, see "Open decision".**
+
+### Data
+
+All stations with `countrycode=GB` of de1.api.radio-browser.info on
+2026-11-22: 1954 stations, 1312 without a state, 24 with a code, 130
+different values.
+
+The list has the four countries (`England`, `Scotland`, `Northern
+Ireland`, `Wales [Cymru GB-CYM]`) and below them 217 units of local
+government: counties, unitary authorities, metropolitan districts, the 32
+London boroughs, Scottish council areas. Names with additions: `Bristol,
+City of`, `Edinburgh, City of`, `Glasgow City`, `Durham, County`, and the
+Welsh units with the Welsh name and a former code in brackets (`Swansea
+[Abertawe GB-ATA]`, `Cardiff [Caerdydd GB-CRD]`).
+
+**The list has no entry for Greater London and none for the metropolitan
+and ceremonial counties.** `London, City of` (`GB-LND`) is only the
+square mile in the centre.
+
+### Entries, by kind
+
+| Kind | Examples | To |
+|---|---|---|
+| Name of the list has an addition | `Wales` (22), `Cymru`, `Glasgow` (7), `Bristol` (6), `Edinburgh` (3), `County Durham`, `Caerphilly`, `Pembrokeshire`, `Western Isles` (Eilean Siar) | name of the list |
+| Unit with a place | `Portsmouth, Hampshire`, `Ipswich, Suffolk`, `Kent, Maidstone`, `Swansea, Wales`, `England, Stoke-on-Trent` | the unit |
+| A town alone | `Cambridge` (3), `Northampton` (3), `Chelmsford`, `Norwich`, `Bournemouth`, `oxford`, `Leyton` (Waltham Forest) | its county or authority |
+| Several counties of England | `Bedfordshire, Hertfordshire and Buckinghamshire` (3), `Coventry and Warwickshire`, `Hereford and Worcester` | England |
+| No state | `Great Britan & northern Ireland`, `Select a state`, `unknown` | (empty) |
+
+### Effect
+
+Calculated with the 1954 stations: 96 stations are corrected by the table
+(4 of them lose an invalid state), 373 get a code. Afterwards 394 of the
+643 stations with a state have a code (21 today). **249 stations keep a
+state that is no name of the list.**
+
+### Open decision
+
+Values that are right and common, but have no entry in the list:
+
+| Value | Stations |
+|---|---|
+| `London`, `London, England`, `Greater London`, `South London`, `Londyn`, `lond` | 162 |
+| `West Midlands` | 24 |
+| `Greater Manchester` | 13 |
+| `Merseyside` | 9 |
+| `Cheshire` (today Cheshire East and Cheshire West and Chester) | 8 |
+| `West Yorkshire`, `South Yorkshire` | 13 |
+| `Tyne & Wear`, `Tyne and Wear` | 5 |
+| `Berkshire`, `Sussex`, `Humberside`, `North West`, `South East` | 7 |
+
+Ways to handle them:
+
+- **`England`**: right, has a code (`GB-ENG`), but the information "London"
+  is lost for 162 stations.
+- **`London, City of`** for the London values: keeps "London" and gives a
+  code, but is wrong for nearly all of them, the City is a small part.
+- **Leave them** (done for now): the state stays as it is, without a code,
+  and is no name of the list.
+- Add own entries to the list for these areas. That leaves the standard.
+
+### Not in the file for other reasons (8 stations)
+
+Wrong country of the station: `Dublin`, `New Jersey`, `Newcastle NSW`,
+`Portsmouth NH`, `Bailiwick of Jersey`, `Guernsey`, `Isle of Man`.
+Unclear: `Wes`, `English`.
+
+---
+
+## STATE_DK: State replace entries for Denmark
+
+**Done (2026-11-22)**, 37 entries in `etc/state-replace.csv`.
+
+### Data
+
+All stations with `countrycode=DK` of de1.api.radio-browser.info on
+2026-11-22: 220 stations, 153 without a state, 4 with a code, 43 different
+values. Only `Nordjylland` (3) is a name of the list, nearly all other
+values are towns.
+
+The list has the five regions: `Hovedstaden`, `Sjælland`, `Syddanmark`,
+`Midtjylland`, `Nordjylland`.
+
+### Entries
+
+| From | To |
+|---|---|
+| københavn (11), copenhagen (7), copenhague, fredensborg (3), frederiksberg, frederiksværk, gentofte, helsinge, helsingør, nivå, skovlunde | Hovedstaden |
+| randers (3), aarhus, jutland; herning, hinnerup, holstebro, hvide sande, ringkøbing, viborg | Midtjylland |
+| esbjerg (2), haderslev (2), faaborg, fyn, kolding, varde, vejle | Syddanmark |
+| aalborg, hirtshals, nibe, north jutland | Nordjylland |
+| bjæverskov, faxe, køge, rørvig, vordingborg | Sjælland |
+| danmark, jylland | (empty) |
+
+### Effect
+
+Calculated with the 220 stations: 59 stations are corrected by the table
+(2 of them lose an invalid state), 60 get a code. Afterwards 64 of the 65
+stations with a state have a code (4 today), counted with the German
+entries that apply to two stations.
+
+### Still open
+
+- **The town is replaced by the region**, `København` becomes
+  `Hovedstaden`. The list has nothing below the regions. The information
+  which town is lost.
+- Not in the file: `Østjylland` (two regions), `Zeeland` (means Sjælland
+  here, but is a province of the Netherlands), `Thorshavn` (Faroe
+  Islands, wrong country).
+- `Jylland` is removed, it is three regions.
+
+Tested like STATE_DE: every state value of the stations of GB and DK (173
 values) added by `/json/add` to a local server ends with the calculated
 state and code.
 
