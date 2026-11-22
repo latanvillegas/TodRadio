@@ -98,7 +98,7 @@ scripts/sync-test-two-servers.sh
 It prints PASS or FAIL per check and takes about 5 minutes.
 
 All endpoints against the last version with rouille, the cache and the
-list files (one database, about 3 minutes, 547 checks). Needs a binary of
+list files (one database, about 4 minutes, 618 checks). Needs a binary of
 that version as reference, built once:
 
 ```bash
@@ -1535,6 +1535,54 @@ disposition, cache control, expires and pragma. 547 checks, all pass:
   not only on search. axum does the same for the endpoints that were ported
   now. A 400 would be more correct, kept for the comparison.
 
+### Done: changes, checks and clicks as streams (2026-11-22)
+
+`src/api_axum/rows.rs`. The lists that other servers pull
+(`/{format}/stations/changed`, `/{format}/checks`, `/{format}/clicks`,
+each also with the uuid of a station in the path, GET and POST, json, xml
+and csv) are sent as streams like the lists of stations.
+
+- Database: `stream_changes`, `stream_checks`, `stream_clicks` hand every
+  row to a callback. The old `get_..` functions collect through them, so
+  the SQL exists once (pull and the paths with a slash at the end still
+  use `get_..`).
+- Output: the part for one entry was taken out of the list functions in
+  `src/api/data/` (`xml_write_change`, `xml_write_check`,
+  `xml_write_click`). The list functions call it, `RowWriter` calls it, so
+  the output is the same by construction.
+- `stream_response` in `stations.rs` is the stream of the station lists
+  made general (limit of parallel streams, own thread, the first piece
+  decides about the status). `read_parameters` in `other.rs` collects the
+  parameters of a request for both.
+- `checks` without a uuid reads the last check of every source, with a
+  uuid all checks of the station, as before.
+
+Measured with 30000 rows per table, debug build, peak memory of the
+process (idle about 32 MB):
+
+| Request | Size | Before | After |
+|---|---|---|---|
+| checks of a station, json, 10000 rows | 7.3 MB | 54 MB | 35 MB |
+| changes of a station, json, 10000 rows | 6.1 MB | 69 MB | 40 MB |
+| checks, xml, 30000 rows | 19.5 MB | 122 MB | 44 MB |
+| all changes, json, 30000 rows | 18.2 MB | 140 MB | 48 MB |
+| 4 times checks with 30000 rows at the same time | | 343 MB | 65 MB |
+
+The requests of one column were made one after the other in the same
+process. The duration is the same or a bit shorter.
+
+Tests: `scripts/axum-stations-test.sh` got rows for these lists (70
+checks of two sources, 65 clicks, changes that are old enough to be
+offered) and 71 more requests: `last..uuid`, `seconds`, `limit`, a
+station in the path, unknown uuids, empty lists in every format, POST as
+form and json, unknown formats. All are the same as the reference with
+rouille, 618 checks in total. Unit tests compare `RowWriter` with the
+list functions.
+
+Found by the test: a POST with a content type that is neither form nor
+json (`text/plain`) is answered with 415 on every endpoint. rouille
+ignored the body and answered 200. Kept, 415 is what the standard says.
+
 ### Fixed after the comparison (2026-11-22)
 
 - **`vote` of axum did read the address of the client from the header
@@ -1560,10 +1608,8 @@ disposition, cache control, expires and pragma. 547 checks, all pass:
 - **Nothing is routed.** Route endpoint by endpoint to axum in the helm
   chart and watch the metrics, or all at once. `api_calls` and `timer`
   have the label `server` (`rouille` / `axum`) for that, see MET.
-- **Streaming for `changed`, `checks` and `clicks`.** They go through
-  `do_api_calls` and are built in memory. Other servers pull 10000 rows
-  per request, which is some MB. Needs an own writer per endpoint, like
-  `ListWriter`.
+- (done 2026-11-22) **Streaming for `changed`, `checks` and `clicks`**,
+  see "Done: changes, checks and clicks as streams".
 - (done) `do_api_calls` and its helpers are in `src/api/calls.rs`, apart
   from the rouille server, see NOROUILLE.
 - **Which paths does the ingress route to axum today?** Not known here
@@ -1656,9 +1702,9 @@ types as the standards say, `threads` stays if axum has something like it.
 - The comparison with rouille ends when the first new migration comes.
   Then the script needs another source of truth for the answers, e.g.
   stored answers with the changing values (times, uuids) masked.
-- `src/api/calls.rs` builds its answers in memory (`changed`, `checks`,
-  `clicks`, `url`, `add`, `servers`). Streaming for the first three is
-  still open, see AXUM.
+- `src/api/calls.rs` builds its answers in memory. That is fine for what
+  is left there (`url`, `add`, `servers`, `checksteps`, the docs page and
+  files). The big lists are streamed.
 
 ### Decided
 
