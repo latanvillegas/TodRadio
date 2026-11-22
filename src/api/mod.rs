@@ -15,7 +15,7 @@ use crate::api::cache::GenericCache;
 use crate::api::data::ApiCountry;
 use crate::api::data::ApiLanguage;
 use crate::db::DbConnectionWrite;
-use crate::prometheus_exporter::RegistryLinks;
+use crate::prometheus_exporter::{RegistryLinks, SERVER_ROUILLE, url_label};
 use all_params::AllParameters;
 
 pub use api_response::ApiResponse;
@@ -23,7 +23,6 @@ pub use api_response::ApiResponse;
 use anyhow::Result;
 use std::thread;
 use std::time::Duration;
-use api_error::ApiError;
 
 use self::parameters::RequestParameters;
 
@@ -318,29 +317,6 @@ fn log_to_file(file_name: &str, line: &str) {
     }
 }
 
-fn clean_url(original_url: &str) -> Result<&str>{
-    let url_without_query: Vec<&str> = original_url.split("?").collect();
-    if url_without_query.len() > 0 {
-        let matches = url_without_query[0].matches("/");
-        let filtered = match matches.count() {
-            4 => {
-                url_without_query[0].rsplitn(2, "/").collect::<Vec<&str>>()[1]
-            },
-            3 => {
-                if url_without_query[0].contains("/stations/"){
-                    url_without_query[0]
-                }else{
-                    url_without_query[0].rsplitn(2, "/").collect::<Vec<&str>>()[1]
-                }
-            },
-            _ => url_without_query[0]
-        };
-        Ok(filtered)
-    }else{
-        return Err(ApiError::InternalError(format!("Invalid url split result: {}", original_url)))?;
-    }
-}
-
 fn handle_connection<DBRead,DBWrite>(
     connection_readwrite: &DBWrite,
     connection_readonly: &DBRead,
@@ -364,15 +340,7 @@ fn handle_connection<DBRead,DBWrite>(
     let registry2 = registry.clone();
     let content_type2 = content_type.clone();
     let log_ok = |req: &Request, resp: &Response, elap: std::time::Duration| {
-        let cleaned_url = clean_url(req.raw_url());
-        match cleaned_url {
-            Ok(cleaned_url) => {
-                registry2.api_calls.with_label_values(&[req.method(), cleaned_url, &resp.status_code.to_string()]).inc();
-            },
-            Err(err) => {
-                error!("Invalid url split result: {} {}", req.raw_url(), err);
-            }
-        }
+        registry2.api_calls.with_label_values(&[SERVER_ROUILLE, req.method(), &url_label(req.raw_url()), &resp.status_code.to_string()]).inc();
         registry2.content_type_requests.with_label_values(&[req.method(), &content_type2]).inc();
 
         let line = format!(r#"{} {},{:09} - [{}] "{} {}" {} {} "{}" "{}""#, remote_ip, elap.as_secs(), elap.subsec_nanos(), now, req.method(), req.raw_url(), resp.status_code, 0, referer, user_agent);
@@ -385,15 +353,7 @@ fn handle_connection<DBRead,DBWrite>(
         }
     };
     let log_err = |req: &Request, elap: std::time::Duration| {
-        let cleaned_url = clean_url(req.raw_url());
-        match cleaned_url {
-            Ok(cleaned_url) => {
-                registry2.api_calls.with_label_values(&[req.method(), cleaned_url, "500"]).inc();
-            },
-            Err(err) => {
-                error!("Invalid url split result: {} {}", req.raw_url(), err);
-            }
-        }
+        registry2.api_calls.with_label_values(&[SERVER_ROUILLE, req.method(), &url_label(req.raw_url()), "500"]).inc();
         registry2.content_type_requests.with_label_values(&[req.method(), &content_type]).inc();
 
         let line = format!(r#"{} {},{:09} - [{}] "{} {}" {}"#, remote_ip, elap.as_secs(), elap.subsec_nanos(), now, req.method(), req.raw_url(), 500);
@@ -406,7 +366,7 @@ fn handle_connection<DBRead,DBWrite>(
         }
     };
     rouille::log_custom(request, log_ok, log_err, || {
-        let timer = registry.timer.with_label_values(&[request.method()]).start_timer();
+        let timer = registry.timer.with_label_values(&[SERVER_ROUILLE, request.method()]).start_timer();
         let result = handle_cached_connection(connection_readwrite, connection_readonly, request, config, registry, cache);
         let r = match result {
             Ok(response) => add_cors(response),

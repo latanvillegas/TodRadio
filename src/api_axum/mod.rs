@@ -212,6 +212,11 @@ fn get_router(appstate: AppState) -> Router {
         .route("/{format}/{command}", any(other::endpoint_other))
         .route("/{format}/{command}/{p1}", any(other::endpoint_other))
         .route("/{format}/{command}/{p1}/{p2}", any(other::endpoint_other))
+        // A slash at the end is an empty search term or id in rouille
+        // (`/json/tags/`, `/json/stations/byname/`). Rare, so these paths
+        // are answered by the function of rouille for every endpoint.
+        .route("/{format}/{command}/", any(other::endpoint_other))
+        .route("/{format}/{command}/{p1}/", any(other::endpoint_other))
         // a known path with another method than GET or POST is not found, like in rouille
         .method_not_allowed_fallback(|| async { axum::http::StatusCode::NOT_FOUND })
         .with_state(appstate.clone())

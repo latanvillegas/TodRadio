@@ -162,6 +162,14 @@ both "wrong boolean is an error (all stations)" "/json/stations?has_extended_inf
 both "unknown list" "/json/stations/nothing"
 both "unknown list with search" "/json/stations/nothing/x"
 both "unknown format of a list" "/foo/stations/topvote"
+# a slash at the end is an empty part of the path
+for u in /json/stations/ /json/stations/topvote/ /json/stations/topvote/5/ /json/stations/byname/ /json/stations/bycountry/austria/ \
+         /json/stations/search/ /json/stations/byuuid/ /json/stations/changed/ /json/tags/ /json/tags/rock/ /json/countries/ \
+         /json/states/Austria/ /json/checks/ /json/clicks/ /json/url/ /json/vote/ /json/config/ /json/stats/ /json/ /xml/stations/lastchange/ ; do
+   both "slash at the end: $u" "$u"
+done
+both "servers (DNS lookup)" "/json/servers"
+both "servers, xml" "/xml/servers"
 
 echo "== all other endpoints, same answers as rouille"
 q "insert into StationCheckHistory(StationUuid,CheckUuid,Source,Codec,Bitrate,Hls,CheckOK,CheckTime,InsertTime,UrlCache) select StationUuid, uuid(), 'test', 'MP3', 128, 0, 1, '2026-01-02 03:04:05', '2026-01-02 03:04:05', Url from Station limit 20" >/dev/null
@@ -235,6 +243,18 @@ curl -s -o /dev/null "$O/json/vote/$U0"
 both "vote again" "/json/vote/$U0"
 both "vote again, xml" "/xml/vote/$U0"
 both "vote for an unknown station" "/json/vote/00000000-0000-0000-0000-000000000000"
+# The voter is the address in X-Forwarded-For on both servers. Behind a proxy
+# all connections come from one address, which must not be the voter.
+U10=$(python3 -c "import uuid; print(uuid.UUID(int=100010))")
+V10=$(q "select Votes from Station where StationUuid='$U10'")
+voted(){ curl -s -H "X-Forwarded-For: $2" "$1/json/vote/$U10" | python3 -c "import json,sys; print(json.load(sys.stdin)['ok'])"; }
+expect "vote on axum, first forwarded address" "$(voted $A 1.1.1.1)" "True"
+expect "vote on axum, second forwarded address" "$(voted $A 1.1.1.2)" "True"
+expect "vote on axum, second address again is rejected" "$(voted $A 1.1.1.2)" "False"
+expect "vote on rouille, address that voted on axum is rejected" "$(voted $O 1.1.1.1)" "False"
+expect "vote on rouille, third forwarded address" "$(voted $O 1.1.1.3)" "True"
+expect "vote on axum, address that voted on rouille is rejected" "$(voted $A 1.1.1.3)" "False"
+expect "three votes were counted" "$(( $(q "select Votes from Station where StationUuid='$U10'") - V10 ))" "3"
 expect "metrics" "$(curl -s -o /dev/null -w "%{http_code}" "$A/metrics")" "$(curl -s -o /dev/null -w "%{http_code}" "$O/metrics")"
 HDRS="$HDRS_ALL"
 stop

@@ -797,6 +797,43 @@
           ],
           "title": "Responses by status code / hour",
           "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "fieldConfig": {
+            "defaults": {
+              "links": []
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 24,
+            "x": 0,
+            "y": 55
+          },
+          "id": 38,
+          "options": {
+            "alertThreshold": true
+          },
+          "pluginVersion": "10.0.3",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+              },
+              "expr": "sum(rate(radio_browser_api_calls{instance=~\"$Servers\"}[5m])*3600) by (server, status_code)",
+              "legendFormat": "{{server}} {{status_code}}",
+              "refId": "A"
+            }
+          ],
+          "title": "Responses by server and status code / hour",
+          "type": "timeseries",
+          "description": "Which web server answered (rouille or axum) and with which status code. Shows the progress of the move to axum and differences between the two."
         }
       ],
       "title": "Responses",

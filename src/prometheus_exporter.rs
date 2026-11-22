@@ -6,6 +6,68 @@ use prometheus::{
 };
 use std::convert::TryInto;
 
+/// Values of the label `server`: which of the two web servers answered
+pub const SERVER_ROUILLE: &str = "rouille";
+pub const SERVER_AXUM: &str = "axum";
+
+/// Value of the label `url` for everything that is not a known endpoint
+pub const URL_OTHER: &str = "other";
+
+const URL_FORMATS: [&str; 8] = ["json", "xml", "csv", "m3u", "pls", "xspf", "ttl", "soundtouch"];
+const URL_FILES: [&str; 6] = ["metrics", "health", "ping", "favicon.ico", "robots.txt", "main.css"];
+const URL_COMMANDS: [&str; 17] = [
+    "languages", "countries", "countrycodes", "states", "codecs", "tags", "stations", "servers",
+    "stats", "checks", "clicks", "checksteps", "add", "config", "streamingservers", "vote", "url",
+];
+const URL_STATION_LISTS: [&str; 23] = [
+    "topvote", "topclick", "lastclick", "lastchange", "broken", "changed", "byurl",
+    "byserveruuid", "byuuid", "search", "byname", "bynameexact", "bycodec", "bycodecexact",
+    "bycountry", "bycountryexact", "bycountrycodeexact", "bystate", "bystateexact", "bytag",
+    "bytagexact", "bylanguage", "bylanguageexact",
+];
+const URL_SERVER_LISTS: [&str; 2] = ["byserveruuid", "bystationuuid"];
+
+/// Value of the label `url` of a request, used by rouille and axum.
+///
+/// The number of values must have an upper bound, every value is an own
+/// time series. So only the fixed part of a known endpoint is kept
+/// (`/json/stations/bycountry/austria` is `/json/stations/bycountry`,
+/// `/json/tags/rock` is `/json/tags`), everything else is `other`.
+pub fn url_label(url: &str) -> String {
+    let path = url.split('?').next().unwrap_or("");
+    if !path.starts_with('/') {
+        return URL_OTHER.to_string();
+    }
+    let mut parts = path.split('/').skip(1);
+    let first = parts.next().unwrap_or("");
+    let command = match parts.next() {
+        Some(command) => command,
+        None => {
+            return if first.is_empty() {
+                "/".to_string()
+            } else if URL_FILES.contains(&first) {
+                format!("/{}", first)
+            } else {
+                URL_OTHER.to_string()
+            };
+        }
+    };
+    if !URL_FORMATS.contains(&first) || !URL_COMMANDS.contains(&command) {
+        return URL_OTHER.to_string();
+    }
+    let lists: &[&str] = match command {
+        "stations" => &URL_STATION_LISTS,
+        "streamingservers" => &URL_SERVER_LISTS,
+        // the rest of the path is a search term or an id
+        _ => return format!("/{}/{}", first, command),
+    };
+    match parts.next() {
+        None => format!("/{}/{}", first, command),
+        Some(list) if lists.contains(&list) => format!("/{}/{}/{}", first, command, list),
+        Some(_) => URL_OTHER.to_string(),
+    }
+}
+
 #[derive(Clone)]
 pub struct RegistryLinks {
     pub registry: Registry,
@@ -30,10 +92,10 @@ pub struct RegistryLinks {
 
 pub fn create_registry(prefix: &str) -> Result<RegistryLinks> {
     // Create a Counter.
-    let timer = register_histogram_vec!("timer", "Timer for the api", &["method"])?;
+    let timer = register_histogram_vec!("timer", "Timer for the api", &["server", "method"])?;
     let api_calls = IntCounterVec::new(
         opts!("api_calls", "Calls to the api"),
-        &["method", "url", "status_code"],
+        &["server", "method", "url", "status_code"],
     )?;
     let content_type_requests = IntCounterVec::new(
         opts!("content_type_requests", "Requests counted by content-type and method"),
@@ -164,4 +226,56 @@ where
 
     // Output to the standard output.
     Ok(String::from_utf8(buffer)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn url_label_keeps_the_fixed_part_of_known_endpoints() {
+        assert_eq!(url_label("/"), "/");
+        assert_eq!(url_label("/metrics"), "/metrics");
+        assert_eq!(url_label("/favicon.ico"), "/favicon.ico");
+        assert_eq!(url_label("/json/stations"), "/json/stations");
+        assert_eq!(url_label("/json/stations?limit=10&order=name"), "/json/stations");
+        assert_eq!(url_label("/xml/stations/topvote"), "/xml/stations/topvote");
+        assert_eq!(url_label("/xml/stations/topvote/100"), "/xml/stations/topvote");
+        assert_eq!(url_label("/json/stations/topvote/"), "/json/stations/topvote");
+        assert_eq!(url_label("/json/stations/bycountry/austria"), "/json/stations/bycountry");
+        assert_eq!(url_label("/json/stations/byname/a/b/c"), "/json/stations/byname");
+        assert_eq!(url_label("/csv/stations/changed/some-uuid"), "/csv/stations/changed");
+        assert_eq!(url_label("/json/tags"), "/json/tags");
+        assert_eq!(url_label("/json/tags/rock"), "/json/tags");
+        assert_eq!(url_label("/json/states/Austria/w"), "/json/states");
+        assert_eq!(url_label("/json/url/some-uuid"), "/json/url");
+        assert_eq!(url_label("/json/vote/some-uuid"), "/json/vote");
+        assert_eq!(url_label("/m3u/url/some-uuid"), "/m3u/url");
+        assert_eq!(
+            url_label("/json/streamingservers/bystationuuid"),
+            "/json/streamingservers/bystationuuid"
+        );
+    }
+
+    #[test]
+    fn url_label_has_one_value_for_everything_else() {
+        for url in [
+            "",
+            "no-slash",
+            "/api/views",
+            "/wp-login.php",
+            "/json",
+            "/json/",
+            "/json/unknown",
+            "/foo/stations",
+            "/json/stations/",
+            "/json/stations/unknown",
+            "/json/stations/unknown/x",
+            "/json/streamingservers/unknown",
+            "/v2/json/url/some-uuid",
+            "/static/../etc/passwd",
+        ] {
+            assert_eq!(url_label(url), URL_OTHER, "{}", url);
+        }
+    }
 }

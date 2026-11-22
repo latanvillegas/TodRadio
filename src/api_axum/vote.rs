@@ -16,11 +16,8 @@ pub async fn endpoint_vote(
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
 ) -> Response<Body> {
-    let remote_ip = headers
-        .get(header::FORWARDED)
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or(&addr.ip().to_string())
-        .to_string();
+    // the same address as for every other endpoint and as in rouille
+    let remote_ip = super::other::client_ip(&headers, &addr);
 
     let station = appstate
         .db_readonly

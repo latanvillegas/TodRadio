@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * API (axum): the complete station list is written to files regularly and answered from them, with `ETag`, `304 Not Modified`, `Last-Modified`, `Cache-Control` and a gzip variant. Off by default
 * CONFIG: `list-files-dir`, `list-files-interval`, `list-files-formats` for the files of the complete station list
 * METRICS: `list_file_hits`, requests for the complete station list that were answered from a file
+* METRICS: label `server` (`rouille` or `axum`) for `api_calls` and `timer`, to see which web server answered
 * CONFIG: `cache-max-size`, max size of an answer that is stored in the cache (axum), default 1 MB
 * CONFIG: `api-max-parallel-streams`, max number of station lists that are streamed at the same time (axum), default 16
 * API: field `source` in station changes, tells what did trigger the change
@@ -21,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * WORKER: warning if a favicon set by stream headers or static update list can not be loaded
 
 ### Changed
+* METRICS: the label `url` of `api_calls` only has the fixed part of known endpoints as values, every other path is counted as `other`
+* API (axum): `vote` and the access log take the address of the client from `X-Forwarded-For` like every other endpoint, not from `Forwarded`
 * API (axum): the cache passes answers on as a stream and only stores answers up to `cache-max-size`
 * API (axum): the order of parameters does not matter for the cache anymore
 * API (axum): cached answers are stored as they are instead of json inside json. Old entries are ignored and expire
