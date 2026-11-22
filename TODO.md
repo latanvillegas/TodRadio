@@ -144,6 +144,7 @@ scripts/real-stream-test.sh
 | STATE_NL | State replace entries for the Netherlands | done, 114 entries, not rolled out |
 | STATE_GB | State replace entries for the United Kingdom | done in part, 48 entries, open decision: London and the counties that are not in the list |
 | STATE_DK | State replace entries for Denmark | done, 37 entries, not rolled out |
+| STATE_EU | State replace entries for the other 18 countries of the EU | done, 364 entries, open: Slovenia, Sofia, towns replaced by regions |
 | ISOLIST | ISO 3166-2 list of iso-codes, state by rule instead of hourly SQL | done and tested, not rolled out |
 | MISC | Smaller findings | not started |
 
@@ -3152,6 +3153,116 @@ stations with a state have a code (4 today).
 Tested like STATE_DE: every state value of the stations of GB and DK (173
 values) added by `/json/add` to a local server ends with the calculated
 state and code.
+
+---
+
+## STATE_EU: State replace entries for the other countries of the EU
+
+**Done (2026-11-22)**, 364 entries for 18 countries in
+`etc/state-replace.csv` and 3 more general ones (`internet`, `Select One`,
+`Select state`). With STATE_AT, STATE_DE, STATE_IT, STATE_FR, STATE_ES,
+STATE_PT, STATE_BE, STATE_NL and STATE_DK all 27 countries of the EU are
+done (STATE_CH and STATE_GB are no members). Made like STATE_AT, data of
+de1.api.radio-browser.info of 2026-11-22.
+
+### Numbers
+
+Stations with a state, how many of them have a valid code today, and
+after the entries and the rule for country and state (calculated):
+
+| Country | Stations | With state | Code today | Entries | Corrected | Removed | Code after | Left without |
+|---|---|---|---|---|---|---|---|---|
+| BG Bulgaria | 328 | 117 | 47 | 6 | 19 | 4 | 112 | 1 |
+| HR Croatia | 265 | 98 | 1 | 32 | 56 | 1 | 92 | 5 |
+| CY Cyprus | 61 | 12 | 0 | 3 | 10 | 0 | 12 | 0 |
+| CZ Czechia | 267 | 40 | 1 | 11 | 30 | 10 | 28 | 2 |
+| EE Estonia | 127 | 48 | 0 | 4 | 4 | 1 | 45 | 2 |
+| FI Finland | 134 | 41 | 2 | 7 | 13 | 7 | 34 | 1 |
+| GR Greece | 1902 | 1151 | 9 | 159 | 1137 | 2 | 1144 | 13 |
+| HU Hungary | 335 | 94 | 0 | 6 | 12 | 3 | 89 | 2 |
+| IE Ireland | 196 | 79 | 2 | 4 | 7 | 2 | 77 | 2 |
+| LV Latvia | 157 | 96 | 0 | 8 | 37 | 1 | 95 | 0 |
+| LT Lithuania | 113 | 52 | 0 | 3 | 8 | 0 | 52 | 0 |
+| LU Luxembourg | 31 | 9 | 0 | 5 | 6 | 0 | 9 | 0 |
+| MT Malta | 16 | 1 | 0 | 1 | 1 | 0 | 1 | 0 |
+| PL Poland | 941 | 391 | 31 | 73 | 285 | 14 | 374 | 6 |
+| RO Romania | 849 | 169 | 6 | 19 | 120 | 7 | 163 | 5 |
+| SK Slovakia | 137 | 28 | 0 | 9 | 25 | 13 | 12 | 3 |
+| SI Slovenia | 126 | 35 | 0 | 1 | 1 | 1 | 2 | 32 |
+| SE Sweden | 198 | 46 | 2 | 16 | 44 | 6 | 40 | 1 |
+
+"Corrected" includes "removed" (country names like `Poland`, `Slovakia`,
+`Czech Republic`, `Suomi`, and values that are no state).
+
+### What the list has and what was done, per country
+
+- **Greece**: the list has only the 13 regions, with transliterated names
+  (`Attikí`, `Kentrikí Makedonía`, `Kríti`, `Nótio Aigaío`), and Ágion
+  Óros. No station used such a name, all 168 values are towns, islands or
+  English names (`Athens` 191, `Thessaloniki` 121, `Heraclion` 37,
+  `Larisa` 35, `Patra` 34). Every town and island was assigned to its
+  region. **The town is lost**: `Athens` becomes `Attikí`, `Thessaloniki`
+  becomes `Kentrikí Makedonía`. This is the biggest change of all
+  countries, 1137 stations.
+- **Poland**: 16 voivodeships (`Małopolskie`, `Mazowieckie`). Towns
+  (`Krakow` 98, `Warszawa` 23, `Warsaw` 14, `Wroclaw`), names of the area
+  (`Małopolska`, `Mazowsze`, `Podkarpacie`), English (`Lesser Poland`,
+  `Upper Silesia`) and spellings without Polish letters (`Slaskie`).
+- **Romania**: 41 counties and `București`. `Bucharest` (62), `Bucuresti`
+  (16), spellings without Romanian letters (`Constanta`, `Brasov`) and
+  towns (`Timisoara` is Timiș, `Craiova` is Dolj).
+- **Croatia**: the names of the list end in `županija` (`Splitsko-dalmatinska
+  županija`), and `Grad Zagreb`. `Zagreb` (11), short forms (`Varaždinska`,
+  `ISTRA`), towns, and 14 values that are a street address.
+- **Sweden**: the names have the word `län` and the old code in brackets
+  (`Stockholms län [SE-01]`, `Skåne län [SE-12]`). No station used such a
+  name. `Stockholm` (16), `Skåne`, `Malmoe`, `Dalarna`, `Uppsala`.
+- **Czechia**: regions (`Jihočeský kraj`) and districts. `Prague` (13) and
+  `Praha` become `Praha, Hlavní město`, `Brno` becomes `Brno-město`.
+- **Latvia**: `Riga` (25), `Rīgā` and `Рига` become `Rīga`. Towns become
+  their municipality (`Talsi` is `Talsu novads`).
+- **Bulgaria**: `Sofia City` (31), `Sofia - town` and `София` become `Sofia
+  (stolitsa)` (`BG-22`, the capital).
+- **Slovakia**: 8 regions (`Bratislavský kraj`). Towns become their region.
+  13 of 28 values were the name of the country.
+- **Cyprus**: Greek names transliterated, `Nicosia` becomes `Lefkosia`,
+  `Limassol` becomes `Lemesos`.
+- **Finland**: 19 regions in Finnish. English names with the Finnish one
+  in brackets, `Tampere` (Pirkanmaa), `kuopio` (Pohjois-Savo).
+- **Hungary, Ireland, Lithuania, Luxembourg, Estonia, Malta**: nearly all
+  values were names of the list already, a few spellings and towns.
+
+### Still open
+
+- **Slovenia: 32 of 35 stations can not be corrected.** The list has the
+  212 municipalities, the stations use the statistical regions
+  (`Primorska` 14, `Osrednjeslovenska` 7, `Podravska`, `Gorenjska`), which
+  are not in the list.
+- **Bulgaria, `Sofia` (33 stations)** is a name of the list: the province
+  `BG-23`, not the capital `BG-22` (`Sofia (stolitsa)`). Most of these
+  stations will mean the city. Not changed, because a name of the list is
+  not replaced by another name. An entry `sofia -> Sofia (stolitsa)` would
+  do it.
+- **Greece, Denmark, Slovakia, Poland: the town is replaced by a bigger
+  unit**, because the list has nothing smaller. If the town is worth more
+  than a valid state, these entries should not be rolled out. A field for
+  the town does not exist.
+- **Estonia**: `Tartu`, `Võru`, `Viljandi`, `Rakvere` exist twice in the
+  list (town and rural municipality), no code is set.
+- Sweden and Czechia have names with additions (`[SE-01]`, `Praha, Hlavní
+  město`), see STATE_ES.
+- Not in the file, as before: abbreviations with 2 letters, values that
+  are right in another country (`Tripoli`, `Macedonia`, `Kiev`, `Belgrade`,
+  `belfast`), areas of several units (`Dalmatia`, `Moravia`, `Oltenia`,
+  `Transilvania`, `Häme`, `Záhorie`), and places that exist several times
+  (`Agios Nikolaos`, `Lubień`).
+- The assignment of towns to units was done from knowledge, not looked up
+  one by one. A second look by somebody who knows the country is useful,
+  most of all for Greece (159 entries).
+
+Tested like STATE_DE: every state value of the stations of the 18
+countries (549 values) added by `/json/add` to a local server ends with
+the calculated state and code.
 
 ---
 

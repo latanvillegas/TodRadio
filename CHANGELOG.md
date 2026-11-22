@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * CONFIG: `api-max-parallel-streams`, max number of station lists that are streamed at the same time (axum), default 16
 * WORKER: state replace table (`state-replace.csv`), corrects the free text of `state` when a station is added and with every check, like the tables for tags and languages. Source `state-replace` in station changes. Stations with a known ISO 3166-2 code are not changed
 * CONFIG: `replace-state-file` (`REPLACE_STATE_FILE`), path or url of the state replace table
-* DATA: first entries in `etc/state-replace.csv`, for the states of Austria, Germany, Switzerland, Italy, France, Spain, Portugal, Belgium, the Netherlands, the United Kingdom and Denmark
+* DATA: first entries in `etc/state-replace.csv`, for all countries of the EU, Switzerland and the United Kingdom
 * WORKER: if country code and state of a station match an entry of the ISO 3166-2 list, `iso_3166_2` is set, when a station is added and with every check. Source `state-code` in station changes
 * API: field `source` in station changes, tells what did trigger the change
 * API: field `replace_tables_hash` in config
