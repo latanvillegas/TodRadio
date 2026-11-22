@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * CONFIG: `api-max-parallel-streams`, max number of station lists that are streamed at the same time (axum), default 16
 * WORKER: state replace table (`state-replace.csv`), corrects the free text of `state` when a station is added and with every check, like the tables for tags and languages. Source `state-replace` in station changes. Stations with a known ISO 3166-2 code are not changed
 * CONFIG: `replace-state-file` (`REPLACE_STATE_FILE`), path or url of the state replace table
-* DATA: first entries in `etc/state-replace.csv`, for the states of Austria
+* DATA: first entries in `etc/state-replace.csv`, for the states of Austria, Germany and Switzerland
 * WORKER: if country code and state of a station match an entry of the ISO 3166-2 list, `iso_3166_2` is set, when a station is added and with every check. Source `state-code` in station changes
 * API: field `source` in station changes, tells what did trigger the change
 * API: field `replace_tables_hash` in config
@@ -47,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * DB: sources in station history renamed: INITIAL -> new, AUTO -> auto, PULL -> pull
 
 ### Fixed
+* SYNC: if several changes of one station were pulled at once, only the last one was written to the history of the pulling server
 * DOCS: default of the parameter `limit` is 1000, not 100000
 * SYNC: language codes of pulled changes were not stored
 * SYNC: a missing subdivision code did arrive as empty text on the pulling server, which could cause an extra change by the static update list
