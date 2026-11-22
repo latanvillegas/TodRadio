@@ -168,6 +168,7 @@ scripts/real-stream-test.sh
 | STATE_EU | State replace entries for the other 18 countries of the EU | done, open points settled by STATERULE |
 | STATE_US | State replace entries for the United States | done, codes and patterns are rules now (STATERULE) |
 | STATE_EUROPE | State replace entries for the other 14 countries of Europe | done, open points settled by STATERULE |
+| STATE_WORLD | State replace entries for the rest of the world (88 countries) | done, 616 entries |
 | ISOLIST | ISO 3166-2 list of iso-codes, state by rule instead of hourly SQL | done and tested, not rolled out |
 | STATERULE | The state is always a name of the list: assign or remove | done and tested, not rolled out |
 | MISC | Smaller findings | not started |
@@ -3828,12 +3829,8 @@ The biggest groups that the rule removes: Slovenia 33, then single values
 with 2 to 4 stations (`Brabant`, `Tripoli`, `Agios Nikolaos`, `Macedonia`,
 `Tijuana BN`).
 
-Countries outside of Europe and the US have no entries in the table.
-There the rule assigns what is a name or a code of the list and removes
-the rest. **Not calculated how much that is.** Before the rollout the same
-calculation should be done for the other countries, at least the big ones
-(BR, MX, CA, AU, AR, CN, IN), otherwise many right but differently written
-states are lost there.
+The countries outside of Europe and the US were done afterwards, see
+STATE_WORLD for the numbers of the whole world.
 
 ### Known wrong assignments
 
@@ -3857,13 +3854,156 @@ and Minnesota. Two stations.
 
 ### Still open
 
-- **The countries outside of Europe and the US**, see "Effect".
+- (done) The countries outside of Europe and the US, see STATE_WORLD.
 - The removed state is still in the history of the station, it can be
   looked up there.
 - The replace table is not sorted by what is still needed: entries that
   only remove a value (`Germany`, `France`) are kept, although the rule
   removes them too. They still matter for a country without entries in
   the list.
+
+---
+
+## STATE_WORLD: State replace entries for the rest of the world
+
+**Done (2026-11-22)**, 616 entries for 88 countries in
+`etc/state-replace.csv` and 1 more general one (`online`). With STATE_EU,
+STATE_EUROPE and STATE_US every country that has stations with a state
+was looked at. Made like STATE_AT, data of de1.api.radio-browser.info of
+2026-11-22, rules of STATERULE.
+
+### Why
+
+The rule removes a state that can not be assigned, in every country.
+Without entries 4023 of the 9727 stations with a state in these 137
+countries would have lost a state that is right but written differently
+(`Kiangsu`, `Dubai`, `Sao Paulo`, `Bogotá`, `Tamil Nadu`).
+
+### Numbers
+
+137 countries, 9727 stations with a state: 173 have a valid code today,
+9436 afterwards. 208 lose a state that can not be assigned, 83 are in
+countries without entries in the list and stay as they are.
+
+| Country | With state | Code today | Entries | Code after | Removed |
+|---|---|---|---|---|---|
+| CN China | 1544 | 0 | 50 | 1539 | 5 |
+| MX Mexico | 1458 | 3 | 19 | 1449 | 9 |
+| BR Brazil | 1133 | 50 | 29 | 1116 | 17 |
+| AU Australia | 1102 | 71 | 17 | 1098 | 4 |
+| CA Canada | 1018 | 3 | 10 | 1004 | 14 |
+| CO Colombia | 359 | 1 | 47 | 354 | 5 |
+| AR Argentina | 346 | 2 | 37 | 344 | 2 |
+| AE United Arab Emirates | 246 | 0 | 4 | 244 | 2 |
+| PE Peru | 193 | 1 | 14 | 189 | 4 |
+| IN India | 166 | 1 | 24 | 163 | 3 |
+| CL Chile | 158 | 0 | 50 | 154 | 4 |
+| ID Indonesia | 155 | 2 | 38 | 151 | 4 |
+| NZ New Zealand | 134 | 26 | 20 | 130 | 4 |
+| ZM Zambia | 77 | 0 | 19 | 76 | 1 |
+| ZA South Africa | 76 | 2 | 6 | 70 | 6 |
+| EC Ecuador | 72 | 1 | 6 | 72 | 0 |
+| AO Angola | 59 | 0 | 15 | 58 | 1 |
+| DO Dominican Republic | 59 | 0 | 5 | 57 | 2 |
+| PH Philippines | 59 | 1 | 11 | 57 | 2 |
+| TH Thailand | 55 | 0 | 7 | 54 | 1 |
+| VE Venezuela | 53 | 0 | 8 | 52 | 1 |
+| CI Côte d'Ivoire | 52 | 0 | 8 | 51 | 1 |
+| JP Japan | 52 | 1 | 2 | 51 | 1 |
+| BO Bolivia | 50 | 1 | 4 | 50 | 0 |
+| CM Cameroon | 50 | 0 | 13 | 48 | 2 |
+| UY Uruguay | 44 | 0 | 3 | 44 | 0 |
+| MW Malawi | 42 | 0 | 2 | 42 | 0 |
+| NG Nigeria | 41 | 1 | 5 | 40 | 1 |
+| DZ Algeria | 38 | 0 | 7 | 35 | 3 |
+| LB Lebanon | 33 | 0 | 7 | 27 | 6 |
+| KR South Korea | 30 | 0 | 7 | 30 | 0 |
+| GH Ghana | 29 | 0 | 9 | 27 | 2 |
+| PK Pakistan | 28 | 0 | 1 | 28 | 0 |
+| SA Saudi Arabia | 28 | 0 | 4 | 28 | 0 |
+| SV El Salvador | 26 | 0 | 1 | 24 | 2 |
+| EG Egypt | 25 | 0 | 1 | 25 | 0 |
+| GT Guatemala | 25 | 0 | 4 | 24 | 1 |
+| UG  | 25 | 0 | 0 | 25 | 0 |
+| 99 more countries | 587 | 6 | 102 | 406 | 98 |
+
+**The whole world** (183 countries with stations that have a state, 25047
+stations): 887 have a valid code today, 24125 afterwards, 837 lose their
+state, 85 stay without a code.
+
+### Change of the rule
+
+A part of a text may be a spelling that the replace table knows
+(`find_subdivision` in `src/rules/mod.rs`). `Torreón, Coahuila` is found
+with one entry `coahuila -> Coahuila de Zaragoza`, and `Bahía Blanca,
+Pcia. de Buenos Aires` with one for `pcia. de buenos aires`. Without it
+every town of Mexico and Argentina would need its own entry.
+
+### What the list has, for the big countries
+
+- **China**: names with the kind of the unit (`Jiangsu Sheng`, `Beijing
+  Shi`, `Nei Mongol Zizhiqu`, `Hong Kong SAR`). No station used them. Most
+  values are the old postal spelling (`Kiangsu` 119, `Shantung` 108,
+  `Hopei` 102, `Chekiang`, `Szechuan`, `Kwangtung`), some Pinyin
+  (`Zhejiang`, `Jilin`) and some Chinese characters.
+- **Mexico**: `Coahuila de Zaragoza`, `Michoacán de Ocampo`, `Veracruz de
+  Ignacio de la Llave`, `México` for the state and `Ciudad de México`.
+  `Mexico City`, `Distrito Federal` and `CDMX` become `Ciudad de México`.
+- **Brazil**: `Sao Paulo (Brazil)` (70) and `Sao Paulo` (33) without the
+  tilde, the same for `Goias`, `Parana`, `Paraiba`, `Ceara`.
+- **Colombia**: `Bogotá` (75) becomes `Distrito Capital de Bogotá`, towns
+  their department.
+- **Argentina**: `Ciudad Autónoma de Buenos Aires` and `Buenos Aires` are
+  two entries. `CABA`, `Capital Federal` and `Ciudad de Buenos Aires` are
+  the city, `Provincia de Buenos Aires` the province.
+- **United Arab Emirates**: `Dubai` (242) becomes `Dubayy`, `Abu Dhabi`
+  becomes `Abū Z̧aby`.
+- **India**: names with length marks (`Tamil Nādu`, `Mahārāshtra`,
+  `Karnātaka`, `Gujarāt`). The usual spellings without them need entries.
+- **Peru**: the names of the list are partly Quechua (`Amarumayu` for
+  Amazonas, `Apurimaq`, `Hunin` for Junín, `Lima hatun llaqta`).
+- **Israel, Saudi Arabia, Egypt, Jordan, Lebanon, Kuwait, Qatar, Oman**:
+  Arabic names in transliteration (`Tall Abīb`, `Al Quds`, `Ar Riyāḑ`,
+  `Makkah al Mukarramah`, `Al Qāhirah`, `Bayrūt`). For Israel too.
+- **South Korea**: `Seoul-teukbyeolsi`, `Busan-gwangyeoksi`, `Gyeonggi-do`.
+- **Thailand**: `Bangkok` is `Krung Thep Maha Nakhon`.
+- **Philippines**: Manila and the cities around it are `National Capital
+  Region`.
+- **Canada, Australia, New Zealand**: nearly everything was right
+  already, a few towns and `Québec` with accent.
+
+### Still open
+
+- **`Tripoli`** has no entry: it is a town in Lebanon (5 stations), Libya
+  (2) and Greece (3), and one entry can only have one target. The state of
+  these stations is removed. Same for `Villanueva` in Colombia. This is
+  the one case where the country of the station alone does not help,
+  because the text is not in the list for any of them.
+- **`Singapore` (13 stations)** is removed: the list has five districts
+  and no entry for the whole city.
+- As in Europe and the US, **the town is replaced by a bigger unit**, and
+  the name is the one of the list, which can look unfamiliar (China, the
+  Arabic speaking countries, Peru, South Korea).
+- **The assignment of towns was done from knowledge**, not looked up one
+  by one. Where it was not clear there is no entry and the state is
+  removed. A second look is useful for China, Colombia, Chile, Indonesia,
+  Zambia, Cameroon and Angola.
+- Stations with the country `UM` (United States Minor Outlying Islands)
+  have codes of US states as state (`TX`, `MN`). Wrong country of the
+  station, the state is removed.
+- 85 stations are in countries without entries in the list or have no
+  country code. Their state stays as it is.
+- New values will appear with new stations. The numbers above are a
+  snapshot. A metric for removed states (source `state-unknown`, see
+  MET-3) would show when the table needs new entries.
+
+### Tests
+
+- The independent script of the rules (see STATERULE) and the server
+  agree for every state value of all 183 countries: 4150 values added by
+  `/json/add` to a local server with the files of the repository.
+- Unit tests, `scripts/axum-stations-test.sh` (618 checks),
+  `scripts/sync-test-two-servers.sh`.
 
 ---
 

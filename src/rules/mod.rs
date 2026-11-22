@@ -463,7 +463,8 @@ fn is_code_like(text: &str) -> bool {
 /// 3. the text has parts, separated by `, ; / ( ) [ ] |` or ` - `, or ends
 ///    with a code after a space (`Boston MA`): the names and codes among
 ///    the parts are collected (`Chicago, IL`, `Noord-Holland, Amsterdam`,
-///    `Pennsylvania (Philadelphia)`). A code inside a text only counts in
+///    `Pennsylvania (Philadelphia)`). A part may also be a spelling that
+///    the state replace table knows. A code inside a text only counts in
 ///    uppercase.
 ///
 /// None if nothing fits, or if the parts name more than one entry.
@@ -507,13 +508,24 @@ pub fn find_subdivision(
         parts.clear();
     }
     for part in parts {
-        let hit = subdivision_by_name(&country, part, tables).or_else(|| {
-            if is_code_like(part) {
-                subdivision_by_short_code(&country, part, tables)
-            } else {
-                None
-            }
-        });
+        let hit = subdivision_by_name(&country, part, tables)
+            // a part may be another spelling that the replace table knows
+            // ("Torreón, Coahuila" for "Coahuila de Zaragoza")
+            .or_else(|| {
+                let replaced = replace_state(part, tables);
+                if replaced != part && !replaced.is_empty() {
+                    subdivision_by_name(&country, &replaced, tables)
+                } else {
+                    None
+                }
+            })
+            .or_else(|| {
+                if is_code_like(part) {
+                    subdivision_by_short_code(&country, part, tables)
+                } else {
+                    None
+                }
+            });
         if let Some(hit) = hit {
             if !found.contains(&hit) {
                 found.push(hit);
@@ -1197,6 +1209,9 @@ mod tests {
         assert_eq!(found("US", "New York City, New York"), code("US-NY"));
         assert_eq!(found("NL", "Noord-Holland, Amsterdam"), code("NL-NH"));
         assert_eq!(found("FR", "Chauvigny (86)"), code("FR-86"));
+        // a part can be a spelling of the replace table
+        assert_eq!(found("US", "Somewhere, Big Apple"), code("US-NY"));
+        assert_eq!(found("US", "Somewhere, nowhere"), None);
         // a code inside a text only in uppercase
         assert_eq!(found("US", "Antelope, Ca"), None);
         assert_eq!(found("US", "Radio ma"), None);

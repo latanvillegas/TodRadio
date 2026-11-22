@@ -1267,6 +1267,886 @@ from;to
 # de1.api.radio-browser.info, 2026-11-22.
 "monte carlo";"Monte-Carlo"
 
+# China (CN). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"kiangsu";"Jiangsu Sheng"
+"jiangsu";"Jiangsu Sheng"
+"shantung";"Shandong Sheng"
+"安丘市";"Shandong Sheng"
+"hopei";"Hebei Sheng"
+"河北";"Hebei Sheng"
+"honan";"Henan Sheng"
+"chekiang";"Zhejiang Sheng"
+"zhejiang";"Zhejiang Sheng"
+"szechuan";"Sichuan Sheng"
+"四川";"Sichuan Sheng"
+"sichuan";"Sichuan Sheng"
+"kwangtung";"Guangdong Sheng"
+"guangdong";"Guangdong Sheng"
+"guangzhou";"Guangdong Sheng"
+"liaoning";"Liaoning Sheng"
+"dalian";"Liaoning Sheng"
+"sinkiang";"Xinjiang Uygur Zizhiqu"
+"anhwei";"Anhui Sheng"
+"anhui";"Anhui Sheng"
+"安徽";"Anhui Sheng"
+"shansi";"Shanxi Sheng"
+"shanxi";"Shanxi Sheng"
+"kansu";"Gansu Sheng"
+"hunan";"Hunan Sheng"
+"inner mongolia";"Nei Mongol Zizhiqu"
+"hupei";"Hubei Sheng"
+"fukien";"Fujian Sheng"
+"jilin";"Jilin Sheng"
+"beijing";"Beijing Shi"
+"kiangsi";"Jiangxi Sheng"
+"shanghai";"Shanghai Shi"
+"shanghai direct administered municipality";"Shanghai Shi"
+"上海";"Shanghai Shi"
+"yunnan";"Yunnan Sheng"
+"kwangsi";"Guangxi Zhuangzu Zizhiqu"
+"amur river";"Heilongjiang Sheng"
+"黑龙江";"Heilongjiang Sheng"
+"kweichow";"Guizhou Sheng"
+"shensi";"Shaanxi Sheng"
+"hainan";"Hainan Sheng"
+"hong kong";"Hong Kong SAR"
+"ningsia";"Ningxia Huizu Zizhiqu"
+"chungking";"Chongqing Shi"
+"chongqing";"Chongqing Shi"
+"tsinghai";"Qinghai Sheng"
+"qinghai";"Qinghai Sheng"
+"tientsin";"Tianjin Shi"
+"xizang";"Xizang Zizhiqu"
+"tibet";"Xizang Zizhiqu"
+
+# United Arab Emirates (AE). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"dubai";"Dubayy"
+"dubai,";"Dubayy"
+"ras al-khaimah";"Ra’s al Khaymah"
+"abu dhabi";"Abū Z̧aby"
+
+# Mexico (MX). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"coahuila";"Coahuila de Zaragoza"
+"veracruz";"Veracruz de Ignacio de la Llave"
+"michoacán";"Michoacán de Ocampo"
+"estado de méxico";"México"
+"naucalpan";"México"
+"mexico city";"Ciudad de México"
+"distrito federal";"Ciudad de México"
+"cdmx";"Ciudad de México"
+"ciudad de mexico";"Ciudad de México"
+"ciudad de m�xico";"Ciudad de México"
+"yucatan";"Yucatán"
+"queretaro";"Querétaro"
+"guadalajara";"Jalisco"
+"mexicali";"Baja California"
+"irapuato";"Guanajuato"
+"agua prieta sonora";"Sonora"
+"culiacán, sinaloas";"Sinaloa"
+"guasavae";"Sinaloa"
+"s.l.p.";"San Luis Potosí"
+
+# Colombia (CO). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"bogotá";"Distrito Capital de Bogotá"
+"bogota d.c.";"Distrito Capital de Bogotá"
+"bogotá d.c.";"Distrito Capital de Bogotá"
+"distrito capital";"Distrito Capital de Bogotá"
+"barranquilla";"Atlántico"
+"soledad";"Atlántico"
+"medellin";"Antioquia"
+"medellín";"Antioquia"
+"valledupar";"Cesar"
+"aguachica";"Cesar"
+"astrea";"Cesar"
+"bosconia";"Cesar"
+"la paz (robles)";"Cesar"
+"la jagua de ibirico";"Cesar"
+"manizales";"Caldas"
+"pereira";"Risaralda"
+"santiago de cali- valle del cauca";"Valle del Cauca"
+"cali";"Valle del Cauca"
+"buenaventura";"Valle del Cauca"
+"riohacha";"La Guajira"
+"barrancas";"La Guajira"
+"san juan del cesar";"La Guajira"
+"la jagua del pilar";"La Guajira"
+"santa marta";"Magdalena"
+"el banco";"Magdalena"
+"armenia";"Quindío"
+"ipiales";"Nariño"
+"san josé del guaviare";"Guaviare"
+"montería";"Córdoba"
+"lorica";"Córdoba"
+"ibagué";"Tolima"
+"bucaramanga";"Santander"
+"san gil";"Santander"
+"floridablanca";"Santander"
+"popayán";"Cauca"
+"villavicencio";"Meta"
+"bolivar";"Bolívar"
+"arjona";"Bolívar"
+"cartagena";"Bolívar"
+"tunja";"Boyacá"
+"guacheta";"Cundinamarca"
+"pasca cundinamarca";"Cundinamarca"
+"colombia cundinamarca";"Cundinamarca"
+"fusagasuga";"Cundinamarca"
+"yopal";"Casanare"
+"cucuta";"Norte de Santander"
+"sincelejo";"Sucre"
+
+# Brazil (BR). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"sao paulo (brazil)";"São Paulo"
+"sao paulo";"São Paulo"
+"state of são paulo";"São Paulo"
+"s�o paulo";"São Paulo"
+"são paulo braszil";"São Paulo"
+"sorocaba";"São Paulo"
+"atibaia";"São Paulo"
+"goias";"Goiás"
+"parana";"Paraná"
+"curitiba";"Paraná"
+"curitiba paraná";"Paraná"
+"cerro azul paraná";"Paraná"
+"paraiba";"Paraíba"
+"cajazeiras";"Paraíba"
+"minas gerais brasil";"Minas Gerais"
+"belo horizonte";"Minas Gerais"
+"brasília";"Distrito Federal"
+"ceara";"Ceará"
+"fortaleza";"Ceará"
+"porto alegre";"Rio Grande do Sul"
+"caxias do sul";"Rio Grande do Sul"
+"recife";"Pernambuco"
+"piaui";"Piauí"
+"resende";"Rio de Janeiro"
+"tocantis";"Tocantins"
+"manaus";"Amazonas"
+"para";"Pará"
+"rondonópolis";"Mato Grosso"
+"barreiras";"Bahia"
+
+# Argentina (AR). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"ciudad autonoma de buenos aires";"Ciudad Autónoma de Buenos Aires"
+"ciudad de buenos aires";"Ciudad Autónoma de Buenos Aires"
+"buenos aires caba";"Ciudad Autónoma de Buenos Aires"
+"caba";"Ciudad Autónoma de Buenos Aires"
+"capitál federal";"Ciudad Autónoma de Buenos Aires"
+"capital federal";"Ciudad Autónoma de Buenos Aires"
+"buenos aires capital federal";"Ciudad Autónoma de Buenos Aires"
+"provincia de buenos aires";"Buenos Aires"
+"pcia. de buenos aires";"Buenos Aires"
+"pcia. buenos aires";"Buenos Aires"
+"pcia.de buenos aires";"Buenos Aires"
+"bahía blanca";"Buenos Aires"
+"mar del plata";"Buenos Aires"
+"la plata";"Buenos Aires"
+"buenos aires. quilmes";"Buenos Aires"
+"quilmes";"Buenos Aires"
+"olavarria";"Buenos Aires"
+"buenos air";"Buenos Aires"
+"rosario";"Santa Fe"
+"santa fe ar";"Santa Fe"
+"provincia de chubut";"Chubut"
+"rio negro";"Río Negro"
+"general roca";"Río Negro"
+"bariloche. rio negro";"Río Negro"
+"allen";"Río Negro"
+"san salvador de jujuy";"Jujuy"
+"provincia de neuquen";"Neuquén"
+"provincia de santa cruz";"Santa Cruz"
+"san francisco córdoba";"Córdoba"
+"río cuarto";"Córdoba"
+"cordoba";"Córdoba"
+"provincia de córdoba";"Córdoba"
+"provincia de tierra del fuego";"Tierra del Fuego"
+"tucuman";"Tucumán"
+"provincia de la pampa";"La Pampa"
+"eduardo castex la pampa";"La Pampa"
+"goya";"Corrientes"
+
+# Chile (CL). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"santiago";"Región Metropolitana de Santiago"
+"región metropolitana";"Región Metropolitana de Santiago"
+"santiago de chile";"Región Metropolitana de Santiago"
+"metropolitana de santiago";"Región Metropolitana de Santiago"
+"melipilla";"Región Metropolitana de Santiago"
+"maipu";"Región Metropolitana de Santiago"
+"curacavi";"Región Metropolitana de Santiago"
+"concepción";"Biobío"
+"concepcion";"Biobío"
+"los ángeles";"Biobío"
+"coronel";"Biobío"
+"lota";"Biobío"
+"santa juana";"Biobío"
+"cañete";"Biobío"
+"laja";"Biobío"
+"región del maule";"Maule"
+"talca";"Maule"
+"villa alegre";"Maule"
+"linares,";"Maule"
+"curicó";"Maule"
+"curico";"Maule"
+"valdivia";"Los Ríos"
+"los rios";"Los Ríos"
+"quillota";"Valparaíso"
+"san felipe";"Valparaíso"
+"viña del mar";"Valparaíso"
+"san antonio";"Valparaíso"
+"valparaiso";"Valparaíso"
+"tarapaca";"Tarapacá"
+"iquique";"Tarapacá"
+"chillán";"Ñuble"
+"bulnes";"Ñuble"
+"el carmen";"Ñuble"
+"san carlos";"Ñuble"
+"san ignacio";"Ñuble"
+"aysén";"Aisén del General Carlos Ibañez del Campo"
+"arica";"Arica y Parinacota"
+"araucanía";"La Araucanía"
+"lautaro";"La Araucanía"
+"pucón";"La Araucanía"
+"rancagua";"Libertador General Bernardo O'Higgins"
+"ohiggins";"Libertador General Bernardo O'Higgins"
+"santa cruz";"Libertador General Bernardo O'Higgins"
+"punta arenas";"Magallanes"
+"los vilos";"Coquimbo"
+"ovalle";"Coquimbo"
+"ancud";"Los Lagos"
+"castro";"Los Lagos"
+"tocopilla";"Antofagasta"
+"huasco -freirina";"Atacama"
+
+# Peru (PE). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"lima peru";"Lima"
+"barranca";"Lima"
+"amazonas";"Amarumayu"
+"jumbilla,gombora.amazonas";"Amarumayu"
+"apurimac";"Apurimaq"
+"abancay";"Apurimaq"
+"trujillo";"La Libertad"
+"chepen";"La Libertad"
+"junin";"Hunin"
+"junín";"Hunin"
+"puno province";"Puno"
+"chimbote";"Ancash"
+"san martín";"San Martin"
+"huanuco";"Huánuco"
+
+# Venezuela (VE). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"caracas";"Distrito Capital"
+"estado lara";"Lara"
+"estado miranda";"Miranda"
+"merida";"Mérida"
+"monagaz";"Monagas"
+"maturín, monagas.";"Monagas"
+"puerto la cruz -barcelona";"Anzoátegui"
+"maraibo- zulia";"Zulia"
+
+# Ecuador (EC). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"quito";"Pichincha"
+"guayaquil";"Guayas"
+"cuenca";"Azuay"
+"ibarra";"Imbabura"
+"quevedo";"Los Ríos"
+"machala";"El Oro"
+
+# India (IN). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"tamil nadu";"Tamil Nādu"
+"tamilnadu";"Tamil Nādu"
+"chennai";"Tamil Nādu"
+"maharashtra";"Mahārāshtra"
+"mumbai";"Mahārāshtra"
+"telangana";"Telangāna"
+"hyderabad";"Telangāna"
+"new delhi";"Delhi"
+"karnataka";"Karnātaka"
+"gujarat";"Gujarāt"
+"bihar";"Bihār"
+"siwan";"Bihār"
+"rajasthan";"Rājasthān"
+"jammu and kashmir";"Jammu and Kashmīr"
+"kolkata";"West Bengal"
+"jharkhand";"Jhārkhand"
+"guntur";"Andhra Pradesh"
+"kerakla";"Kerala"
+"haryana";"Haryāna"
+"uttrakhand";"Uttarākhand"
+"uttarakhand";"Uttarākhand"
+"chhattishgarh";"Chhattīsgarh"
+"chhattisgarh";"Chhattīsgarh"
+"muzaffarnagar";"Uttar Pradesh"
+
+# Indonesia (ID). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"jakarta";"Jakarta Raya"
+"dki jakarta";"Jakarta Raya"
+"bandung";"Jawa Barat"
+"bekasi";"Jawa Barat"
+"west java";"Jawa Barat"
+"surabaya";"Jawa Timur"
+"blitar";"Jawa Timur"
+"kediri";"Jawa Timur"
+"ngawi";"Jawa Timur"
+"lumajang";"Jawa Timur"
+"malang";"Jawa Timur"
+"banyuwangi";"Jawa Timur"
+"magetan";"Jawa Timur"
+"east java";"Jawa Timur"
+"solo";"Jawa Tengah"
+"surakarta";"Jawa Tengah"
+"semarang";"Jawa Tengah"
+"tegal";"Jawa Tengah"
+"purwokerto";"Jawa Tengah"
+"kebumen";"Jawa Tengah"
+"klaten";"Jawa Tengah"
+"salatiga";"Jawa Tengah"
+"central java";"Jawa Tengah"
+"west sumatra";"Sumatera Barat"
+"balikpapan";"Kalimantan Timur"
+"kepulauan bangka-belitung";"Kepulauan Bangka Belitung"
+"palembang";"Sumatera Selatan"
+"sanden, yk";"Yogyakarta"
+"wonosari";"Yogyakarta"
+"daerah istimewa yogyakarta";"Yogyakarta"
+"ꦗꦺꦴꦒ꧀ꦗꦏꦂꦠ";"Yogyakarta"
+"makassar";"Sulawesi Selatan"
+"parepare";"Sulawesi Selatan"
+"north sumatera";"Sumatera Utara"
+"east nusa tenggara";"Nusa Tenggara Timur"
+"kupang";"Nusa Tenggara Timur"
+"banjarmasin";"Kalimantan Selatan"
+"tangerang";"Banten"
+
+# Canada (CA). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"toronto";"Ontario"
+"peterborough";"Ontario"
+"newfoundland";"Newfoundland and Labrador"
+"montreal";"Quebec"
+"québec";"Quebec"
+"qubece";"Quebec"
+"qu�bec";"Quebec"
+"yukon territory";"Yukon"
+"vinnipeq";"Manitoba"
+"calgary";"Alberta"
+
+# Australia (AU). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"queensland townsville";"Queensland"
+"queensland brisbane";"Queensland"
+"queensland rockhampton";"Queensland"
+"mount isa queensland";"Queensland"
+"longreach queensland";"Queensland"
+"cairns queensland";"Queensland"
+"biloela queensland";"Queensland"
+"bowen queensland";"Queensland"
+"cairns";"Queensland"
+"brisbane";"Queensland"
+"melbourne";"Victoria"
+"gippsland";"Victoria"
+"nsw south east coast";"New South Wales"
+"nsw bega bay";"New South Wales"
+"sydney";"New South Wales"
+"braidwood";"New South Wales"
+"perth";"Western Australia"
+
+# New Zealand (NZ). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"christchurch";"Canterbury"
+"south canterbury";"Canterbury"
+"central otago";"Otago"
+"dunedin";"Otago"
+"southern lakes";"Otago"
+"hamilton";"Waikato"
+"raglan hamilton";"Waikato"
+"coromandel";"Waikato"
+"taupo";"Waikato"
+"wellington";"Greater Wellington"
+"kapiti coast";"Greater Wellington"
+"wairarapa";"Greater Wellington"
+"paekakariki";"Greater Wellington"
+"palmerston north";"Manawatū-Whanganui"
+"wanganui";"Manawatū-Whanganui"
+"manawatu";"Manawatū-Whanganui"
+"tauranga";"Bay of Plenty"
+"rotorua";"Bay of Plenty"
+"waihi beach";"Bay of Plenty"
+"hawkes bay";"Hawke's Bay"
+
+# South Africa (ZA). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"pretoria";"Gauteng"
+"johannesburg";"Gauteng"
+"cape town";"Western Cape"
+"somerset west";"Western Cape"
+"north west";"North-West"
+"limpopo province";"Limpopo"
+
+# Thailand (TH). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"bangkok";"Krung Thep Maha Nakhon"
+"กรุงเทพมหานคร";"Krung Thep Maha Nakhon"
+"pattaya";"Phatthaya"
+"buriram บุรีรัมย์";"Buri Ram"
+"chum phon";"Chumphon"
+"khonkaen";"Khon Kaen"
+"samui";"Surat Thani"
+
+# Philippines (PH). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"quezon city";"National Capital Region"
+"manila";"National Capital Region"
+"pasay city";"National Capital Region"
+"ncr";"National Capital Region"
+"pasig city";"National Capital Region"
+"mandaluyong city";"National Capital Region"
+"metro manila";"National Capital Region"
+"cebu city";"Cebu"
+"boracay";"Aklan"
+"baguio city";"Benguet"
+"davao city";"Davao del Sur"
+
+# South Korea (KR). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"seoul";"Seoul-teukbyeolsi"
+"cheongju";"Chungcheongbuk-do"
+"jeju";"Jeju-teukbyeoljachido"
+"jeonju";"Jeollabuk-do"
+"gyeonggi";"Gyeonggi-do"
+"incheon";"Incheon-gwangyeoksi"
+"ulsan";"Ulsan-gwangyeoksi"
+
+# Saudi Arabia (SA). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"riyadh";"Ar Riyāḑ"
+"mecca";"Makkah al Mukarramah"
+"jeddah";"Makkah al Mukarramah"
+"dammam";"Ash Sharqīyah"
+
+# Lebanon (LB). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"beirut";"Bayrūt"
+"jounieh";"Jabal Lubnān"
+"byblos";"Jabal Lubnān"
+"mansourieh";"Jabal Lubnān"
+"tyre";"Al Janūb"
+"zahle";"Al Biqā‘"
+"cheikh taba";"Aakkâr"
+
+# Jordan (JO). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"amman";"Al ‘A̅şimah"
+"tafilah";"Aţ Ţafīlah"
+
+# Singapore (SG). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"toa payoh";"Central Singapore"
+
+# Israel (IL). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"tel aviv";"Tall Abīb"
+"jerusalem";"Al Quds"
+"jerusalém";"Al Quds"
+"dimona";"Al Janūbī"
+"central";"Al Awsaţ"
+"center";"Al Awsaţ"
+
+# Malaysia (MY). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"kuala lumpur";"Wilayah Persekutuan Kuala Lumpur"
+"johor bahru";"Johor"
+
+# Cameroon (CM). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"yaoundé";"Centre"
+"obala";"Centre"
+"bafia";"Centre"
+"douala";"Littoral"
+"bamenda";"North-West"
+"buea";"South-West"
+"limbé";"South-West"
+"southwest";"South-West"
+"bangem";"South-West"
+"ouest";"West"
+"bangang";"West"
+"kribi";"South"
+"ebolowa";"South"
+
+# Zambia (ZM). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"mufulira";"Copperbelt"
+"kitwe";"Copperbelt"
+"ndola";"Copperbelt"
+"luanshya";"Copperbelt"
+"chingola";"Copperbelt"
+"kalulushi";"Copperbelt"
+"mpongwe";"Copperbelt"
+"kabwe";"Central"
+"chibombo";"Central"
+"chipata";"Eastern"
+"lundazi";"Eastern"
+"katete";"Eastern"
+"choma";"Southern"
+"chikuni";"Southern"
+"mansa";"Luapula"
+"kasama";"Northern"
+"mongu";"Western"
+"mwandi";"Western"
+"chinsali";"Muchinga"
+
+# Ghana (GH). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"accra";"Greater Accra"
+"ashanti region";"Ashanti"
+"kumasi";"Ashanti"
+"cape coast";"Central"
+"central region";"Central"
+"eastern region";"Eastern"
+"western region";"Western"
+"tarkwa";"Western"
+"berekum, brong-ahafo";"Bono"
+
+# Egypt (EG). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"cairo";"Al Qāhirah"
+
+# Angola (AO). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"lubango";"Huíla"
+"talatona";"Luanda"
+"viana";"Luanda"
+"belas";"Luanda"
+"cazenga";"Luanda"
+"cuíto";"Bié"
+"menongue";"Cuando Cubango"
+"n'dalatando";"Cuanza-Norte"
+"caxito";"Bengo"
+"lobito";"Benguela"
+"ondjiva";"Cunene"
+"dundo";"Lunda-Norte"
+"saurimo";"Lunda-Sul"
+"malanje";"Malange"
+"moçâmedes";"Namibe"
+
+# Haiti (HT). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"port-au-prince";"Ouest"
+"croix-des-bouquets";"Ouest"
+"jacmel";"Sud-Est"
+
+# Guatemala (GT). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"ciudad de guatemala";"Guatemala"
+"guatemala city";"Guatemala"
+"chimaltenango, guatemala";"Chimaltenango"
+"sumpango";"Sacatepéquez"
+
+# Côte d'Ivoire (CI). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"bouaké";"Vallée du Bandama"
+"san-pédro";"Bas-Sassandra"
+"daloa";"Sassandra-Marahoué"
+"odienné";"Denguélé"
+"bangolo";"Montagnes"
+"korhogo";"Savanes"
+"sikensi";"Lagunes"
+"lagune";"Lagunes"
+
+# Nigeria (NG). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"akwa ibom state";"Akwa Ibom"
+"ibadan";"Oyo"
+"ogun state";"Ogun"
+"edo state";"Edo"
+"abuja";"Abuja Federal Capital Territory"
+
+# Dominican Republic (DO). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"santiago de los caballeros";"Santiago"
+"santo domingo este";"Santo Domingo"
+"salcedo";"Hermanas Mirabal"
+"valderde";"Valverde"
+"villa isabela pueto plata";"Puerto Plata"
+
+# Paraguay (PY). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"asuncion";"Asunción"
+"alto parana";"Alto Paraná"
+"san pedro paraguay";"San Pedro"
+"lambare paraguay";"Central"
+
+# Jamaica (JM). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"st ann jamaica";"Saint Ann"
+"ocho rios, st. ann";"Saint Ann"
+"st catherine";"Saint Catherine"
+"mandeville, middlesex county";"Manchester"
+
+# Algeria (DZ). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"tizi-ouzou";"Tizi Ouzou"
+"annaba عنابة";"Annaba"
+"batna باتنة";"Batna"
+"béchar بشار";"Béchar"
+"bejaïa بجاية";"Béjaïa"
+"biskra بسكرة";"Biskra"
+"blida البليدة";"Blida"
+
+# Costa Rica (CR). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"san jose";"San José"
+
+# Barbados (BB). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"bridgetown";"Saint Michael"
+"st. michael";"Saint Michael"
+"st michael";"Saint Michael"
+"river road, st micheal, bridgetown";"Saint Michael"
+"the pine";"Saint Michael"
+
+# Kazakhstan (KZ). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"karaganda";"Karagandinskaja oblast'"
+"aqtobe";"Aktjubinskaja oblast'"
+"pawlodar";"Pavlodar oblysy"
+"semey";"Abajskaja oblast’"
+
+# Kuwait (KW). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"kuwait city";"Al ‘Āşimah"
+
+# Bolivia (BO). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"santa cruz de la sierra";"Santa Cruz"
+"sucre";"Chuquisaca"
+"el alto";"La Paz"
+"cochabamba-cliza";"Cochabamba"
+
+# Afghanistan (AF). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"kabul";"Kābul"
+"kabol";"Kābul"
+"kandahar";"Kandahār"
+"herat";"Herāt"
+"samangan";"Samangān"
+
+# Kenya (KE). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"nairobi";"Nairobi City"
+
+# Japan (JP). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"hokaido";"Hokkaido"
+"kobe";"Hyogo"
+
+# Qatar (QA). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"doha qatar";"Ad Dawḩah"
+"doha";"Ad Dawḩah"
+
+# Vietnam (VN). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"hanoi";"Hà Nội"
+"hai phong";"Hải Phòng"
+
+# Iran (IR). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"tehran";"Tehrān"
+"gachsaran";"Kohgīlūyeh va Bowyer Aḩmad"
+
+# Honduras (HN). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"tegucigalpa";"Francisco Morazán"
+"tegus";"Francisco Morazán"
+"francisco morazan";"Francisco Morazán"
+"san pedro sula";"Cortés"
+
+# Zimbabwe (ZW). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"victoria falls";"Matabeleland North"
+"mutare";"Manicaland"
+"kariba";"Mashonaland West"
+"chinhoyi";"Mashonaland West"
+"beitbridge";"Matabeleland South"
+
+# Saint Vincent and the Grenadines (VC). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"kingstown";"Saint George"
+"lower questelles";"Saint George"
+
+# Syria (SY). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"damascus";"Dimashq"
+"suwayda";"As Suwaydā'"
+"aleppo";"Ḩalab"
+
+# Namibia (NA). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"khomas region";"Khomas"
+"windhoek";"Khomas"
+
+# Libya (LY). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"benghazi";"Banghāzī"
+"sabratha";"Az Zāwiyah"
+
+# Uruguay (UY). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"montevidei";"Montevideo"
+"centro, cordón, ciudad vieja";"Montevideo"
+"vergara";"Treinta y Tres"
+
+# Tunisia (TN). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"tunis تونس";"Tunis"
+
+# Panama (PA). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"panama";"Panamá"
+
+# Oman (OM). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"muscat";"Masqaţ"
+
+# Nepal (NP). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"birgunj";"Madhesh"
+"sudurpaschim";"Sudurpashchim"
+"kathmandu";"Bagmati"
+"butwal";"Lumbini"
+
+# Nicaragua (NI). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"esteli";"Estelí"
+
+# Morocco (MA). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"tangier";"Tanger-Assilah"
+
+# Iraq (IQ). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"baghdad";"Baghdād"
+"karbala";"Karbalā’"
+
+# Guyana (GY). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"georgetown";"Demerara-Mahaica"
+
+# Cuba (CU). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"havana";"La Habana"
+"guantanamo bay";"Guantánamo"
+"santa cruz del norte. mayabeque. cuba";"Mayabeque"
+
+# Bangladesh (BD). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"dhaka district";"Dhaka"
+
+# Kyrgyzstan (KG). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"bishkek";"Bishkek Shaary"
+
+# Cambodia (KH). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"siem reap";"Siem Reab"
+
+# North Korea (KP). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"pyongyang";"P'yǒngyang"
+
+# Rwanda (RW). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"kigali";"City of Kigali"
+
+# Saint Lucia (LC). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"soufriere";"Soufrière"
+
+# Grenada (GD). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"st. george's";"Saint George"
+"st. john's";"Saint John"
+
+# Papua New Guinea (PG). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"national capital district";"National Capital District (Port Moresby)"
+
+# Togo (TG). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"maritime";"Maritime (Région)"
+
+# Tonga (TO). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"nuku'alofa";"Tongatapu"
+
+# Dominica (DM). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"roseau";"Saint George"
+
+# Malawi (MW). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"limbe";"Blantyre"
+"mzuzu";"Mzimba"
+
+# Mozambique (MZ). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"lichinga";"Niassa"
+"beira";"Sofala"
+
+# Madagascar (MG). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"vakinakaratra";"Antananarivo"
+
+# Taiwan (TW). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"桃園市";"Taoyuan"
+"屏東";"Pingtung"
+
+# Yemen (YE). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"sana'a";"Şanʻā’"
+"aden governorate";"‘Adan"
+
+# Sierra Leone (SL). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"moyamba";"Southern"
+
+# Sudan (SD). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"atbara";"River Nile"
+
+# El Salvador (SV). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"metapan";"Santa Ana"
+
+# Congo (Kinshasa) (CD). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"kasai";"Kasaï"
+
+# Burundi (BI). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"bujumbula";"Bujumbura Mairie"
+
+# Pakistan (PK). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"kpk";"Khyber Pakhtunkhwa"
+
+# Trinidad and Tobago (TT). From the values of all stations with this countrycode on
+# de1.api.radio-browser.info, 2026-11-22.
+"petit valley";"Diego Martin"
+
 # Values that are no state in any country
 "europe";""
 "web";""
@@ -1287,3 +2167,4 @@ from;to
 "web radyo";""
 "choose one...";""
 "- none -";""
+"online";""
