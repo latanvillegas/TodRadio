@@ -138,6 +138,8 @@ scripts/real-stream-test.sh
 | STATE_CH | State replace entries for Switzerland | done, 21 entries, not rolled out |
 | STATE_IT | State replace entries for Italy | done, 34 entries, not rolled out |
 | STATE_FR | State replace entries for France | done, 60 entries and 6 general ones, not rolled out |
+| STATE_ES | State replace entries for Spain | done, 77 entries, open: names with additions, double names |
+| STATE_PT | State replace entries for Portugal | done, 16 entries, not rolled out |
 | ISOLIST | ISO 3166-2 list of iso-codes, state by rule instead of hourly SQL | done and tested, not rolled out |
 | MISC | Smaller findings | not started |
 
@@ -2803,6 +2805,119 @@ with a code get the name of the list for it.
 - `Lyon` becomes `Métropole de Lyon` (`FR-69M`), not `Rhône`.
 
 Tested like STATE_DE: every state value of the stations of IT and FR (207
+values) added by `/json/add` to a local server ends with the calculated
+state and code.
+
+---
+
+## STATE_ES: State replace entries for Spain
+
+**Done (2026-11-22)**, 77 entries in `etc/state-replace.csv` and 3 more
+general ones (`World`, `USA`, `Music`). Made like STATE_AT. **Read "Still
+open" first, Spain shows two weaknesses of the list.**
+
+### Data
+
+All stations with `countrycode=ES` of de1.api.radio-browser.info on
+2026-11-22: 1222 stations, 568 without a state, 10 with a code, 127
+different values.
+
+The list has two levels: 17 autonomous communities and 50 provinces, plus
+Ceuta and Melilla. The names of `iso-codes` for Spain have additions:
+
+- a second name in brackets: `Catalunya [Cataluña]`, `Barcelona
+  [Barcelona]`, `Galicia [Galicia]`, `Girona [Gerona]`, `A Coruña [La
+  Coruña]`, `Illes Balears [Islas Baleares]`
+- a footnote sign: `Alacant*`, `Castelló*`, `Araba*`, `Nafarroa*`,
+  `Nafarroako Foru Komunitatea*`
+- turned around: `Madrid, Comunidad de`, `Murcia, Región de`,
+  `Valenciana, Comunidad`, `Asturias, Principado de`
+- `ES-PV` (País Vasco) is `Euskal Herria`
+
+They are taken as they are (decision of the maintainer, see ISOLIST).
+
+### Entries, by kind
+
+| Kind | Examples | To |
+|---|---|---|
+| Usual name, list has an addition | `Barcelona` (44), `Catalunya` (20), `Galicia` (18), `Alicante` (12), `Girona` (10), `A Coruña`, `Lleida`, `Ourense`, `Castellón`, `Araba` | name of the list |
+| Other languages and spellings | `Catalonia` (12), `Cataluña`, `Canary Islands`, `Islas Canarias` (12), `País Valencià` (9), `Comunidad de Madrid` (23), `Región de Murcia` (11), `Basque Country`, `País Vasco`, `Euskadi`, `Vizcaya`, `Andalucia` | name of the list |
+| Islands | `Ibiza` (18), `Mallorca`, `Menorca`, `Formentera`, `Islas Baleares` (Illes Balears), `Tenerife`, `la gomera` (Santa Cruz de Tenerife), `Gran Canaria`, `Lanzarote` (Las Palmas) | province or community of the island |
+| A city or an area alone | `Marbella`, `Costa del Sol` (Málaga), `Bilbao` (Bizkaia), `Terrassa` (Barcelona), `Terres de l'Ebre` (Tarragona), `Sagunto` (Valencia), `JEREZ` (Cádiz), `Avilés` (Asturias) | its province |
+| The country and general | `Spain` (10), `World`, `USA`, `Music` | (empty) |
+
+### Effect
+
+Calculated with the 1222 stations: 351 stations are corrected by the
+table (13 of them lose an invalid state), 547 get a code. Afterwards 556
+of the 643 stations with a state have a code (9 today).
+
+### Still open
+
+- **87 stations get a right name but no code.** 77 of them because the
+  name exists twice in the list, for the community and for its only
+  province: `Illes Balears [Islas Baleares]` (`ES-IB` and `ES-PM`, 45
+  stations) and `Cantabria` (`ES-CB` and `ES-S`, 32 stations), also
+  `La Rioja`. The rules set no code for a name that is not unique. In the
+  whole list 23 of the 36 double names are such pairs of an entry and its
+  parent. Proposal: the generator script writes which one to take (the
+  parent), so the rule can decide. Not done.
+- **The names with additions are what users see** in the field `state`
+  (`Barcelona [Barcelona]`, `Alacant*`). If that is not wanted, the
+  generator script could clean the names (drop the footnote sign and the
+  part in brackets). 54 names of the list have brackets (SE 21, GB 19, ES
+  12), 5 a footnote sign (all ES). Then most entries of the first kind in
+  the table above would not be needed. Decision of the maintainer.
+- `Madrid` (77) is the province `ES-M`, `Comunidad de Madrid` the
+  community `ES-MD`. `Asturias` is the province `ES-O`.
+- Not in the file: `Santander` and `Santiago` (right in Colombia and
+  Chile), `Medellin`, `tokyo`, `Bavaria` (wrong country), `Ca`, `SP`, `mad`.
+
+---
+
+## STATE_PT: State replace entries for Portugal
+
+**Done (2026-11-22)**, 16 entries in `etc/state-replace.csv`.
+
+### Data
+
+All stations with `countrycode=PT` of de1.api.radio-browser.info on
+2026-11-22: 330 stations, 146 without a state, 2 with a code, 42 different
+values.
+
+The list has the 18 districts in Portuguese (`Lisboa`, `Porto`, `Évora`)
+and the two autonomous regions as `Região Autónoma dos Açores` and
+`Região Autónoma da Madeira`.
+
+### Entries
+
+| From | To |
+|---|---|
+| lisbon (35), estoril, cascais, amadora, colares | Lisboa |
+| madeira (15) | Região Autónoma da Madeira |
+| azores (4) | Região Autónoma dos Açores |
+| seixal | Setúbal |
+| albufeira, almancil | Faro |
+| barcelos | Braga |
+| lamego | Viseu |
+| marco de canaveses | Porto |
+| penamacor | Castelo Branco |
+| pombal | Leiria |
+| portugal (3) | (empty) |
+
+### Effect
+
+Calculated with the 330 stations: 71 stations are corrected by the table
+(3 of them lose an invalid state), 172 get a code. Afterwards 173 of the
+181 stations with a state have a code (1 today).
+
+### Not in the file (8 stations)
+
+`Alentejo` and `Estremadura` (areas of several districts), `Brag` (Braga
+or Bragança), `Pampilhosa` (two places), `Goiás`, `Parana`, `SP` (Brazil)
+and `Slough, Windsor, Maidenhead, Heathrow` (wrong country).
+
+Tested like STATE_DE: every state value of the stations of ES and PT (169
 values) added by `/json/add` to a local server ends with the calculated
 state and code.
 
