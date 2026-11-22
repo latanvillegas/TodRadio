@@ -2,6 +2,7 @@ mod builtin;
 mod memcached;
 mod redis;
 
+use crate::config::CacheType;
 use std::sync::Arc;
 use std::sync::Mutex;
 
@@ -10,6 +11,17 @@ pub enum GenericCacheType {
     BuiltIn,
     Redis,
     Memcached,
+}
+
+impl From<CacheType> for GenericCacheType {
+    fn from(cache_type: CacheType) -> Self {
+        match cache_type {
+            CacheType::None => GenericCacheType::None,
+            CacheType::BuiltIn => GenericCacheType::BuiltIn,
+            CacheType::Redis => GenericCacheType::Redis,
+            CacheType::Memcached => GenericCacheType::Memcached,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
