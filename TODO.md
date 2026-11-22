@@ -133,6 +133,7 @@ scripts/real-stream-test.sh
 | CS | Change source and sync fix | done and tested, not merged |
 | NORM | Normalize stations when they are added | done |
 | V | Votes with time window | decided, not started |
+| CLICKS | Local click numbers instead of the sync of single clicks | proposal after an idea of the maintainer, not decided, do it together with V |
 | FAV | Favourite lists across devices | decided, not started |
 | CTRY | Remove country name column | decided, not started |
 | CHK | Explain why a station is marked as broken | proposal, not decided |
@@ -171,7 +172,8 @@ scripts/real-stream-test.sh
 | STATERULE | The state is always a name of the list: assign or remove | done and tested, not rolled out |
 | MISC | Smaller findings | not started |
 
-Suggested order: finish CS, then V, then FAV. CTRY, DOC, MET and BAK are independent.
+Suggested order: finish CS, then V (together with CLICKS, they share the
+endpoint and the table of V-3), then FAV. CTRY, DOC, MET and BAK are independent.
 MET-0 and MET-1 are small and useful early.
 
 ---
@@ -466,6 +468,8 @@ route to axum (it listens on `listen_port + 1`)? Not visible in this repo.
 - Only sum values from trusted servers (today: all configured pull servers).
 - Remove `sync_votes` and the full station list pull that only exists for it
   (`src/pull/mod.rs`, comment "we need it to keep votes in sync").
+- The same endpoint and the same table are meant to carry the local click
+  numbers too, see CLICKS. Plan them together.
 
 ### V-4: Docs
 
@@ -479,6 +483,118 @@ are hints for popularity, not verified voting results.
   in an own column. Not answered yet.
 - IP hashes are kept for the whole window (today IPs are kept 24 hours). The
   maintainer accepted 90 days as configurable default, mention it in the docs.
+
+---
+
+## CLICKS: Local click numbers instead of the sync of single clicks
+
+**Proposal after an idea of the maintainer (2026-11-22), not decided in
+detail.** Ask about the points under "Open decisions" before implementing.
+No code yet.
+
+### Idea of the maintainer
+
+Is the sync of clicks still needed? Or should it work like the votes (V):
+every server exports a field with its local clicks, every server fetches
+that from all others and adds the numbers up.
+
+### What exists
+
+- A click (`/{format}/url/{uuid}`) writes a row into `StationClick` with
+  the IP (`increase_clicks` in `src/db/db_mysql/mod.rs`). The same IP
+  counts for the same station only once within `click-valid-timeout`
+  (default 1 day). After that time the IP of the row is removed
+  (`remove_unused_ip_infos_from_stationclicks`), after `clicks-timeout`
+  (default 5 days) the row (`delete_old_clicks`).
+- The cleanup calculates three values per station from these rows
+  (`update_stations_clickcount`):
+  - `clickcount`: number of stored clicks of the station
+  - `clicktrend`: clicks of the last 24 hours minus clicks of the 24 hours
+    before
+  - `clicktimestamp`: the last click
+  They feed `topclick`, `lastclick` and `order=clickcount`.
+- Sync: the pull fetches every single click of the other server
+  (`pull_clicks` in `src/pull/mod.rs`, `/json/clicks?lastclickuuid=..`,
+  options `enable-click-sync`, default on, and `chunk-size-clicks`,
+  position in `PullServers.lastclickuuid`) and stores it without IP in the
+  own `StationClick` (`insert_clicks`).
+- `/json/clicks` is public: station uuid, click uuid and time of single
+  clicks, no IP.
+- About 260000 clicks per day (see MEM). Today there is one server, the
+  sync has nothing to do.
+
+**The docs and the code disagree about `clickcount`**: `static/docs.hbs`
+says "Clicks within the last 24 hours", the code counts all stored clicks,
+which is the window `clicks-timeout` (5 days by default). What production
+has set is not known here.
+
+### Assessment
+
+The sync of single clicks is not needed for what the numbers are used for.
+The model of the votes fits, even better than for votes:
+
+- Only sums are used. No server needs the single clicks of another one.
+- The protection against double clicks is local anyway (IP and station on
+  the server that takes the click). The sum of local numbers is right. A
+  listener who clicks the same station on two servers within the time
+  window counts twice, that is the case today too.
+- Much less data: a short list of stations with numbers instead of some
+  100000 rows per day and server.
+- More robust: no position in a stream of clicks that can get stuck, and
+  the numbers of a server that is down simply expire.
+- IPs and single clicks do not leave the server that saw them.
+
+What is lost:
+
+- `/json/clicks` only has the clicks of the own server.
+- The numbers of the other servers are as old as the fetch interval.
+
+### Proposal
+
+- Per station three local values, calculated by the cleanup like today
+  and stored in own columns: the local clicks of the window, the two
+  counters of 24 hours that the trend needs, the last local click.
+- Export in the same small endpoint as `local_votes` (V-3): per station
+  that has at least one value `stationuuid`, `local_votes`,
+  `local_clickcount`, the two counters for the trend,
+  `local_clicktimestamp`. As a stream with `RowWriter`
+  (`src/api_axum/rows.rs`).
+- Fetch from every configured server with a configurable interval.
+  Proposal: 1 hour, clicks move faster than votes. One interval for both
+  is simpler than two. Stored per source server in the table of V-3,
+  values of a server that does not answer for a configurable time expire.
+- Adding up in the cleanup: `clickcount` = local + sum of the others,
+  `clicktrend` from the summed counters, `clicktimestamp` = the latest of
+  all. Sums are never exported, so nothing is counted twice.
+- Remove the sync of single clicks: `pull_clicks`, `insert_clicks`,
+  `get_pull_server_lastclickid` / `set_pull_server_lastclickid`, the
+  options `enable-click-sync` and `chunk-size-clicks`.
+- `/json/clicks` stays and answers with local clicks. Say so in the docs.
+- Docs: meaning of `clickcount` (see above), the new fields, the endpoint.
+
+### Open decisions
+
+- **Does anybody use `/json/clicks` across servers?** The metrics show how
+  often it is called from outside (label `url`, see MET-0). If yes, what
+  for.
+- **One interval for votes and clicks, or two?**
+- **Window of `clickcount`**: keep what the code does (`clicks-timeout`),
+  or make it the 24 hours of the docs? With local numbers the window must
+  be the same on all servers, otherwise the sum mixes windows. Proposal:
+  export the counters per 24 hours and let `clickcount` be the last 24
+  hours, as the docs say.
+- **Transition** with servers of the old and the new version side by
+  side: an old server keeps pulling single clicks, a new one only offers
+  its local ones. As long as only the maintainer runs servers they can be
+  updated together.
+- **Trust**: only add up the numbers of trusted servers, like V-3 (see
+  TRUST). A server could report any number.
+
+### Not part of it
+
+- The sync of checks stays. GEO needs the single results of every checker.
+- Do it together with V-2 and V-3, not alone before: the endpoint and the
+  table are the same.
 
 ---
 
