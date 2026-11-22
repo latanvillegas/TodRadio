@@ -61,6 +61,9 @@ pub enum ChangeSource {
     CountryNormalize,
     /// State replaced by the state replace table
     StateReplace,
+    /// Subdivision code (ISO 3166-2) set, because country and state
+    /// match an entry of the ISO 3166-2 list
+    StateCode,
 }
 
 impl ChangeSource {
@@ -76,6 +79,7 @@ impl ChangeSource {
             ChangeSource::UrlNormalize => "url-normalize",
             ChangeSource::CountryNormalize => "country-normalize",
             ChangeSource::StateReplace => "state-replace",
+            ChangeSource::StateCode => "state-code",
         }
     }
 }
@@ -116,6 +120,11 @@ pub struct ReplaceTables {
     code_to_language: HashMap<String, String>,
     /// keys are lowercase and trimmed
     state_replace: HashMap<String, String>,
+    /// ISO 3166-2 list: code (uppercase) to name of the subdivision
+    iso_3166_2: HashMap<String, String>,
+    /// (country code, lowercase name) to code, only for names that
+    /// exist once in their country
+    state_to_code: HashMap<(String, String), String>,
 }
 
 fn clone_cache(
@@ -157,7 +166,36 @@ impl ReplaceTables {
             language_to_code,
             code_to_language,
             state_replace: HashMap::new(),
+            iso_3166_2: HashMap::new(),
+            state_to_code: HashMap::new(),
         }
+    }
+
+    /// Add the ISO 3166-2 list (code to name). It is used to find the code
+    /// for a country and the name of a state.
+    pub fn with_iso_3166_2(mut self, list: HashMap<String, String>) -> Self {
+        let mut state_to_code: HashMap<(String, String), String> = HashMap::new();
+        let mut ambiguous: Vec<(String, String)> = vec![];
+        self.iso_3166_2 = HashMap::new();
+        for (code, name) in list {
+            let code = normalize_code(&code);
+            let name = name.trim().to_string();
+            if let Some((country, _)) = code.split_once('-') {
+                if !name.is_empty() {
+                    let key = (country.to_string(), name.to_lowercase());
+                    // the same name twice in one country can not be decided
+                    if state_to_code.insert(key.clone(), code.clone()).is_some() {
+                        ambiguous.push(key);
+                    }
+                }
+            }
+            self.iso_3166_2.insert(code, name);
+        }
+        for key in ambiguous {
+            state_to_code.remove(&key);
+        }
+        self.state_to_code = state_to_code;
+        self
     }
 
     /// Add the table that replaces states. Keys are compared without case
@@ -178,6 +216,7 @@ impl ReplaceTables {
             clone_cache(get_cache_language_to_code(), "language to code table"),
         )
         .with_state_replace(clone_cache(get_cache_state_replace(), "state replace table"))
+        .with_iso_3166_2(clone_cache(get_cache_iso_3166_2(), "iso-3166-2 list"))
     }
 
     /// Short hash over the content of all tables. Servers with the same
@@ -189,12 +228,8 @@ impl ReplaceTables {
             ("tag-replace", &self.tag_replace),
             ("language-to-code", &self.language_to_code),
             ("state-replace", &self.state_replace),
+            ("iso-3166-2", &self.iso_3166_2),
         ] {
-            // a table without entries does not change the hash, so servers
-            // that do not know the table yet have the same hash as before
-            if table.is_empty() && name == "state-replace" {
-                continue;
-            }
             let mut entries: Vec<(&String, &String)> = table.iter().collect();
             entries.sort();
             hasher.update(name.as_bytes());
@@ -309,6 +344,26 @@ pub fn replace_state(state: &str, tables: &ReplaceTables) -> String {
     }
 }
 
+/// Subdivision (ISO 3166-2) that fits to a country code and the name of a
+/// state: code and name as they are in the ISO 3166-2 list. The name is
+/// compared without case and without surrounding whitespace. None if no
+/// entry of that country has the name, or more than one.
+pub fn find_subdivision(
+    countrycode: &str,
+    state: &str,
+    tables: &ReplaceTables,
+) -> Option<(String, String)> {
+    let state = state.trim().to_lowercase();
+    if state.is_empty() {
+        return None;
+    }
+    let code = tables
+        .state_to_code
+        .get(&(normalize_code(countrycode), state))?;
+    let name = tables.iso_3166_2.get(code)?;
+    Some((code.clone(), name.clone()))
+}
+
 /// Bring a country code (ISO 3166-1) or subdivision code (ISO 3166-2)
 /// to its normalized form: no surrounding whitespace, uppercase
 pub fn normalize_code(code: &str) -> String {
@@ -415,13 +470,20 @@ pub fn normalize_station(station: &mut DbStationItem, tables: &ReplaceTables) ->
     let code_known = station
         .iso_3166_2
         .as_deref()
-        .and_then(subdivision_name)
-        .is_some();
+        .is_some_and(|code| tables.iso_3166_2.contains_key(code));
     if !code_known {
         let state = replace_state(&station.state, tables);
         if state != station.state {
             station.set_state(state);
             sources.push(ChangeSource::StateReplace);
+        }
+        // country and state together name a subdivision of the ISO list:
+        // the station gets its code, and the name as the list writes it
+        if let Some((code, name)) = find_subdivision(&station.countrycode, &station.state, tables)
+        {
+            station.set_iso_3166_2(Some(code));
+            station.set_state(name);
+            sources.push(ChangeSource::StateCode);
         }
     }
 
@@ -728,6 +790,7 @@ mod tests {
             ChangeSource::UrlNormalize,
             ChangeSource::CountryNormalize,
             ChangeSource::StateReplace,
+            ChangeSource::StateCode,
         ];
         let joined = sources_to_string(&all);
         assert!(joined.len() <= SOURCE_MAX_LEN, "{}", joined.len());
@@ -782,10 +845,96 @@ mod tests {
         assert_eq!(other.state, "Tirol");
     }
 
+    fn iso_tables() -> ReplaceTables {
+        state_tables().with_iso_3166_2(map(&[
+            ("AT-9", "Wien"),
+            ("AT-7", "Tirol"),
+            ("de-by", "Bavaria"),
+            ("NL-LI", "Limburg"),
+            ("BE-VLI", "Limburg"),
+            // the same name twice in one country
+            ("XX-1", "Same"),
+            ("XX-2", "same"),
+        ]))
+    }
+
+    #[test]
+    fn subdivision_is_found_by_country_and_state() {
+        let t = iso_tables();
+        let found = |c: &str, s: &str| find_subdivision(c, s, &t).map(|(code, _)| code);
+        assert_eq!(
+            find_subdivision("AT", " wien ", &t),
+            Some(("AT-9".to_string(), "Wien".to_string()))
+        );
+        assert_eq!(found("at", "WIEN"), Some("AT-9".to_string()));
+        assert_eq!(found("DE", "Bavaria"), Some("DE-BY".to_string()));
+        // the country decides between equal names
+        assert_eq!(found("NL", "Limburg"), Some("NL-LI".to_string()));
+        assert_eq!(found("BE", "Limburg"), Some("BE-VLI".to_string()));
+        assert_eq!(found("DE", "Wien"), None);
+        assert_eq!(found("", "Wien"), None);
+        assert_eq!(found("AT", ""), None);
+        assert_eq!(found("AT", "Vienna"), None);
+        assert_eq!(found("XX", "same"), None);
+        // without a list nothing is found
+        assert_eq!(find_subdivision("AT", "Wien", &tables()), None);
+    }
+
+    #[test]
+    fn normalize_station_sets_code_for_country_and_state() {
+        let t = iso_tables();
+        let mut s = station();
+        s.countrycode = "AT".to_string();
+        s.state = "wien".to_string();
+        s.iso_3166_2 = None;
+        let sources = normalize_station(&mut s, &t);
+        assert!(sources.contains(&ChangeSource::StateCode), "{:?}", sources);
+        assert_eq!(s.iso_3166_2.as_deref(), Some("AT-9"));
+        assert_eq!(s.state, "Wien");
+        assert!(normalize_station(&mut s, &t).is_empty());
+
+        // first the replace table, then the code
+        let mut s = station();
+        s.countrycode = "DE".to_string();
+        s.state = "Bayern".to_string();
+        s.iso_3166_2 = Some("".to_string());
+        let sources = normalize_station(&mut s, &t);
+        assert_eq!(sources_to_string(&sources), "state-replace,state-code");
+        assert_eq!(s.iso_3166_2.as_deref(), Some("DE-BY"));
+        assert_eq!(s.state, "Bavaria");
+        assert!(normalize_station(&mut s, &t).is_empty());
+
+        // a code that is in the list stays, also if the state says something else
+        let mut s = station();
+        s.countrycode = "AT".to_string();
+        s.state = "Tirol".to_string();
+        s.iso_3166_2 = Some("AT-9".to_string());
+        assert!(normalize_station(&mut s, &t).is_empty());
+        assert_eq!(s.iso_3166_2.as_deref(), Some("AT-9"));
+
+        // a code that is not in the list is replaced by the one of the state
+        let mut s = station();
+        s.countrycode = "AT".to_string();
+        s.state = "Tirol".to_string();
+        s.iso_3166_2 = Some("AT-99".to_string());
+        normalize_station(&mut s, &t);
+        assert_eq!(s.iso_3166_2.as_deref(), Some("AT-7"));
+
+        // other country or unknown state: nothing
+        let mut s = station();
+        s.countrycode = "DE".to_string();
+        s.state = "Wien".to_string();
+        s.iso_3166_2 = None;
+        assert!(normalize_station(&mut s, &t).is_empty());
+        assert_eq!(s.iso_3166_2, None);
+    }
+
     #[test]
     fn state_table_changes_the_hash_only_if_it_has_entries() {
         let without = tables();
         assert_eq!(without.hash(), tables().with_state_replace(map(&[])).hash());
+        assert_ne!(without.hash(), iso_tables().hash());
+        assert_ne!(state_tables().hash(), iso_tables().hash());
         let a = state_tables();
         assert_ne!(without.hash(), a.hash());
         assert_eq!(a.hash(), state_tables().hash());

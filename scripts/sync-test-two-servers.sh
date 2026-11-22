@@ -67,11 +67,16 @@ U3=$(add -d "name=Icon Radio" -d "url=$H/icon.mp3" -d "homepage=$H/home/" -d "fa
 # state replace table (TODO.md STATE): replaced when the station is added, without case and spaces
 U4=$(add -d "name=State Radio" -d "url=$H/plain.mp3?state" -d "countrycode=DE" -d "state= BAYERN ")
 U5=$(add -d "name=Tyrol Radio" -d "url=$H/plain.mp3?tyrol" -d "countrycode=AT" -d "state=Tyrol")
-echo "  stations: $U1 $U2 $U3 $U4 $U5"
+# country and state match an entry of the ISO 3166-2 list: the code is set
+U6=$(add -d "name=Vienna Radio" -d "url=$H/plain.mp3?wien" -d "countrycode=at" -d "state= WIEN ")
+U7=$(add -d "name=Not Vienna Radio" -d "url=$H/plain.mp3?notwien" -d "countrycode=DE" -d "state=Wien")
+echo "  stations: $U1 $U2 $U3 $U4 $U5 $U6 $U7"
+expect "code is set for country and state when the station is added" "$(qa "select concat_ws('|',Subcountry,CountrySubdivisionCode) from Station where StationUuid='$U6'")" "Wien|AT-9"
+expect "no code for the same state in another country" "$(qa "select concat_ws('|',Subcountry,IFNULL(CountrySubdivisionCode,'NULL')) from Station where StationUuid='$U7'")" "Wien|NULL"
 expect "state is replaced when the station is added" "$(qa "select Subcountry from Station where StationUuid='$U4'")" "Bavaria"
 expect "state that is not in the table stays" "$(qa "select Subcountry from Station where StationUuid='$U5'")" "Tyrol"
 expect "state of a known subdivision code comes from the code" "$(qa "select Subcountry from Station where StationUuid='$U1'")" "Wien"
-wait_for "B has pulled 5 stations" "qb 'select count(*) from Station'" 5
+wait_for "B has pulled 7 stations" "qb 'select count(*) from Station'" 7
 same_history "after pull of new stations"
 expect "language codes arrive on B" "$(qb "select LanguageCodes from Station where StationUuid='$U1'")" "fr"
 expect "source 'new' arrives unchanged on B" "$(qb "select group_concat(distinct Source) from StationHistory")" "new"
@@ -83,19 +88,23 @@ cat > "$S/update.json" <<J
 J
 # new entries in the state replace table: one for an existing station, one for the name of a known code
 printf 'from;to\n"bayern";"Bavaria"\n"tyrol";"Tirol"\n"wien";"Vienna"\n' > "$S/state-replace.csv"
+# and a new entry in the ISO 3166-2 list, which fits to the replaced state of an existing station
+printf 'from;to\n"AT-9";"Wien"\n"AT-7";"Tirol"\n' > "$S/iso.csv"
 CHECK="--enable-check --recheck-existing-favicon --enable-extract-favicon"
 start A $PA 3306 $CHECK
 start B $PB 3307 $CHECK
-wait_for "A has checked all stations" "qa 'select count(*) from Station where LastLocalCheckTime is not null'" 5
-wait_for "B has checked all stations" "qb 'select count(*) from Station where LastLocalCheckTime is not null'" 5
+wait_for "A has checked all stations" "qa 'select count(*) from Station where LastLocalCheckTime is not null'" 7
+wait_for "B has checked all stations" "qb 'select count(*) from Station where LastLocalCheckTime is not null'" 7
 sleep 12
 echo "  history of A:"; qa "$HIST" | cut -f2- | sed 's/^/    /'
 same_history "independent automatic changes (same change uuid on both servers)"
 expect "static list entry" "$(qa "select Source from StationHistory where StationUuid='$U1' order by StationChangeID desc limit 1")" "static-db,tag-replace,country-normalize"
 expect "stream headers of the owner" "$(qa "select Source from StationHistory where StationUuid='$U2' order by StationChangeID desc limit 1")" "stream-header,favicon-extract,tag-replace,language-code"
 expect "owner station has the values of the headers" "$(qa "select concat_ws('|',Name,Tags,CountryCode,CountrySubdivisionCode,Language,LanguageCodes) from Station where StationUuid='$U2'")" "Owner Radio|80s,rock|AT|AT-9|german|de"
-expect "state of an existing station is replaced by the check" "$(qa "select concat_ws('|',Subcountry,(select Source from StationHistory where StationUuid='$U5' order by StationChangeID desc limit 1)) from Station where StationUuid='$U5'")" "Tirol|state-replace"
-expect "the same on B" "$(qb "select Subcountry from Station where StationUuid='$U5'")" "Tirol"
+expect "state of an existing station is replaced by the check, then its code is set" "$(qa "select concat_ws('|',Subcountry,CountrySubdivisionCode,(select Source from StationHistory where StationUuid='$U5' order by StationChangeID desc limit 1)) from Station where StationUuid='$U5'")" "Tirol|AT-7|state-replace,state-code"
+expect "the same on B" "$(qb "select concat_ws('|',Subcountry,CountrySubdivisionCode) from Station where StationUuid='$U5'")" "Tirol|AT-7"
+expect "station that got its code when added gets no change" "$(qa "select count(*) from StationHistory where StationUuid='$U6'")" "1"
+expect "state in another country: replaced, no code" "$(qa "select concat_ws('|',Subcountry,IFNULL(CountrySubdivisionCode,'NULL')) from Station where StationUuid='$U7'")" "Vienna|NULL"
 expect "state that was replaced when added gets no change" "$(qa "select count(*) from StationHistory where StationUuid='$U4'")" "1"
 expect "name of a known subdivision code is not replaced" "$(qa "select Subcountry from Station where StationUuid='$U1'")" "Wien"
 expect "favicon removed and extracted" "$(qa "select Source from StationHistory where StationUuid='$U3' order by StationChangeID desc limit 1")" "favicon-check,favicon-extract"
