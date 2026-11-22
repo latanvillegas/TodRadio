@@ -139,7 +139,7 @@ fn str_to_response(format: &str, languages: Vec<ApiLanguage>) -> Response<Body> 
         "json" => match ApiLanguage::serialize_to_json(languages) {
             Ok(body) => (
                 StatusCode::OK,
-                [(header::CONTENT_TYPE, "application/json; charset=utf-8")],
+                [(header::CONTENT_TYPE, "application/json")],
                 body,
             )
                 .into_response(),

@@ -147,8 +147,4 @@ impl AllParameters {
             param_geo_distance: ppp.get_double("geo_distance", None),
         })
     }
-
-    pub fn to_string(&self) -> Result<String> {
-        Ok(serde_json::to_string(&self)?)
-    }
 }

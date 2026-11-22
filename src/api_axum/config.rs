@@ -27,7 +27,7 @@ pub async fn endpoint_get_config(
         "json" => match apiconfig.get_text_json() {
             Ok(body) => (
                 StatusCode::OK,
-                [(header::CONTENT_TYPE, "application/json; charset=utf-8")],
+                [(header::CONTENT_TYPE, "application/json")],
                 body,
             )
                 .into_response(),

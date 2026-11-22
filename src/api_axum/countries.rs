@@ -144,7 +144,7 @@ fn str_to_response(format: &str, countries: Vec<ApiCountry>) -> Response<Body> {
         "json" => match ApiCountry::serialize_to_json(countries) {
             Ok(body) => (
                 StatusCode::OK,
-                [(header::CONTENT_TYPE, "application/json; charset=utf-8")],
+                [(header::CONTENT_TYPE, "application/json")],
                 body,
             )
                 .into_response(),

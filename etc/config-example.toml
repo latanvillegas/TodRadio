@@ -12,7 +12,8 @@
 #listen-host = "127.0.0.1"
 ## Listening port
 #listen-port = 8080
-## How many concurrent threads used by socket
+## Threads of the web server: how many requests are answered at the same time.
+## A request keeps its thread while the database works.
 #threads = 40
 ## Documentation url to be used if automatic way is not working (HTTP/1.0)
 #server-url = "https://de1.api.radio-browser.info"

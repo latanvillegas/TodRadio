@@ -34,12 +34,14 @@ pub async fn endpoint_vote(
                 Err(err) => ResultMessage::new(false, err.to_string()),
             };
             match serde_json::to_string(&msg) {
-                Ok(body) => (
-                    StatusCode::OK,
-                    [(header::CONTENT_TYPE, "application/json; charset=utf-8")],
-                    body,
-                )
-                    .into_response(),
+                Ok(body) => super::other::no_cache(
+                    (
+                        StatusCode::OK,
+                        [(header::CONTENT_TYPE, "application/json")],
+                        body,
+                    )
+                        .into_response(),
+                ),
                 Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, "encoding error").into_response(),
             }
         }
@@ -49,12 +51,14 @@ pub async fn endpoint_vote(
                 Err(err) => ResultMessage::new(false, err.to_string()),
             };
             match msg.serialize_xml() {
-                Ok(body) => (
-                    StatusCode::OK,
-                    [(header::CONTENT_TYPE, "text/xml; charset=utf-8")],
-                    body,
-                )
-                    .into_response(),
+                Ok(body) => super::other::no_cache(
+                    (
+                        StatusCode::OK,
+                        [(header::CONTENT_TYPE, "text/xml; charset=utf-8")],
+                        body,
+                    )
+                        .into_response(),
+                ),
                 Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, "encoding error").into_response(),
             }
         }

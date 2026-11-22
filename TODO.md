@@ -15,11 +15,14 @@ State (2026-11-22):
 
 ## Ground rules (apply to every work package)
 
-- **New endpoints only in axum** (`src/api_axum/`). rouille (`src/api/mod.rs`) is
-  outdated, the maintainer is porting endpoints to axum step by step.
-- **Do not change the behaviour of existing rouille endpoints.** Agreed
-  exceptions: the vote endpoint (see V-2), and purely additive output fields
-  (like `source` in `/json/stations/changed`).
+- **The web server is axum** (`src/api_axum/`). The old one (rouille) was
+  removed on 2026-11-22, see NOROUILLE. Text in older packages that says
+  "rouille endpoint" or "do not change rouille" means the behaviour of the
+  API as clients know it.
+- **Do not change the behaviour of existing endpoints** without a decision
+  of the maintainer. Purely additive output fields are fine (like `source`
+  in `/json/stations/changed`).
+- **Content types and encodings follow the standards**, see NOROUILLE.
 - **No logins, no accounts.** Identity is an IP address or a key pair.
 - **Every timeout and limit must be configurable.** A new option needs all of:
   `ConfigOptions` (clap arg + env) and `Config` in `src/config/config.rs`,
@@ -94,11 +97,20 @@ scripts/sync-test-two-servers.sh
 
 It prints PASS or FAIL per check and takes about 5 minutes.
 
-All endpoints of axum against rouille, the cache of axum and the list
-files (one database, about 3 minutes, 547 checks):
+All endpoints against the last version with rouille, the cache and the
+list files (one database, about 3 minutes, 547 checks). Needs a binary of
+that version as reference, built once:
 
 ```bash
-scripts/axum-stations-test.sh
+git worktree add /tmp/rb-reference 35d2592
+```
+
+```bash
+(cd /tmp/rb-reference && cargo build --offline)
+```
+
+```bash
+REFERENCE_BIN=/tmp/rb-reference/target/debug/radiobrowser-api-rust scripts/axum-stations-test.sh
 ```
 
 A list of languages that is longer than 100 characters on every way into
@@ -130,12 +142,12 @@ scripts/real-stream-test.sh
 | PG | PostgreSQL and SQLite as database backends | decided except the driver, not started |
 | MEM | Read only instances that hold everything in memory | dropped by the maintainer for now, see FILES |
 | FILES | Pre generated files for big lists | done for the complete station list, off by default |
-| AXUM | Port all endpoints of rouille to axum | every endpoint answers from axum and is compared with rouille, metrics tell the servers apart, not routed |
-| NOROUILLE | Remove rouille, axum becomes the main endpoint | decided, prepared (rouille is in one file), waits for the routing |
+| AXUM | Port all endpoints of rouille to axum | done, axum is the only web server |
+| NOROUILLE | Remove rouille, axum becomes the main endpoint | done and tested, not rolled out |
 | DISKCACHE | Big answers of any endpoint in files | idea of the maintainer, assessed, not decided |
 | SCHEME | http and https as features of a station | in discussion, not decided |
 | BAK | Import of backups by CLI | decided, not started |
-| MET | More metrics for Grafana | accepted, label `url` bounded (MET-0) and label `server` (MET-4) done, rest not started |
+| MET | More metrics for Grafana | accepted, label `url` bounded (MET-0) done, rest not started |
 | TRUST | Trust levels for pull servers | idea, only when needed |
 | DOC | Outdated documentation and FAQ | not started |
 | API | Memory of big answers, limit and paging | station list streamed in axum and cache rebuilt, not routed yet |
@@ -1562,6 +1574,92 @@ disposition, cache control, expires and pragma. 547 checks, all pass:
 
 ## NOROUILLE: Remove rouille, axum becomes the main endpoint
 
+**Done (2026-11-22).** The sections "Decided", "Steps" and "Before" below
+are the plan as it was, "Done: rouille is removed" is what happened.
+
+### Done: rouille is removed
+
+Decided by the maintainer: the routing is his business and is ignored
+here, axum goes to the main port and the extra port is removed, content
+types as the standards say, `threads` stays if axum has something like it.
+
+- `src/api/rouille_server.rs` and the dependencies `rouille` and
+  `threadpool` are gone. The warning of cargo about `buf_redux` and
+  `multipart` is gone with them.
+- **axum listens on `listen-port`.** The second port (`listen-port` + 1)
+  does not exist anymore. Whoever routed single paths to the second port
+  must remove that.
+- **`threads` is the number of worker threads of the web server**
+  (`worker_threads` of the tokio runtime). It has a meaning for axum: the
+  endpoints talk to the database with a synchronous driver, so a request
+  keeps its thread while the database works, and the number of threads is
+  the number of requests that are answered at the same time. The streamed
+  station lists do their database work on other threads, limited by
+  `api-max-parallel-streams`. **The default is 1**, as it was for rouille.
+  Production must set it (the example config says 40).
+- **Content types** (`headers_for_format` in `src/api_axum/stations.rs`,
+  used by all endpoints):
+
+  | Format | Content type | Before (rouille / old axum endpoints) |
+  |---|---|---|
+  | json, soundtouch | `application/json` | the same / with `; charset=utf-8` |
+  | xml | `text/xml; charset=utf-8` | `text/xml` / the same |
+  | csv | `text/csv; charset=utf-8` | `text/plain; charset=utf-8` / the same |
+  | ttl | `text/turtle; charset=utf-8` | `text/turtle` |
+  | xspf | `application/xspf+xml` | the same |
+  | m3u | `audio/mpegurl` | the same |
+  | pls | `audio/x-scpls` | the same |
+  | docs page | `text/html; charset=utf-8` | `text/html` |
+  | health, ping, errors | `text/plain; charset=utf-8` | the same |
+
+  Why: json has no charset parameter (RFC 8259, it is always UTF-8). Text
+  types name their charset, because without it a client may assume
+  another one. csv has its own registered type (RFC 4180). xspf and turtle
+  are registered types. m3u and pls have no registered type, these are the
+  ones in common use and were not changed.
+- **`vote` forbids caching** with the same headers as the other endpoints
+  that change data (`Cache-Control: no-cache, no-store, must-revalidate`,
+  `Expires`, `Pragma`). The old axum endpoint did not send them.
+- Not supported anymore, as decided in AXUM: `multipart/form-data` (status
+  415) and `/v2/<format>/url/<uuid>` (status 404). Both are in the
+  CHANGELOG under "Removed".
+- The label `server` of the metrics and its dashboard panel are removed
+  again, there is one server.
+- The cache only knows `cache2:` keys now, old entries of rouille expire.
+- Dead code that only rouille used is removed (`AllParameters::to_string`).
+
+### Tests
+
+- `scripts/axum-stations-test.sh` was rebuilt: it starts a reference
+  binary of the last version with rouille (commit `35d2592`) next to the
+  current one with the same database and compares status, body and
+  headers of 547 requests. Content types are checked against the table
+  above instead of against the reference. All pass. How to build the
+  reference: see "How to build and test". **It only works as long as the
+  database has no newer migrations than the reference knows**, so the
+  comparison is a tool for the time after the switch, not for ever. The
+  phases for the cache and the list files do not need the reference.
+- `scripts/sync-test-two-servers.sh` (pull between two servers runs
+  through axum now), `scripts/language-length-test.sh`,
+  `scripts/smoke-test-change-source.sh`, unit tests.
+
+### Still open
+
+- **The default of `threads` is 1.** With one thread a slow database
+  query blocks every other request. A higher default (e.g. the number of
+  cores, as tokio does it by itself) would be safer for somebody who
+  starts the software without a config. Not changed, it is behaviour that
+  operators may rely on.
+- `/json/config` still calls the value `api_threads`.
+- README, `debian/`, `ansible/` and the docker files were searched for the
+  second port: nothing found. The helm chart is not in this repository.
+- The comparison with rouille ends when the first new migration comes.
+  Then the script needs another source of truth for the answers, e.g.
+  stored answers with the changing values (times, uuids) masked.
+- `src/api/calls.rs` builds its answers in memory (`changed`, `checks`,
+  `clicks`, `url`, `add`, `servers`). Streaming for the first three is
+  still open, see AXUM.
+
 ### Decided
 
 When all endpoints are in axum, rouille is deleted and axum listens on the
@@ -1958,10 +2056,9 @@ metrics at all.
 ### MET-4: API in more detail
 
 - response time per endpoint, not only per method
-- (done) label `server` (`rouille` / `axum`) on `api_calls` and `timer`, to
-  see the progress of the migration and which old endpoints still carry
-  load. Panel "Responses by server and status code / hour" in the
-  dashboard.
+- (not needed anymore) A label `server` (`rouille` / `axum`) existed for
+  a short time to watch the migration. It was removed together with
+  rouille, there is one web server.
 - rejected requests: IP blacklist, rejected votes, rejected new stations by
   reason (duplicate url, invalid)
 - distribution of the `limit` parameter

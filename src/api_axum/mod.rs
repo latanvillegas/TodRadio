@@ -86,8 +86,15 @@ pub fn start_axum_in_thread(
     );
 
     thread::spawn(move || {
-        let bind_addr = format!("{}:{}", config.listen_host, config.listen_port + 1);
+        let bind_addr = format!("{}:{}", config.listen_host, config.listen_port);
+        // The endpoints talk to the database with a synchronous driver, so
+        // a request keeps its thread while the database works. The number
+        // of worker threads is the number of requests that are answered at
+        // the same time (option `threads`).
+        let threads = config.threads.max(1);
+        info!("Listen on {} with {} threads", bind_addr, threads);
         let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(threads)
             .enable_all()
             .build()
             .expect("tokio runtime");

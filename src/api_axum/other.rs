@@ -126,26 +126,12 @@ fn decode_json(raw: &[u8], map: &mut HashMap<String, String>) {
     }
 }
 
-/// Content type of an answer by the first part of the path, like rouille
+/// Content type of an answer by the first part of the path
 fn content_type_for_path(path: &str) -> (&'static str, Option<&'static str>) {
     match path.split('/').nth(1).unwrap_or("") {
-        "html" | "" => ("text/html", None),
-        "soundtouch" | "json" => ("application/json", None),
-        "xml" => ("text/xml", None),
-        "m3u" => (
-            "audio/mpegurl",
-            Some(r#"inline; filename="playlist.m3u""#),
-        ),
-        "pls" => (
-            "audio/x-scpls",
-            Some(r#"inline; filename="playlist.pls""#),
-        ),
-        "xspf" => (
-            "application/xspf+xml",
-            Some(r#"inline; filename="playlist.xspf""#),
-        ),
-        "ttl" => ("text/turtle", None),
-        _ => ("text/plain; charset=utf-8", None),
+        "html" | "" => ("text/html; charset=utf-8", None),
+        format => super::stations::headers_for_format(format)
+            .unwrap_or(("text/plain; charset=utf-8", None)),
     }
 }
 
@@ -154,7 +140,7 @@ fn text_response(status: StatusCode, text: String) -> Response {
 }
 
 /// Answer of an endpoint that is not cached: tell clients and proxies not to keep it
-fn no_cache(mut response: Response) -> Response {
+pub fn no_cache(mut response: Response) -> Response {
     let headers = response.headers_mut();
     headers.insert(
         header::CACHE_CONTROL,
@@ -334,14 +320,15 @@ mod tests {
     #[test]
     fn content_type_follows_the_path() {
         assert_eq!(content_type_for_path("/json/checks").0, "application/json");
-        assert_eq!(content_type_for_path("/xml/url/x").0, "text/xml");
-        assert_eq!(content_type_for_path("/").0, "text/html");
-        assert_eq!(content_type_for_path("/csv/checks").0, "text/plain; charset=utf-8");
+        assert_eq!(content_type_for_path("/xml/url/x").0, "text/xml; charset=utf-8");
+        assert_eq!(content_type_for_path("/").0, "text/html; charset=utf-8");
+        assert_eq!(content_type_for_path("/health").0, "text/plain; charset=utf-8");
+        assert_eq!(content_type_for_path("/csv/checks").0, "text/csv; charset=utf-8");
         assert!(content_type_for_path("/m3u/url/x").1.is_some());
     }
 
     #[test]
-    fn client_address_like_rouille() {
+    fn client_address() {
         let addr: SocketAddr = "10.0.0.1:5000".parse().unwrap();
         let mut headers = HeaderMap::new();
         assert_eq!(client_ip(&headers, &addr), "10.0.0.1");

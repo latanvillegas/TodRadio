@@ -351,13 +351,17 @@ impl<W: ListSink> ListWriter<W> {
     }
 }
 
-/// Content type and content disposition of an output format, like the rouille endpoints
+/// Content type and content disposition of an output format.
+///
+/// As the standards say: json has no charset parameter (RFC 8259, it is
+/// always UTF-8), the text types name their charset, csv is `text/csv`
+/// (RFC 4180), xspf and turtle have registered types. m3u and pls have no
+/// registered type, these are the ones in common use.
 pub fn headers_for_format(format: &str) -> Option<(&'static str, Option<&'static str>)> {
     match format {
         "json" | "soundtouch" => Some(("application/json", None)),
-        "xml" => Some(("text/xml", None)),
-        // rouille sends answers without an own content type as text
-        "csv" => Some(("text/plain; charset=utf-8", None)),
+        "xml" => Some(("text/xml; charset=utf-8", None)),
+        "csv" => Some(("text/csv; charset=utf-8", None)),
         "m3u" => Some((
             "audio/mpegurl",
             Some(r#"inline; filename="playlist.m3u""#),
@@ -370,7 +374,7 @@ pub fn headers_for_format(format: &str) -> Option<(&'static str, Option<&'static
             "application/xspf+xml",
             Some(r#"inline; filename="playlist.xspf""#),
         )),
-        "ttl" => Some(("text/turtle", None)),
+        "ttl" => Some(("text/turtle; charset=utf-8", None)),
         _ => None,
     }
 }

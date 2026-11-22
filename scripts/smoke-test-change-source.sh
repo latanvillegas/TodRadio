@@ -14,11 +14,12 @@ cleanup(){ [ -n "$PID" ] && kill $PID 2>/dev/null; echo "log and test files: $S"
 trap cleanup EXIT
 printf 'from;to\n"80'"'"'s";"80s"\n' > "$S/tag-replace.csv"
 printf 'from;to\n' > "$S/language-replace.csv"
+printf 'from;to\n' > "$S/state-replace.csv"
 printf 'from;to\n"german";"de"\n' > "$S/language-to-code.csv"
 printf 'from;to\n"AT-9";"Wien"\n' > "$S/iso.csv"; printf 'uuid\n' > "$S/delete.csv"; echo '[]' > "$S/update.json"
 start(){ ( cd "$S" && exec $REPO/target/debug/radiobrowser-api-rust -f "" -vvv \
    -d "mysql://radiouser:password@127.0.0.1:3306/radio" -p $PORT --static-files-dir $REPO/static --log-dir "$S" \
-   --replace-tag-file "$S/tag-replace.csv" --replace-language-file "$S/language-replace.csv" \
+   --replace-tag-file "$S/tag-replace.csv" --replace-language-file "$S/language-replace.csv" --replace-state-file "$S/state-replace.csv" \
    --language-to-code-file "$S/language-to-code.csv" --iso-3166-2-list "$S/iso.csv" \
    --stream-update-list "$S/update.json" --stream-deletion-list "$S/delete.csv" \
    --cleanup-interval 12secs --refresh-config-interval 6secs --backup-dir "" ) >> "$S/server.log" 2>&1 & PID=$!

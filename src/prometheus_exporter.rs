@@ -6,10 +6,6 @@ use prometheus::{
 };
 use std::convert::TryInto;
 
-/// Values of the label `server`: which of the two web servers answered
-pub const SERVER_ROUILLE: &str = "rouille";
-pub const SERVER_AXUM: &str = "axum";
-
 /// Value of the label `url` for everything that is not a known endpoint
 pub const URL_OTHER: &str = "other";
 
@@ -27,7 +23,7 @@ const URL_STATION_LISTS: [&str; 23] = [
 ];
 const URL_SERVER_LISTS: [&str; 2] = ["byserveruuid", "bystationuuid"];
 
-/// Value of the label `url` of a request, used by rouille and axum.
+/// Value of the label `url` of a request.
 ///
 /// The number of values must have an upper bound, every value is an own
 /// time series. So only the fixed part of a known endpoint is kept
@@ -92,10 +88,10 @@ pub struct RegistryLinks {
 
 pub fn create_registry(prefix: &str) -> Result<RegistryLinks> {
     // Create a Counter.
-    let timer = register_histogram_vec!("timer", "Timer for the api", &["server", "method"])?;
+    let timer = register_histogram_vec!("timer", "Timer for the api", &["method"])?;
     let api_calls = IntCounterVec::new(
         opts!("api_calls", "Calls to the api"),
-        &["server", "method", "url", "status_code"],
+        &["method", "url", "status_code"],
     )?;
     let content_type_requests = IntCounterVec::new(
         opts!("content_type_requests", "Requests counted by content-type and method"),

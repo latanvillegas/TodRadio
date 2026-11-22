@@ -13,7 +13,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * API (axum): the complete station list is written to files regularly and answered from them, with `ETag`, `304 Not Modified`, `Last-Modified`, `Cache-Control` and a gzip variant. Off by default
 * CONFIG: `list-files-dir`, `list-files-interval`, `list-files-formats` for the files of the complete station list
 * METRICS: `list_file_hits`, requests for the complete station list that were answered from a file
-* METRICS: label `server` (`rouille` or `axum`) for `api_calls` and `timer`, to see which web server answered
 * CONFIG: `cache-max-size`, max size of an answer that is stored in the cache (axum), default 1 MB
 * CONFIG: `api-max-parallel-streams`, max number of station lists that are streamed at the same time (axum), default 16
 * WORKER: state replace table (`state-replace.csv`), corrects the free text of `state` when a station is added and with every check, like the tables for tags and languages. Source `state-replace` in station changes. Stations with a known ISO 3166-2 code are not changed
@@ -27,13 +26,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * WORKER: warning if an entry of the static update list is ignored because the owner sets stream headers
 * WORKER: warning if a favicon set by stream headers or static update list can not be loaded
 
+### Removed
+* API: parameters as `multipart/form-data` are not supported anymore (status 415). Use a query string, `application/x-www-form-urlencoded` or `application/json`
+* API: the old form `/v2/<format>/url/<uuid>` is not supported anymore (status 404)
+
 ### Changed
 * DATA: `etc/iso_3166_2.csv` is generated from the package `iso-codes` of Debian / Ubuntu (`scripts/iso-3166-2-from-iso-codes.py`) and has all 5046 subdivisions instead of 25. Its names are the standard for the state of a station
 * WORKER: the state of a station with a known `iso_3166_2` code gets the name of the ISO 3166-2 list with the check of the station, as a change with source `state-code`. The hourly SQL that did this without a change entry and rewrote old changes is removed
 * DATABASE: column `Subcountry` (state) of stations and station changes is `VARCHAR(250)` instead of `VARCHAR(50)`
 * DATABASE: column `Language` of stations and station changes is `TEXT` instead of `VARCHAR(100)`. Stations with a list of languages longer than 100 characters could not be added, checked or pulled
 * METRICS: the label `url` of `api_calls` only has the fixed part of known endpoints as values, every other path is counted as `other`
-* API (axum): `vote` and the access log take the address of the client from `X-Forwarded-For` like every other endpoint, not from `Forwarded`
+* API: the old web server (rouille) is removed. The new one (axum) answers on `listen-port`, the second port (`listen-port` + 1) does not exist anymore
+* API: content types follow the standards: `application/json` without charset, `text/xml; charset=utf-8`, `text/csv; charset=utf-8` (was `text/plain`), `text/turtle; charset=utf-8`, `text/html; charset=utf-8`. Before, the two web servers sent different ones
+* API: `vote` answers with headers that forbid caching, like the other endpoints that change data
+* CONFIG: `threads` is the number of worker threads of the web server now, the number of requests that are answered at the same time
+* API: `vote` and the access log take the address of the client from `X-Forwarded-For` like every other endpoint, not from `Forwarded`
 * API (axum): the cache passes answers on as a stream and only stores answers up to `cache-max-size`
 * API (axum): the order of parameters does not matter for the cache anymore
 * API (axum): cached answers are stored as they are instead of json inside json. Old entries are ignored and expire

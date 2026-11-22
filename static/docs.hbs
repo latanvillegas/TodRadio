@@ -3083,12 +3083,10 @@ radio_browser_stations_deletable_were_working 0
 </pre>
       </div>
       <p class="mt-2">
-        The counter <code>api_calls</code> has the labels <code>server</code>, <code>method</code>, <code>url</code>
-        and <code>status_code</code>. <code>server</code> is the web server inside the software that answered the
-        request, <code>rouille</code> or <code>axum</code>. <code>url</code> is the fixed part of a known endpoint,
-        e.g. <code>/json/stations/bycountry</code> for <code>/json/stations/bycountry/austria</code>. Every other
-        path is counted as <code>other</code>. The histogram <code>timer</code> has the labels <code>server</code>
-        and <code>method</code>.
+        The counter <code>api_calls</code> has the labels <code>method</code>, <code>url</code> and
+        <code>status_code</code>. <code>url</code> is the fixed part of a known endpoint, e.g.
+        <code>/json/stations/bycountry</code> for <code>/json/stations/bycountry/austria</code>. Every other
+        path is counted as <code>other</code>. The histogram <code>timer</code> has the label <code>method</code>.
       </p>
 
       <div class="h5 mt-2">Example:</div>

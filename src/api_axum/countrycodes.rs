@@ -140,7 +140,7 @@ fn str_to_response(format: &str, countrycodes: Vec<ExtraInfo>) -> Response<Body>
         "json" => match serde_json::to_string(&countrycodes) {
             Ok(body) => (
                 StatusCode::OK,
-                [(header::CONTENT_TYPE, "application/json; charset=utf-8")],
+                [(header::CONTENT_TYPE, "application/json")],
                 body,
             )
                 .into_response(),

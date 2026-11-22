@@ -1,6 +1,18 @@
 #!/bin/bash
-# Compares the station list of axum (streamed) with the one of rouille and
-# tests the cache layer of axum (TODO.md, packages API and FILES).
+# Tests the API: the answers of the web server (axum) are compared with the
+# answers of the old web server (rouille), which was removed from the
+# software (TODO.md, NOROUILLE). And tests the cache layer and the list
+# files (TODO.md, packages API and FILES).
+#
+# For the comparison a binary of the last version with rouille is needed:
+#     git worktree add /tmp/rb-reference 35d2592
+#     (cd /tmp/rb-reference && cargo build --offline)
+#     export REFERENCE_BIN=/tmp/rb-reference/target/debug/radiobrowser-api-rust
+# It is started next to the current binary with the same database. Status,
+# body and headers must be the same, apart from the content types, which
+# follow the standards now and are checked against a list.
+# The reference only starts as long as the database has no newer migrations
+# than it knows.
 #
 # WARNING: drops ALL tables of the database "radio" on 127.0.0.1:3306
 # (user radiouser / password). Only use it with a throwaway database, see TODO.md.
@@ -8,11 +20,14 @@
 set -u
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 S="$(mktemp -d)"
-PORT=18080; PAX=18081; PH=18070
-O=http://127.0.0.1:$PORT; A=http://127.0.0.1:$PAX
-FAILED=0; PID=""; PIDH=""
+PORT=18080; PREF=18180; PH=18070
+# O: the reference (rouille), A: the current server
+O=http://127.0.0.1:$PREF; A=http://127.0.0.1:$PORT
+REF="${REFERENCE_BIN:-}"
+if [ ! -x "$REF" ]; then echo "REFERENCE_BIN is not set or no binary, see the top of this script"; exit 2; fi
+FAILED=0; PID=""; PIDR=""; PIDH=""
 q(){ mariadb -h127.0.0.1 -P3306 -uradiouser -ppassword --skip-ssl --default-character-set=utf8mb4 radio -N -B -e "$1" 2>&1; }
-cleanup(){ kill $PID $PIDH 2>/dev/null; echo "log and test files: $S"; }
+cleanup(){ kill $PID $PIDR $PIDH 2>/dev/null; echo "log and test files: $S"; }
 trap cleanup EXIT
 ok(){ echo "  PASS: $1"; }
 fail(){ echo "  FAIL: $1"; FAILED=$((FAILED+1)); }
@@ -41,26 +56,40 @@ python3 "$REPO/scripts/test-helper-server.py" $PH "$S/changes.json" > "$S/helper
 q "SET FOREIGN_KEY_CHECKS=0; $(q "select concat('DROP VIEW IF EXISTS \`',table_name,'\`;') from information_schema.views where table_schema='radio'") $(q "select concat('DROP TABLE IF EXISTS \`',table_name,'\`;') from information_schema.tables where table_schema='radio' and table_type='BASE TABLE'")"
 
 # start <extra args..>
-start(){ ( cd "$S" && exec $REPO/target/debug/radiobrowser-api-rust -f "" -vvv \
-   -d "mysql://radiouser:password@127.0.0.1:3306/radio" -p $PORT -t 4 --static-files-dir $REPO/static --log-dir "$S" \
+# run <binary> <port> <log> <args..>
+run(){ local bin=$1 port=$2 log=$3; shift 3
+   ( cd "$S" && exec $bin -f "" -vvv \
+   -d "mysql://radiouser:password@127.0.0.1:3306/radio" -p $port -t 4 --static-files-dir $REPO/static --log-dir "$S" \
    --replace-tag-file "$REPO/etc/tag-replace.csv" --replace-language-file "$REPO/etc/language-replace.csv" \
    --language-to-code-file "$REPO/etc/language-to-code.csv" --iso-3166-2-list "$REPO/etc/iso_3166_2.csv" \
    --stream-update-list "$S/update.json" --stream-deletion-list "$S/delete.csv" \
-   --cleanup-interval 0secs --backup-dir "" "$@" ) >> "$S/server.log" 2>&1 & PID=$!
-   for i in $(seq 60); do curl -sf $O/json/stats >/dev/null && curl -sf $A/json/stats >/dev/null && return 0; sleep 1; done
-   echo "SERVER DID NOT START"; tail -20 "$S/server.log"; exit 1; }
-stop(){ kill $PID; wait $PID 2>/dev/null; PID=""; }
+   --cleanup-interval 0secs --backup-dir "" "$@" ) >> "$S/$log" 2>&1 & }
+ready(){ for i in $(seq 60); do curl -sf $1/json/stats >/dev/null && return 0; sleep 1; done
+   echo "SERVER DID NOT START ($1)"; tail -20 "$S/$2"; exit 1; }
+# start <args..>: the current server and the reference with the same arguments.
+# With REFARGS set the reference gets these arguments instead.
+start(){ run $REPO/target/debug/radiobrowser-api-rust $PORT server.log "$@"; PID=$!; ready $A server.log
+   if [ -n "${REFARGS+x}" ]; then run $REF $PREF reference.log $REFARGS; else run $REF $PREF reference.log "$@"; fi
+   PIDR=$!; ready $O reference.log; }
+# only the current server
+start_new(){ run $REPO/target/debug/radiobrowser-api-rust $PORT server.log "$@"; PID=$!; ready $A server.log; }
+stop(){ kill $PID $PIDR 2>/dev/null; wait $PID $PIDR 2>/dev/null; PID=""; PIDR=""; }
 
 echo "== load stations"
-start --mirror-pull-interval 2secs -m http://127.0.0.1:$PH/old
+start_new --mirror-pull-interval 2secs -m http://127.0.0.1:$PH/old
 for i in $(seq 60); do [ "$(q 'select count(*) from Station')" = "300" ] && break; sleep 1; done
 stop
 q "update Station set Codec='MP3', Bitrate=128, LastCheckOK=(StationID % 3 <> 0), UrlCache=concat(Url,'&resolved'), clickcount=StationID % 11, LastCheckTime='2026-01-02 03:04:05', LastCheckOkTime='2026-01-02 03:04:05', LastLocalCheckTime='2026-01-02 03:04:05'"
 expect "stations in the database" "$(q 'select count(*) from Station')" "300"
 
 # headers that must be the same on both servers
-HDRS="content-type|content-disposition|cache-control|expires|pragma"
-# both <label> <path with query> <curl args..>: same request to rouille and axum, compare body and headers
+HDRS="content-disposition|cache-control|expires|pragma"
+# content type of an answer with status 200, by the format in the path
+ctype(){ case "$(echo "$1" | cut -d/ -f2 | cut -d'?' -f1)" in
+   json|soundtouch) echo "application/json";; xml) echo "text/xml; charset=utf-8";; csv) echo "text/csv; charset=utf-8";;
+   m3u) echo "audio/mpegurl";; pls) echo "audio/x-scpls";; xspf) echo "application/xspf+xml";; ttl) echo "text/turtle; charset=utf-8";;
+   "") echo "text/html; charset=utf-8";; health|ping) echo "text/plain; charset=utf-8";; *) echo "";; esac; }
+# both <label> <path with query> <curl args..>: same request to the reference and the server, compare body and headers
 both(){ local label=$1 path=$2; shift 2
    curl -s -D "$S/h-old" -o "$S/b-old" "$@" "$O$path"; curl -s -D "$S/h-new" -o "$S/b-new" "$@" "$A$path"
    local ho hn
@@ -70,6 +99,8 @@ both(){ local label=$1 path=$2; shift 2
    if [ "$so" != "$sn" ]; then fail "$label: status $so (rouille) vs $sn (axum)"
    elif ! cmp -s "$S/b-old" "$S/b-new"; then fail "$label: body differs ($(stat -c %s "$S/b-old") vs $(stat -c %s "$S/b-new") bytes)"
    elif [ "$ho" != "$hn" ]; then fail "$label: headers differ: '$ho' vs '$hn'"
+   elif [ "$sn" = "200" ] && [ -s "$S/b-new" ] && [ -n "$(ctype "$path")" ] && [ "$(grep -i "^content-type:" "$S/h-new" | cut -d' ' -f2- | tr -d '\r')" != "$(ctype "$path")" ]; then
+      fail "$label: content type '$(grep -i "^content-type:" "$S/h-new" | cut -d' ' -f2- | tr -d '\r')', expected '$(ctype "$path")'"
    else ok "$label ($so, $(stat -c %s "$S/b-new") bytes)"; fi; }
 
 echo "== same answers as rouille, without cache"
@@ -218,12 +249,9 @@ both "DELETE is not found" "/json/checks" -X DELETE
 opt(){ curl -s -D - -o /dev/null -X OPTIONS "$1/json/stations" | grep -i -E "^(HTTP|access-control-allow-(origin|headers|methods):)" | sed 's|HTTP/1.[01] ||' | tr 'A-Z' 'a-z' | tr -d '\r' | sort | tr '\n' ' '; }
 expect "OPTIONS: status and headers" "$(opt $A)" "$(opt $O)"
 expect "cross origin requests are allowed" "$(curl -s -D - -o /dev/null "$A/json/checks" | grep -i "^access-control-allow-origin:" | tr -d '\r' | cut -d' ' -f2)" "*"
-expect "old form /v2/ is gone in axum" "$(curl -s -o /dev/null -w "%{http_code}" "$A/v2/json/url/$U0")" "404"
-expect "multipart is not supported in axum" "$(curl -s -o /dev/null -w "%{http_code}" -X POST -F "limit=3" "$A/json/checks")" "415"
-echo "== endpoints that were in axum before: same status and body as rouille"
-# Their content types differ from rouille (known, see TODO.md AXUM): axum adds
-# "; charset=utf-8", sends csv as text/csv and has no no-cache headers for vote.
-HDRS_ALL="$HDRS"; HDRS="x-not-compared"
+expect "old form /v2/ is gone" "$(curl -s -o /dev/null -w "%{http_code}" "$A/v2/json/url/$U0")" "404"
+expect "multipart is not supported" "$(curl -s -o /dev/null -w "%{http_code}" -X POST -F "limit=3" "$A/json/checks")" "415"
+echo "== lists of countries, languages, tags, .., stats, config and vote"
 sleep 3
 for f in json xml csv; do
    for c in countries countrycodes languages codecs tags states; do
@@ -256,7 +284,6 @@ expect "vote on rouille, third forwarded address" "$(voted $O 1.1.1.3)" "True"
 expect "vote on axum, address that voted on rouille is rejected" "$(voted $A 1.1.1.3)" "False"
 expect "three votes were counted" "$(( $(q "select Votes from Station where StationUuid='$U10'") - V10 ))" "3"
 expect "metrics" "$(curl -s -o /dev/null -w "%{http_code}" "$A/metrics")" "$(curl -s -o /dev/null -w "%{http_code}" "$O/metrics")"
-HDRS="$HDRS_ALL"
 stop
 start -B 9.9.9.9 -M "go away"
 both "blacklisted address" "/json/stations" -H "X-Forwarded-For: 9.9.9.9"
@@ -298,8 +325,9 @@ stop
 
 echo "== list files (json and xml, written every 5 seconds)"
 # answers from files have an own cache-control, rouille has none
-HDRS="content-type|content-disposition"
-start --list-files-dir "$S/lists" --list-files-interval 5secs --list-files-formats json,xml --cache-type built-in
+HDRS="content-disposition"
+# the reference must not write files into the same directory
+REFARGS="--cache-type built-in" start --list-files-dir "$S/lists" --list-files-interval 5secs --list-files-formats json,xml --cache-type built-in
 for i in $(seq 20); do [ "$(ls "$S/lists" 2>/dev/null | grep -c -v tmp)" -ge 8 ] && break; sleep 1; done
 expect "8 files: 2 formats, 2 variants, each plain and gzip" "$(ls "$S/lists" | grep -c -v tmp)" "8"
 fhits(){ curl -s $A/metrics | awk '/^[a-z_]*list_file_hits /{print $2}'; }

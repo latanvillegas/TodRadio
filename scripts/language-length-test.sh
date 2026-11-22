@@ -128,18 +128,18 @@ URLS="/json/stations?order=language /json/stations?order=language&reverse=true /
  /json/stations/search?language=deutsch /json/stations/search?language=deutsch&languageExact=true /json/stations/search?language=Zulu&languageExact=true
  /json/languages /json/languages/deu /json/stations/byname/lang?order=language"
 dump(){ local dir=$1 port n=0; mkdir -p "$S/$dir"
-   for port in $PA $((PA+1)); do for u in $URLS; do n=$((n+1)); curl -s "http://127.0.0.1:$port$u" > "$S/$dir/$n.txt"; done; done; }
+   for port in $PA; do for u in $URLS; do n=$((n+1)); curl -s "http://127.0.0.1:$port$u" > "$S/$dir/$n.txt"; done; done; }
 start A $PA 3306
 sleep 8
 dump before
-info "requests per server: $(echo $URLS | wc -w), stations: $(qa "select count(*) from Station"), bytes: $(cat "$S"/before/*.txt | wc -c)"
+info "requests: $(echo $URLS | wc -w), stations: $(qa "select count(*) from Station"), bytes: $(cat "$S"/before/*.txt | wc -c)"
 stopa
 if [ "$OLD" != "text" ]; then to_text qa; fi
 expect "column of A is text" "$(coltype qa Station)/$(coltype qa StationHistory)" "text/text"
 start A $PA 3306
 sleep 8
 dump after
-if diff -r "$S/before" "$S/after" > "$S/api.diff"; then ok "all answers of rouille and axum are byte for byte the same"; else fail "answers differ"; head -20 "$S/api.diff" | cut -c1-200; fi
+if diff -r "$S/before" "$S/after" > "$S/api.diff"; then ok "all answers are byte for byte the same"; else fail "answers differ"; head -20 "$S/api.diff" | cut -c1-200; fi
 stopa
 qa "update Station s join LangSave l on l.StationUuid=s.StationUuid set s.Language=l.Language; drop table LangSave"
 

@@ -31,7 +31,7 @@ q "SET FOREIGN_KEY_CHECKS=0; $(q "select concat('DROP VIEW IF EXISTS \`',table_n
 # replace tables of the repository, no static list
 ( cd "$S" && exec $REPO/target/debug/radiobrowser-api-rust -f "" -vvv \
    -d "mysql://radiouser:password@127.0.0.1:3306/radio" -p $PORT --static-files-dir $REPO/static --log-dir "$S" \
-   --replace-tag-file "$REPO/etc/tag-replace.csv" --replace-language-file "$REPO/etc/language-replace.csv" \
+   --replace-tag-file "$REPO/etc/tag-replace.csv" --replace-language-file "$REPO/etc/language-replace.csv" --replace-state-file "$REPO/etc/state-replace.csv" \
    --language-to-code-file "$REPO/etc/language-to-code.csv" --iso-3166-2-list "$REPO/etc/iso_3166_2.csv" \
    --stream-update-list "$S/update.json" --stream-deletion-list "$S/delete.csv" \
    --cleanup-interval 30secs --mirror-pull-interval 5secs --backup-dir "" -m http://127.0.0.1:$PH/old \

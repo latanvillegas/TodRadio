@@ -134,7 +134,7 @@ pub struct ConfigOptions {
     #[arg(long, env = "PROMETHEUS_EXPORTER_PREFIX", default_value = "radio_browser")]
     pub prometheus_exporter_prefix: String,
 
-    /// Concurrent threads used by socket
+    /// Threads of the web server: how many requests are answered at the same time
     #[arg(short = 't', long, env = "THREADS", default_value_t = 1)]
     pub threads: usize,
 

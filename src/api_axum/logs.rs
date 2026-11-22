@@ -8,7 +8,7 @@ use axum::{
 use std::{net::SocketAddr, time::Instant};
 
 use crate::api_axum::AppState;
-use crate::prometheus_exporter::{SERVER_AXUM, url_label};
+use crate::prometheus_exporter::url_label;
 
 fn header_str(headers: &HeaderMap, name: header::HeaderName) -> Option<&str> {
     headers.get(name).and_then(|v| v.to_str().ok())
@@ -18,7 +18,7 @@ pub async fn access_log(State(state): State<AppState>, req: Request<Body>, next:
     let registry = state.registry;
     let timer = registry
         .timer
-        .with_label_values(&[SERVER_AXUM, req.method().as_str()])
+        .with_label_values(&[req.method().as_str()])
         .start_timer();
 
     let url = url_label(req.uri().path());
@@ -61,7 +61,7 @@ pub async fn access_log(State(state): State<AppState>, req: Request<Body>, next:
 
     registry
         .api_calls
-        .with_label_values(&[SERVER_AXUM, method.as_str(), &url, res.status().as_str()])
+        .with_label_values(&[method.as_str(), &url, res.status().as_str()])
         .inc();
     registry
         .content_type_requests
