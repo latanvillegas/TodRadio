@@ -129,7 +129,7 @@ scripts/real-stream-test.sh
 | DOC | Outdated documentation and FAQ | not started |
 | API | Memory of big answers, limit and paging | station list streamed in axum and cache rebuilt, not routed yet |
 | LANG | Language column as TEXT | checked and tested, possible, migration not added, decision open |
-| STATE | State replace table | done and tested, table itself is empty, not rolled out |
+| STATE | State replace table, code from country and state | done and tested, table itself is empty, not rolled out |
 | MISC | Smaller findings | not started |
 
 Suggested order: finish CS, then V, then FAV. CTRY, DOC, MET and BAK are independent.
@@ -147,8 +147,8 @@ Code is in `src/rules/mod.rs` (rules + unit tests), used by
 - Column `StationHistory.Source` (VARCHAR 200) tells what triggered a change.
   Values: `new`, `stream-header`, `static-db`, `favicon-check`,
   `favicon-extract`, `language-replace`, `tag-replace`, `language-code`,
-  `url-normalize`, `country-normalize` (NORM), `state-replace` (STATE),
-  `pull`, `auto` (legacy). One history entry per check,
+  `url-normalize`, `country-normalize` (NORM), `state-replace` and
+  `state-code` (STATE), `pull`, `auto` (legacy). One history entry per check,
   multiple triggers are joined by comma in a fixed order.
 - `/json/stations/changed` (json, xml, csv) has the field `source`.
 - Pull keeps the source of the other server (sanitized, display only).
@@ -2383,6 +2383,10 @@ the hourly SQL `calc_country_subdivision_field`).
   (`from;to`, `;` as separator, `#` for comments), local path or http(s)
   url, loaded again with every `refresh-config-interval`.
 
+- **If country and state of a station match an entry of the ISO 3166-2
+  list, `iso_3166_2` is set** (decided by the maintainer after the first
+  version).
+
 Chosen while implementing, the maintainer only said "like tag-replace"
 (change it if it does not fit):
 
@@ -2409,9 +2413,9 @@ Chosen while implementing, the maintainer only said "like tag-replace"
   which runs with every check. `add_station_opt` uses it for new stations.
 - `update_station_auto` (`src/db/db_mysql/mod.rs`) did not write
   `Subcountry`. It does now, otherwise the change would only be in memory.
-- The table is part of `replace_tables_hash` (`/json/config`) as soon as it
-  has entries. An empty or missing table does not change the hash, so the
-  hash of today stays the same until entries exist.
+- The table and the ISO 3166-2 list are part of `replace_tables_hash`
+  (`/json/config`), both decide about automatic changes now. So the hash
+  of every server changes once with this version.
 - A missing file is a warning in the log and nothing is replaced, like
   with the other tables.
 - Existing stations are corrected with their next check, one change with
@@ -2419,8 +2423,41 @@ Chosen while implementing, the maintainer only said "like tag-replace"
   other automatic changes, two servers with the same table write the same.
 - CHANGELOG, `static/docs.hbs` (list of sources), `etc/config-example.toml`.
 
+### Done (2026-11-22): code from country and state
+
+- `find_subdivision` in `src/rules/mod.rs`: the country code of the station
+  and its state are looked up in the ISO 3166-2 list (`iso-3166-2-list`,
+  `AT-9;Wien`: the part of the code before `-` is the country, the name is
+  compared without case and surrounding spaces). On a match the station
+  gets the code in `iso_3166_2`, and the state as the list writes it.
+- Runs after the state replace table, so `tyrol -> Tirol` in the table and
+  `AT-7;Tirol` in the list end with the code in one change
+  (`state-replace,state-code`). The replace table is the way to make wrong
+  or foreign names match the list.
+- Own source `state-code`. When a station is added (`add_station_opt`) and
+  with every check (`normalize_station`).
+- The country is the country code, not the country name column (CTRY).
+- Not set if the station already has a code that is in the list (the code
+  wins, also if the state says something else). A code that is not in the
+  list is replaced.
+- Not set if the name exists more than once in the country in the list.
+- `ReplaceTables` holds the ISO list now (`with_iso_3166_2`), so the rules
+  do not depend on global state and can be tested.
+- **Rollout: expect many changes in the first check round**, one for every
+  station whose country and state fit (about half of the stations have a
+  state, only about 3% a code). Afterwards the hourly SQL keeps the names
+  of these stations equal to the list.
+
 ### Tests
 
+- Unit tests for the code: found by country and state, the country decides
+  between equal names (`Limburg` in NL and BE), other country, ambiguous
+  name, known code stays, unknown code is replaced, a second run changes
+  nothing.
+- `scripts/sync-test-two-servers.sh`: code is set when a station is added
+  (`at` + ` WIEN ` gives `AT-9`, `Wien`), not for the same state in another
+  country. An existing station gets replaced state and code by the check
+  on both servers with the same change uuid.
 - Unit tests in `src/rules/mod.rs`: case and spaces, empty replacement, not
   a list, unknown state untouched, a second run changes nothing, hash,
   change uuid.
@@ -2453,10 +2490,12 @@ Chosen while implementing, the maintainer only said "like tag-replace"
   ("Limburg" in BE and NL), and a wrong value can mean different states.
   Idea: `from` in the form `NL:limburg` applies to one country only and
   wins over an entry without country.
-- **Set the ISO 3166-2 code instead of a text** (`bayern` -> `DE-BY`), the
-  name then comes from the ISO list. Only about 3% of the stations have a
-  code, so this would give the bigger gain (machine readable states). Needs
-  rules: the code must fit to the country of the station.
+- A code as target in the replace table (`bayern` -> `DE-BY`) is not
+  needed anymore: replace the text by the name of the ISO list, the code
+  follows.
+- Names in the ISO list are in one language per entry (`Wien`, not
+  `Vienna`). Other spellings need an entry in the replace table. Accents
+  are compared exactly.
 - Trim and clean every state (surrounding spaces, values like `-`) without
   a table entry.
 
