@@ -131,7 +131,7 @@ scripts/real-stream-test.sh
 | MEM | Read only instances that hold everything in memory | dropped by the maintainer for now, see FILES |
 | FILES | Pre generated files for big lists | done for the complete station list, off by default |
 | AXUM | Port all endpoints of rouille to axum | every endpoint answers from axum and is compared with rouille, metrics tell the servers apart, not routed |
-| NOROUILLE | Remove rouille, axum becomes the main endpoint | decided, after AXUM |
+| NOROUILLE | Remove rouille, axum becomes the main endpoint | decided, prepared (rouille is in one file), waits for the routing |
 | DISKCACHE | Big answers of any endpoint in files | idea of the maintainer, assessed, not decided |
 | SCHEME | http and https as features of a station | in discussion, not decided |
 | BAK | Import of backups by CLI | decided, not started |
@@ -1552,8 +1552,8 @@ disposition, cache control, expires and pragma. 547 checks, all pass:
   `do_api_calls` and are built in memory. Other servers pull 10000 rows
   per request, which is some MB. Needs an own writer per endpoint, like
   `ListWriter`.
-- `do_api_calls` and its helpers still live in `src/api/mod.rs` next to
-  the rouille server. Move them when rouille is removed (NOROUILLE).
+- (done) `do_api_calls` and its helpers are in `src/api/calls.rs`, apart
+  from the rouille server, see NOROUILLE.
 - **Which paths does the ingress route to axum today?** Not known here
   (asked in V-0 too). `vote` of axum was changed, see "Fixed after the
   comparison".
@@ -1572,10 +1572,13 @@ main port.
 - axum listens on `listen-port` instead of `listen-port + 1`. During a
   transition both ports can answer, so the helm chart can be changed
   without a downtime. Decide whether the second port stays for one release.
-- Remove `src/api/mod.rs` (the server part), `src/api/parameters.rs`,
-  `src/api/all_params.rs`, `src/api/api_response.rs` and what only they
-  use. The data structs in `src/api/data/` and the cache backends in
-  `src/api/cache/` are used by axum and stay, move them if wanted.
+- Remove `src/api/rouille_server.rs`, its two lines in `src/api/mod.rs`
+  (`mod rouille_server;`, `pub use rouille_server::start;`) and the two
+  calls of `api::start` in `src/main.rs`. Since the preparation (see
+  below) everything that needs the crate is in that one file.
+  `src/api/calls.rs`, `parameters.rs`, `all_params.rs`, `api_response.rs`,
+  the data structs in `src/api/data/` and the cache backends in
+  `src/api/cache/` are used by axum and stay.
 - Add to the CHANGELOG that `multipart/form-data` and `/v2/<format>/url/<uuid>`
   are not supported anymore, and remove `/v2/` from `static/docs.hbs` if it
   is mentioned there.
@@ -1596,8 +1599,29 @@ main port.
 - Run both in production for a while with the same requests routed to
   axum, watch the metrics (`api_calls` by status code) for differences.
 - Decide the content types (see AXUM, "Found by the comparison").
-- Move `do_api_calls`, its helpers, `AllParameters` and
+- (done 2026-11-22) Move `do_api_calls`, its helpers, `AllParameters` and
   `RequestParameters` out of the rouille module, they are used by axum.
+
+### Done: preparation, rouille is in one file
+
+Pure moving, no change of behaviour.
+
+- `src/api/calls.rs`: `do_api_calls` and its helpers (`dns_resolve`,
+  `encode_..`, `get_status`, `send_file`). No web server in it.
+- `src/api/rouille_server.rs`: the server (`start`, `handle_connection`,
+  `handle_cached_connection`, CORS, access log) and reading the parameters
+  from a request of rouille, also `multipart/form-data`.
+- `src/api/parameters.rs`: `RequestParameters` only holds the collected
+  values (`from_values`), it does not know rouille anymore.
+- `src/api/mod.rs`: only the modules and three re-exports.
+- Removed as dead code: `str_to_arr` in `mod.rs` (a copy is used in
+  `all_params.rs`) and `api_error.rs`.
+
+Tested: `scripts/axum-stations-test.sh` (547 checks, every request to
+rouille and axum), `scripts/sync-test-two-servers.sh`,
+`scripts/language-length-test.sh`, and requests to rouille with
+`multipart/form-data`, a json body, a form body, `OPTIONS` and an unknown
+content type recorded before and after: the same.
 
 ---
 
