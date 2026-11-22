@@ -5,11 +5,11 @@ Claude Code session) can continue without re-asking questions that are already
 decided. Everything under "Decided" was agreed with the maintainer. Everything
 under "Open decision" must be asked before implementing.
 
-State when this file was written (2026-11-21):
+State (2026-11-22):
 
-- Branch `feature/change-source-sync-fix` holds the finished work package CS
-  (see below), committed as `dac284b` (code) and `b746209` (changelog).
-  Not merged to master. `TODO.md` and `scripts/` are not committed yet.
+- Branch `feature/change-source-sync-fix` holds everything that is marked
+  as done below (CS, NORM, FILES, the axum endpoints, ..), including
+  `TODO.md` and `scripts/`. Not merged to master.
 - `.gitignore` and `radiobrowser-dev.toml` have local changes of the maintainer.
   Do not touch or commit them.
 
@@ -84,7 +84,7 @@ scripts/sync-test-two-servers.sh
 It prints PASS or FAIL per check and takes about 5 minutes.
 
 All endpoints of axum against rouille, the cache of axum and the list
-files (one database, about 3 minutes, 518 checks):
+files (one database, about 3 minutes, 547 checks):
 
 ```bash
 scripts/axum-stations-test.sh
@@ -119,12 +119,12 @@ scripts/real-stream-test.sh
 | PG | PostgreSQL and SQLite as database backends | decided except the driver, not started |
 | MEM | Read only instances that hold everything in memory | dropped by the maintainer for now, see FILES |
 | FILES | Pre generated files for big lists | done for the complete station list, off by default |
-| AXUM | Port all endpoints of rouille to axum | every endpoint answers from axum and is compared with rouille, not routed |
+| AXUM | Port all endpoints of rouille to axum | every endpoint answers from axum and is compared with rouille, metrics tell the servers apart, not routed |
 | NOROUILLE | Remove rouille, axum becomes the main endpoint | decided, after AXUM |
 | DISKCACHE | Big answers of any endpoint in files | idea of the maintainer, assessed, not decided |
 | SCHEME | http and https as features of a station | in discussion, not decided |
 | BAK | Import of backups by CLI | decided, not started |
-| MET | More metrics for Grafana | accepted, not started |
+| MET | More metrics for Grafana | accepted, label `url` bounded (MET-0) and label `server` (MET-4) done, rest not started |
 | TRUST | Trust levels for pull servers | idea, only when needed |
 | DOC | Outdated documentation and FAQ | not started |
 | API | Memory of big answers, limit and paging | station list streamed in axum and cache rebuilt, not routed yet |
@@ -346,9 +346,11 @@ as a safety net. Removing it and the rewrite of the history is CTRY-2.
 - Limit today: 1 vote per IP and station in 24 hours (`IPVoteCheck` table,
   `vote_for_station` in `src/db/db_mysql/mod.rs`). The docs wrongly say
   10 minutes.
-- The "IP" is the raw header text: `Forwarded` in `src/api_axum/vote.rs`,
-  `X-Forwarded-For` in `src/api/mod.rs`. If the proxy appends instead of
-  replaces, a client gets a new "IP" with every invented value.
+- The "IP" is the raw text of the header `X-Forwarded-For`, in rouille
+  (`src/api/mod.rs`) and in axum (`client_ip` in `src/api_axum/other.rs`).
+  If the proxy appends instead of replaces, a client gets a new "IP" with
+  every invented value. Until 2026-11-22 `vote` of axum did read the header
+  `Forwarded` instead, see AXUM.
 - `sync_votes` takes `GREATEST(Votes, :votes)` from the other server, so
   votes can never go down. It also pulls the complete station list for that.
 
@@ -1444,7 +1446,7 @@ How it is built:
 
 `scripts/axum-stations-test.sh` sends the same request to rouille and axum
 and compares status, body and the headers content type, content
-disposition, cache control, expires and pragma. 518 checks, all pass:
+disposition, cache control, expires and pragma. 547 checks, all pass:
 
 - all stations: 58 requests (formats, orders, POST, invalid values)
 - other station lists: about 250 requests (every `by..` with 14 search
@@ -1456,6 +1458,8 @@ disposition, cache control, expires and pragma. 518 checks, all pass:
   methods, `OPTIONS`, blacklist)
 - endpoints that were in axum before: 80 requests, status and body
 - cache and list files as before
+- 20 paths with a slash at the end, `/json/servers`, 7 votes with
+  different addresses in `X-Forwarded-For` on both servers
 
 ### Found by the comparison
 
@@ -1477,22 +1481,40 @@ disposition, cache control, expires and pragma. 518 checks, all pass:
   not only on search. axum does the same for the endpoints that were ported
   now. A 400 would be more correct, kept for the comparison.
 
+### Fixed after the comparison (2026-11-22)
+
+- **`vote` of axum did read the address of the client from the header
+  `Forwarded`**, everything else from `X-Forwarded-For`. An ingress that
+  only sets `X-Forwarded-For` makes every voter the same address: after
+  the first vote for a station everybody else is rejected for 24 hours.
+  Not verified which headers the production ingress sets. `vote` and the
+  access log of axum use `client_ip` now, like every other endpoint and
+  like rouille. Tested: votes with different `X-Forwarded-For` count on
+  both servers, and an address that voted on one server is rejected on the
+  other. This is not V-0 (trusted proxies, /64 for IPv6).
+- **Paths with a slash at the end** are an empty search term or id in
+  rouille: `/json/tags/` lists all tags, `/json/stations/byname/` all
+  stations, `/json/stations/topvote/` no station. axum answered 404 for
+  11 of 20 tested paths. Such paths go to the function of rouille now
+  (`do_api_calls`, routes `/{format}/{command}/` and
+  `/{format}/{command}/{p1}/`), for every endpoint. So they are built in
+  memory and not streamed, like in rouille.
+- `/json/servers` (DNS lookup) is part of the comparison and the same.
+
 ### Still open
 
 - **Nothing is routed.** Route endpoint by endpoint to axum in the helm
-  chart and watch the metrics, or all at once.
+  chart and watch the metrics, or all at once. `api_calls` and `timer`
+  have the label `server` (`rouille` / `axum`) for that, see MET.
 - **Streaming for `changed`, `checks` and `clicks`.** They go through
   `do_api_calls` and are built in memory. Other servers pull 10000 rows
   per request, which is some MB. Needs an own writer per endpoint, like
   `ListWriter`.
 - `do_api_calls` and its helpers still live in `src/api/mod.rs` next to
   the rouille server. Move them when rouille is removed (NOROUILLE).
-- `vote` of axum reads the address of the client from the header
-  `Forwarded`, everything else from `X-Forwarded-For` (see V-0).
-- Paths with a slash at the end (`/json/stations/topvote/`) are an empty
-  search term in rouille and not found in axum. Not tested.
-- The servers endpoint (`/json/servers`) does a DNS lookup, it was not
-  part of the comparison.
+- **Which paths does the ingress route to axum today?** Not known here
+  (asked in V-0 too). `vote` of axum was changed, see "Fixed after the
+  comparison".
 
 ---
 
@@ -1825,10 +1847,15 @@ metrics at all.
 
 ### MET-0: Fix before adding more
 
-- **Unbounded label `url`**: paths like `/json/states/Brazil` and any 404
-  path like `/api/views` become own time series (seen in production). Map
-  the label to known endpoint patterns, everything else to one value.
-  See `clean_url` in `src/api/mod.rs` and `src/api_axum/logs.rs`.
+- (done) **Unbounded label `url`**: paths like `/json/states/Brazil` and
+  any 404 path like `/api/views` became own time series (seen in
+  production). `url_label` in `src/prometheus_exporter.rs` is used by both
+  servers now: the fixed part of a known endpoint
+  (`/json/stations/bycountry`, `/json/tags`, `/json/url`), everything else
+  is `other`. At most about 340 values. Known endpoints keep the value
+  they had, with these exceptions: the second part of `/json/states/<country>/<filter>`
+  is not part of the value anymore, and paths that are not found are
+  `other`.
 - **The cleanup worker has no metrics endpoint**: when it runs as an own
   process (`cli clean-up-worker`), Prometheus can not see its counters.
   State values (e.g. age of the oldest check) can be calculated from the
@@ -1865,8 +1892,10 @@ metrics at all.
 ### MET-4: API in more detail
 
 - response time per endpoint, not only per method
-- label for rouille or axum, to see the progress of the migration and
-  which old endpoints still carry load
+- (done) label `server` (`rouille` / `axum`) on `api_calls` and `timer`, to
+  see the progress of the migration and which old endpoints still carry
+  load. Panel "Responses by server and status code / hour" in the
+  dashboard.
 - rejected requests: IP blacklist, rejected votes, rejected new stations by
   reason (duplicate url, invalid)
 - distribution of the `limit` parameter
@@ -2270,7 +2299,7 @@ Tested with `scripts/language-length-test.sh` (two databases, MariaDB
   variants of `/json/add`, the check of the owner station (one change
   `stream-header,language-code`, no further change by further checks), and
   the pull to a second server. No errors in the logs.
-- `scripts/axum-stations-test.sh` (518 checks) and
+- `scripts/axum-stations-test.sh` (518 checks at that time) and
   `scripts/sync-test-two-servers.sh` pass with the migration.
 
 ### What to take care of
