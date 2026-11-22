@@ -365,12 +365,21 @@ pub fn add_languages_from_codes(language: &str, codes: &str, tables: &ReplaceTab
     join_sorted(list)
 }
 
-/// Lowercase the language codes and add the codes of the given languages
-pub fn normalize_languagecodes(codes: &str, language: &str, tables: &ReplaceTables) -> String {
-    let mut list: Vec<String> = split_multi(codes)
+/// Language codes are always lowercase, sorted and without duplicates
+pub fn lowercase_languagecodes(codes: &str) -> String {
+    join_sorted(lowercase_code_list(codes))
+}
+
+fn lowercase_code_list(codes: &str) -> Vec<String> {
+    split_multi(codes)
         .into_iter()
         .map(|item| item.to_lowercase())
-        .collect();
+        .collect()
+}
+
+/// Lowercase the language codes and add the codes of the given languages
+pub fn normalize_languagecodes(codes: &str, language: &str, tables: &ReplaceTables) -> String {
+    let mut list = lowercase_code_list(codes);
     for item in split_multi(language) {
         if let Some(code) = tables.language_to_code.get(item) {
             list.push(code.to_lowercase());
@@ -756,7 +765,7 @@ fn apply_stream_header(station: &mut DbStationItem, check: &StationCheckItemNew)
         station.geo_long = check.geo_long;
     }
     if let Some(languagecodes) = check.languagecodes.clone() {
-        station.set_languagecodes(languagecodes);
+        station.set_languagecodes(lowercase_languagecodes(&languagecodes));
     }
 }
 
@@ -768,7 +777,9 @@ fn apply_static_entry(station: &mut DbStationItem, entry: &DbStationItemEditor) 
     station.set_tags(&entry.tags);
     station.set_countrycode(&entry.countrycode);
     station.set_iso_3166_2(entry.iso_3166_2.clone());
-    station.set_languagecodes(entry.languagecodes.clone().unwrap_or_default());
+    station.set_languagecodes(lowercase_languagecodes(
+        entry.languagecodes.as_deref().unwrap_or_default(),
+    ));
     station.geo_lat = entry.geo_lat;
     station.geo_long = entry.geo_long;
 }
@@ -1437,6 +1448,23 @@ mod tests {
         apply_value_sources(&mut new, None, false, Some(&entry));
         normalize_station(&mut new, &t);
         assert_eq!(new, current);
+        assert!(!static_entry_differs(&current, &entry, &t));
+    }
+
+    #[test]
+    fn static_entry_does_not_flap_with_uppercase_languagecodes() {
+        // the static list has the language codes in uppercase
+        let t = tables();
+        let mut current = station();
+        current.languagecodes = "de,en".to_string();
+        normalize_station(&mut current, &t);
+        let mut entry = static_entry(&current);
+        entry.languagecodes = Some("EN, DE".to_string());
+
+        let mut new = current.clone();
+        let outcome = apply_value_sources(&mut new, None, false, Some(&entry));
+        assert_eq!(new, current);
+        assert!(outcome.sources.is_empty(), "{:?}", outcome.sources);
         assert!(!static_entry_differs(&current, &entry, &t));
     }
 
