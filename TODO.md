@@ -128,7 +128,7 @@ scripts/real-stream-test.sh
 | TRUST | Trust levels for pull servers | idea, only when needed |
 | DOC | Outdated documentation and FAQ | not started |
 | API | Memory of big answers, limit and paging | station list streamed in axum and cache rebuilt, not routed yet |
-| LANG | Language column as TEXT | checked and tested, possible, migration not added, decision open |
+| LANG | Language column as TEXT | done and tested, check the collation in production before the rollout |
 | STATE | State replace table, code from country and state | done and tested, table itself is empty, not rolled out |
 | MISC | Smaller findings | not started |
 
@@ -2216,8 +2216,8 @@ Useful also if streaming works, for the answers that stay in memory:
 
 ## LANG: Language column as TEXT
 
-**Checked and tested (2026-11-22): possible. The migration is not added
-yet, the maintainer decides** (see "Open decision").
+**Done (2026-11-22).** The maintainer decided for `TEXT`. Before the
+rollout check the collation in production, see "What to take care of".
 
 ### Problem
 
@@ -2330,31 +2330,26 @@ Tested with `scripts/language-length-test.sh` (two databases, MariaDB
 - There is no upper limit anymore (`TEXT` is 64 KB). Same situation as
   `tags` today.
 
-### Proposed migrations
+### Done: migrations
 
-One statement each, at the end of `src/db/db_mysql/migrations.rs`:
+`20261122_210000_Change_Station_Language_Text` and
+`20261122_210001_Change_StationHistory_Language_Text` in
+`src/db/db_mysql/migrations.rs`, one `ALTER TABLE .. MODIFY COLUMN Language
+TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL` each. CHANGELOG entry,
+no change of `static/docs.hbs` (the API is the same).
 
-    migrations.add_migration("20261122_120000_Change_Station_Language_Text",
-    r#"ALTER TABLE Station MODIFY COLUMN Language TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL;"#,
-    r#"ALTER TABLE Station MODIFY COLUMN Language VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL;"#);
-
-    migrations.add_migration("20261122_120001_Change_StationHistory_Language_Text",
-    r#"ALTER TABLE StationHistory MODIFY COLUMN Language TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL;"#,
-    r#"ALTER TABLE StationHistory MODIFY COLUMN Language VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL;"#);
-
-Use a current timestamp in the names. `scripts/language-length-test.sh`
-works in both states: with the old column it reports what happens, changes
-the column by hand and tests again, with the migration it only tests.
-CHANGELOG entry, no change of `static/docs.hbs` (the API is the same).
+Tested: a database filled by the version before (one station with
+languages) is migrated at the start of the new version, the data stays and
+the search by language finds the station. `scripts/language-length-test.sh`
+only tests the three ways now (the part for the old column is skipped),
+`scripts/sync-test-two-servers.sh` and `scripts/axum-stations-test.sh` pass.
 
 ### Open decision
 
-- **`TEXT` or a bigger `VARCHAR`?** `VARCHAR(100)` to e.g. `VARCHAR(2000)`
-  is done at once without a rebuild and without waiting writes
-  (`ALGORITHM=INSTANT`, 10 ms for 1000000 rows in the test), and sorting
-  stays as fast as today. But it is again a number that can be too small,
-  and free text of users has no limit either. Recommendation: `TEXT`, like
-  `LanguageCodes` and `Tags`, the rebuild takes seconds.
+- (decided: `TEXT`) The alternative was a bigger `VARCHAR`:
+  `VARCHAR(100)` to e.g. `VARCHAR(2000)` is done at once without a rebuild
+  (`ALGORITHM=INSTANT`, 10 ms for 1000000 rows in the test), but it is
+  again a number that can be too small.
 - **Maximum length for `language` in `/json/add`**, configurable? Would be
   new behaviour of a rouille endpoint. Not needed for this package.
 - The message of `/json/add` contains the raw database error. Not changed.
