@@ -129,7 +129,8 @@ scripts/real-stream-test.sh
 | DOC | Outdated documentation and FAQ | not started |
 | API | Memory of big answers, limit and paging | station list streamed in axum and cache rebuilt, not routed yet |
 | LANG | Language column as TEXT | done and tested, check the collation in production before the rollout |
-| STATE | State replace table, code from country and state | done and tested, table itself is empty, not rolled out |
+| STATE | State replace table, code from country and state | done and tested, first entries see STATE_AT, not rolled out |
+| STATE_AT | First state replace file, Austria | done, 9 entries, not rolled out |
 | MISC | Smaller findings | not started |
 
 Suggested order: finish CS, then V, then FAV. CTRY, DOC, MET and BAK are independent.
@@ -2493,6 +2494,86 @@ Chosen while implementing, the maintainer only said "like tag-replace"
   are compared exactly.
 - Trim and clean every state (surrounding spaces, values like `-`) without
   a table entry.
+
+---
+
+## STATE_AT: First state replace file, Austria
+
+**Done (2026-11-22)**, entries are in `etc/state-replace.csv`.
+
+### Data
+
+All stations with `countrycode=AT` of de1.api.radio-browser.info on
+2026-11-22 (`/json/stations/bycountrycodeexact/AT?hidebroken=false`): 312
+stations, 143 without a state, 43 with a code.
+
+| State | Stations | With code |
+|---|---|---|
+| Vienna | 55 | 19 |
+| Vorarlberg | 20 | 2 |
+| Steiermark | 16 | 2 |
+| Tirol | 16 | 5 |
+| Oberösterreich | 13 | 3 |
+| Kärnten | 8 | 3 |
+| Salzburg | 7 | 4 |
+| Wien | 7 | 0 |
+| Burgenland | 6 | 3 |
+| Upper Austria | 6 | 0 |
+| Styria | 5 | 0 |
+| Niederösterreich | 2 | 2 |
+| Lower Austria | 2 | 0 |
+| Carinthia, Austria, LO, Sankt Veit an der Glan, Wieden, `Tirol- Südtirol/Alto Adige/` | 1 each | 0 |
+
+### Entries
+
+The standard are the names of the ISO 3166-2 list (`etc/iso_3166_2.csv`),
+because only with them the code is set (STATE): Burgenland, Kärnten,
+Niederösterreich, Oberösterreich, Salzburg, Steiermark, Tirol, Vorarlberg
+and Vienna.
+
+| From | To | Why |
+|---|---|---|
+| wien | Vienna | name of the list |
+| wieden | Vienna | 4th district of Vienna, the station is Energy Wien |
+| upper austria | Oberösterreich | English name |
+| lower austria | Niederösterreich | English name |
+| styria | Steiermark | English name |
+| carinthia | Kärnten | English name |
+| sankt veit an der glan | Kärnten | district in Kärnten |
+| austria | (empty) | a country, not a state |
+| lo | (empty) | can not be assigned |
+
+Values that are written like the list need no entry, they get their code
+by country and state.
+
+An entry applies to every country. Checked against all 3997 state values
+of the database (`/json/states`): these nine values only exist with AT.
+
+### Effect
+
+Calculated with the 312 stations: 25 stations are corrected by the table,
+123 get a code. Afterwards 166 of the 169 stations with a state have a
+code (43 today). 2 stations lose an invalid state.
+
+Tested with a local server: every one of the 19 values added by
+`/json/add` with `countrycode=AT` ends with the expected state and code.
+
+### Still open
+
+- **Wien or Vienna?** `AT-9` is the only Austrian line of the ISO list
+  with an English name. If the maintainer wants `Wien`: change the line of
+  the list to `"AT-9";"Wien"` and turn the entry around
+  (`"vienna";"Wien"`). The hourly SQL then renames all stations with the
+  code.
+- **`Tirol- Südtirol/Alto Adige/`** (1 station in AT, 1 in IT) is not in
+  the file: an entry would change the station in Italy too. Needs entries
+  per country (STATE, possible extensions) or a correction by hand.
+- 143 Austrian stations have no state, nothing changes for them.
+- Other spellings that do not exist today (`Tyrol`, `Niederoesterreich`,
+  ..) are not in the file. Add them when they appear.
+- Rollout: the file must be offered where production loads its tables
+  from (db.radio-browser.info), see STATE.
+- Other countries: the same way, `/json/states` has 3997 values.
 
 ---
 
