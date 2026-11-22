@@ -2529,12 +2529,18 @@ stations, 143 without a state, 43 with a code.
 The standard are the names of the ISO 3166-2 list (`etc/iso_3166_2.csv`),
 because only with them the code is set (STATE): Burgenland, Kärnten,
 Niederösterreich, Oberösterreich, Salzburg, Steiermark, Tirol, Vorarlberg
-and Vienna.
+and Wien.
+
+**Decided by the maintainer: the name of a state must end as a name of
+the ISO 3166-2 list of the Debian / Ubuntu package `iso-codes`**
+(`/usr/share/iso-codes/json/iso_3166-2.json`). Compared with version
+4.18.0: the 25 entries of `etc/iso_3166_2.csv` were the same except
+`AT-9`, which was `Vienna` and is `Wien` there. Corrected in the file.
 
 | From | To | Why |
 |---|---|---|
-| wien | Vienna | name of the list |
-| wieden | Vienna | 4th district of Vienna, the station is Energy Wien |
+| vienna | Wien | name of the list |
+| wieden | Wien | 4th district of Wien, the station is Energy Wien |
 | upper austria | Oberösterreich | English name |
 | lower austria | Niederösterreich | English name |
 | styria | Steiermark | English name |
@@ -2551,20 +2557,26 @@ of the database (`/json/states`): these nine values only exist with AT.
 
 ### Effect
 
-Calculated with the 312 stations: 25 stations are corrected by the table,
-123 get a code. Afterwards 166 of the 169 stations with a state have a
-code (43 today). 2 stations lose an invalid state.
+Calculated with the 312 stations: 54 stations are corrected by the table
+(36 of them `Vienna` without a code), 123 get a code. Afterwards 166 of
+the 169 stations with a state have a code (43 today). 2 stations lose an
+invalid state. The 19 stations with `AT-9` and `Vienna` are not changed by
+the table (their code is known), the hourly SQL renames them to `Wien`
+as soon as the server has the corrected ISO list.
 
 Tested with a local server: every one of the 19 values added by
 `/json/add` with `countrycode=AT` ends with the expected state and code.
 
 ### Still open
 
-- **Wien or Vienna?** `AT-9` is the only Austrian line of the ISO list
-  with an English name. If the maintainer wants `Wien`: change the line of
-  the list to `"AT-9";"Wien"` and turn the entry around
-  (`"vienna";"Wien"`). The hourly SQL then renames all stations with the
-  code.
+- **The ISO list of production must be corrected too** (`AT-9` is
+  `Vienna` there, seen in the data), if it is not the file of this
+  repository.
+- **The ISO list has only 25 entries** (AT and DE), `iso-codes` has 5046.
+  The code from country and state only works for countries that are in
+  the list. The complete list could be generated from `iso-codes`. Not
+  done: the hourly SQL would then rename the state of every station with
+  a code to the name of the list.
 - **`Tirol- Südtirol/Alto Adige/`** (1 station in AT, 1 in IT) is not in
   the file: an entry would change the station in Italy too. Needs entries
   per country (STATE, possible extensions) or a correction by hand.
