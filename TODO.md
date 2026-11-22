@@ -45,8 +45,16 @@ State (2026-11-22):
   change of the API or the config.
 - Language in code, docs and changelog is English.
 - **The name of a state is the one of the ISO 3166-2 list of the Debian /
-  Ubuntu package `iso-codes`** (`etc/iso_3166_2.csv`, see ISOLIST). Entries
-  of the state replace table must end in such a name or be empty.
+  Ubuntu package `iso-codes`** (`etc/iso_3166_2.csv`, see ISOLIST and
+  STATERULE). That list is the only source and it is right as it is: its
+  names are taken with their additions (`Barcelona [Barcelona]`,
+  `Alacant*`, `Madrid, Comunidad de`), nothing is cleaned or added. The
+  field `state` is narrow: what can be assigned to an entry of the list
+  for the country of the station is assigned, everything else is removed.
+  Entries of the state replace table must end in a name of the list or be
+  empty.
+- **No politics.** Borders and names are those of the ISO standard and
+  nothing else. No own decisions about disputed areas.
 
 ## How to build and test
 
@@ -138,16 +146,17 @@ scripts/real-stream-test.sh
 | STATE_CH | State replace entries for Switzerland | done, 21 entries, not rolled out |
 | STATE_IT | State replace entries for Italy | done, 34 entries, not rolled out |
 | STATE_FR | State replace entries for France | done, 60 entries and 6 general ones, not rolled out |
-| STATE_ES | State replace entries for Spain | done, 77 entries, open: names with additions, double names |
+| STATE_ES | State replace entries for Spain | done, open points settled by STATERULE |
 | STATE_PT | State replace entries for Portugal | done, 16 entries, not rolled out |
-| STATE_BE | State replace entries for Belgium | done, 22 entries, open: names of the regions |
+| STATE_BE | State replace entries for Belgium | done, open points settled by STATERULE |
 | STATE_NL | State replace entries for the Netherlands | done, 114 entries, not rolled out |
-| STATE_GB | State replace entries for the United Kingdom | done in part, 48 entries, open decision: London and the counties that are not in the list |
+| STATE_GB | State replace entries for the United Kingdom | done, London and the counties become England (STATERULE) |
 | STATE_DK | State replace entries for Denmark | done, 37 entries, not rolled out |
-| STATE_EU | State replace entries for the other 18 countries of the EU | done, 364 entries, open: Slovenia, Sofia, towns replaced by regions |
-| STATE_US | State replace entries for the United States | done, 596 entries, open: codes with 2 letters, a rule instead of entries |
-| STATE_EUROPE | State replace entries for the other 14 countries of Europe | done, 213 entries, open: occupied areas of Ukraine |
+| STATE_EU | State replace entries for the other 18 countries of the EU | done, open points settled by STATERULE |
+| STATE_US | State replace entries for the United States | done, codes and patterns are rules now (STATERULE) |
+| STATE_EUROPE | State replace entries for the other 14 countries of Europe | done, open points settled by STATERULE |
 | ISOLIST | ISO 3166-2 list of iso-codes, state by rule instead of hourly SQL | done and tested, not rolled out |
+| STATERULE | The state is always a name of the list: assign or remove | done and tested, not rolled out |
 | MISC | Smaller findings | not started |
 
 Suggested order: finish CS, then V, then FAV. CTRY, DOC, MET and BAK are independent.
@@ -165,8 +174,9 @@ Code is in `src/rules/mod.rs` (rules + unit tests), used by
 - Column `StationHistory.Source` (VARCHAR 200) tells what triggered a change.
   Values: `new`, `stream-header`, `static-db`, `favicon-check`,
   `favicon-extract`, `language-replace`, `tag-replace`, `language-code`,
-  `url-normalize`, `country-normalize` (NORM), `state-replace` and
-  `state-code` (STATE), `pull`, `auto` (legacy). One history entry per check,
+  `url-normalize`, `country-normalize` (NORM), `state-replace`,
+  `state-code` and `state-unknown` (STATE, STATERULE), `pull`, `auto`
+  (legacy). One history entry per check,
   multiple triggers are joined by comma in a fixed order.
 - `/json/stations/changed` (json, xml, csv) has the field `source`.
 - Pull keeps the source of the other server (sanitized, display only).
@@ -3426,6 +3436,151 @@ Tested like STATE_DE: every state value of the stations of the 16
 countries (302 values) added by `/json/add` to a local server ends with
 the calculated state and code. This also showed that uppercase Turkish
 values (`ANKARA`, `İSTANBUL`) match the list.
+
+---
+
+## STATERULE: The state is always a name of the list, assign or remove
+
+**Done (2026-11-22).** This package settles the open points of STATE,
+STATE_ES, STATE_BE, STATE_NL, STATE_GB, STATE_EU, STATE_US and
+STATE_EUROPE. Where their text says "not in the file", "open decision" or
+"possible extension", this section is the newer one.
+
+### Decided by the maintainer
+
+- The list of `iso-codes` is the only source. If a name is written there
+  in some way, that is the right way. Names are not cleaned.
+- The country of the station is always known, so the server must use it to
+  find the subdivision. No entries per country in the replace table.
+- The field is narrow: if the content can be assigned in some way, assign
+  it. If it can not be assigned, away with it.
+- No politics, only the ISO standard.
+
+### The rule (`align_state` in `src/rules/mod.rs`)
+
+Runs when a station is added and with every check.
+
+1. A code of the list in `iso_3166_2` decides the name of the state.
+2. Otherwise the text of the state runs through the replace table. Not if
+   the text is a name of the list for the country of the station already:
+   an entry applies to every country, and `Arta` is a town in Greece and a
+   region of Djibouti.
+3. The text is searched in the entries of the list **for the country of
+   the station** (`find_subdivision`):
+   - as name, without case (`wien` for AT)
+   - as code, short or complete (`CA` or `US-CA` for US, `BW` for DE, `86`
+     for FR)
+   - as part of a text: parts separated by `, ; / ( ) [ ] |` or ` - `
+     that are a name, or a code in uppercase, and a code in uppercase after
+     the last space. `Boston MA`, `Miami, Florida`, `Pennsylvania
+     (Philadelphia)`, `Noord-Holland, Amsterdam`, `Chauvigny (86)`. If the
+     parts name more than one entry (`Washington, DC`, `Portsmouth,
+     Hampshire`), nothing is assigned by this step.
+   Found: the station gets the code and the name of the list (`state-code`).
+4. Not found: the state is removed (`state-unknown`).
+
+Exceptions of step 4, where the state stays as it is:
+
+- **Countries without an entry in the loaded list.** So a missing or short
+  list removes nothing (somebody who runs the software with the old list
+  of 25 entries only gets Austria and Germany cleaned). Kosovo, Vatican,
+  Gibraltar, Jersey and Guernsey have no entries in `iso-codes`, 9
+  stations.
+- Stations without a country code.
+- A name of the list that exists twice without a relation between the
+  entries (`Tartu` and `Võru` in Estonia, town and rural municipality):
+  the name is right, no code is set.
+
+**Double names**: if a name exists twice in a country and one entry
+belongs to the other (`Cantabria` is the region `ES-CB` and its only
+province `ES-S`), the upper one is taken. For that the list has a third
+column `parent`, written by `scripts/iso-3166-2-from-iso-codes.py` from
+`iso-codes`. 23 of the 36 double names are such pairs.
+
+### What follows from it
+
+- **Entries per country are not needed.** The codes with 2 letters work by
+  the country of the station: `CA`, `NY`, `FL` (144 stations of the US),
+  `NH`, `ZH` (NL), `BW`, `SN`, `TH` (DE), `RM`, `FI` (IT). 175 stations in
+  the data of 46 countries.
+- **650 entries of the replace table were removed again**, the rule finds
+  them: nearly all of the form "city, state" of the US and "province,
+  place" of the Netherlands. 1129 entries are left. An entry is still
+  needed for another language (`Bavaria`), a typo, a town alone
+  (`Krakow`), and where the parts name two entries (`Washington, DC`).
+- **A town is replaced by its region** where the list has nothing smaller
+  (Greece, Russia, Poland, Denmark, the US). Wanted, see "Decided".
+- **London and the counties of England that are not in the list** become
+  `England` (17 entries added: `London`, `Greater London`, `West
+  Midlands`, `Greater Manchester`, `Merseyside`, `Cheshire`, ..).
+- **`Sofia`** stays the province `BG-23`: it is a name of the list, and a
+  name of the list is not replaced. `Sofia City` becomes the capital
+  `Sofia (stolitsa)`.
+- **Names with additions** stay as the list has them.
+- **Values of occupied areas of Ukraine**: with `countrycode=UA` they are
+  assigned to the entry of the list (`Донецк, ДНР` becomes `Donetska
+  oblast`). With `countrycode=RU` they are no subdivision of Russia in the
+  list and are removed like every other value that can not be assigned
+  (`Алушта`, `cremea`, `Геническ`, `Донбасс ДНР`, `Запорожская область`).
+- **Slovenia**: the statistical regions (`Primorska`, `Osrednjeslovenska`)
+  are not in the list and are removed, 33 of 35 stations.
+- `Suisse Romande`, `Jylland`, `Dalmatia`, `Brabant`, `Franken` is now
+  `Bayern` by an entry, values of another country (`Kielce` for a station
+  of DE) and everything else that was listed as "not in the file" is
+  removed by the rule.
+
+### Effect
+
+Calculated with all stations of the 46 countries that were fetched (all
+of Europe and the US, 2026-11-22), 15320 stations with a state:
+
+| | Stations |
+|---|---|
+| valid code today | 714 |
+| valid code afterwards | 14693 |
+| state removed | 625 (402 by an entry of the table, 223 by the rule) |
+| name of the list without code | 2 |
+
+The biggest groups that the rule removes: Slovenia 33, then single values
+with 2 to 4 stations (`Brabant`, `Tripoli`, `Agios Nikolaos`, `Macedonia`,
+`Tijuana BN`).
+
+Countries outside of Europe and the US have no entries in the table.
+There the rule assigns what is a name or a code of the list and removes
+the rest. **Not calculated how much that is.** Before the rollout the same
+calculation should be done for the other countries, at least the big ones
+(BR, MX, CA, AU, AR, CN, IN), otherwise many right but differently written
+states are lost there.
+
+### Known wrong assignments
+
+The rule takes a text by its word. `Fairbanks AL` becomes `Alabama` and
+`Detroit Lakes MI` becomes `Michigan`, although the towns are in Alaska
+and Minnesota. Two stations.
+
+### Tests
+
+- Unit tests in `src/rules/mod.rs`: by code, by parts, more than one
+  entry, double names with and without parent, removal and its
+  exceptions, a name of the list is not replaced by the table.
+- `scripts/sync-test-two-servers.sh`, `scripts/axum-stations-test.sh`,
+  `scripts/language-length-test.sh`.
+- The rule was written a second time, independently, as a script. Every
+  state value of the stations of the 46 countries (2565 values) was added
+  by `/json/add` to a local server with the files of the repository: state
+  and code in the database are the same as the script calculates, for all
+  of them. Removing the 650 entries did not change the result for any
+  station.
+
+### Still open
+
+- **The countries outside of Europe and the US**, see "Effect".
+- The removed state is still in the history of the station, it can be
+  looked up there.
+- The replace table is not sorted by what is still needed: entries that
+  only remove a value (`Germany`, `France`) are kept, although the rule
+  removes them too. They still matter for a country without entries in
+  the list.
 
 ---
 
