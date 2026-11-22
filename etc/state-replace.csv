@@ -1,0 +1,6 @@
+# replace states in the database in the first column
+# with states in the second column
+# the first column is compared without case and without surrounding spaces
+# an empty string in the second column removes the state
+# stations with a known ISO 3166-2 code are not changed, their state comes from the code
+from;to

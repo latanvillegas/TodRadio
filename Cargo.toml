@@ -88,6 +88,7 @@ assets = [
     ["etc/language-to-code.csv", "etc/radiobrowser/language-to-code.csv", "644"],
     ["etc/iso_3166_2.csv", "etc/radiobrowser/iso_3166_2.csv", "644"],
     ["etc/tag-replace.csv", "etc/radiobrowser/tag-replace.csv", "644"],
+    ["etc/state-replace.csv", "etc/radiobrowser/state-replace.csv", "644"],
     ["etc/logrotate", "etc/logrotate.d/radiobrowser", "644"],
 ]
 conf-files = [
@@ -96,6 +97,7 @@ conf-files = [
     "etc/radiobrowser/language-to-code.csv",
     "etc/radiobrowser/iso_3166_2.csv",
     "etc/radiobrowser/tag-replace.csv",
+    "etc/radiobrowser/state-replace.csv",
 ]
 maintainer-scripts = "debian/"
 systemd-units = { unit-name = "radiobrowser", enable = false }

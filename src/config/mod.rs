@@ -24,6 +24,7 @@ static INSTANCE_STREAM_DELETE: OnceCell<Mutex<Vec<Uuid>>> = OnceCell::new();
 static INSTANCE_STREAM_UPDATE: OnceCell<Mutex<Vec<DbStationItemEditor>>> = OnceCell::new();
 static INSTANCE_LANGUAGE_REPLACE: OnceCell<Mutex<HashMap<String, String>>> = OnceCell::new();
 static INSTANCE_TAG_REPLACE: OnceCell<Mutex<HashMap<String, String>>> = OnceCell::new();
+static INSTANCE_STATE_REPLACE: OnceCell<Mutex<HashMap<String, String>>> = OnceCell::new();
 
 pub fn load_main_config() -> anyhow::Result<()> {
     debug!("load_main_config()");
@@ -107,6 +108,18 @@ pub fn load_all_extra_configs(config: &Config) -> anyhow::Result<()> {
         }
         Err(err) => warn!("Unable to load file '{}': {}", &config.tag_replace_filepath, err),
     }
+    match data_mapping_item::read_map_csv_file(&config.state_replace_filepath) {
+        Ok(data) => {
+            // states are free text, they are compared without case and surrounding spaces
+            let data: HashMap<String, String> = data
+                .into_iter()
+                .map(|(key, value)| (key.trim().to_lowercase(), value.trim().to_string()))
+                .collect();
+            let m = INSTANCE_STATE_REPLACE.get_or_init(|| Mutex::new(data.clone()));
+            *(m.lock().expect("Unable to lock mutex (INSTANCE_STATE_REPLACE)")) = data;
+        }
+        Err(err) => warn!("Unable to load file '{}': {}", &config.state_replace_filepath, err),
+    }
     match data_mapping_item::read_map_csv_file(&config.language_to_code_filepath) {
         Ok(data) => {
             let data_lower: HashMap<String, String> = data
@@ -170,6 +183,10 @@ pub fn get_cache_language_replace() -> Option<&'static Mutex<HashMap<String, Str
 
 pub fn get_cache_tags_replace() -> Option<&'static Mutex<HashMap<String, String>>> {
     INSTANCE_TAG_REPLACE.get()
+}
+
+pub fn get_cache_state_replace() -> Option<&'static Mutex<HashMap<String, String>>> {
+    INSTANCE_STATE_REPLACE.get()
 }
 
 pub fn get_cache_iso_3166_2() -> Option<&'static Mutex<HashMap<String, String>>> {
@@ -265,6 +282,7 @@ fn build_config_from_options(options: &config::ConfigOptions) -> Result<Config, 
         streams_to_update_filepath: options.stream_update_list.clone(),
         streams_to_delete_filepath: options.stream_deletion_list.clone(),
         tag_replace_filepath: options.replace_tag_file.clone(),
+        state_replace_filepath: options.replace_state_file.clone(),
         enable_extract_favicon: options.enable_extract_favicon,
         recheck_existing_favicon: options.recheck_existing_favicon,
         favicon_size_min: options.favicon_size_min,
@@ -329,6 +347,7 @@ fn load_config_from_file(config_file_path: &str, config: &mut Config) -> anyhow:
     update_config_string(&toml_config, "prometheus-exporter-prefix", &mut config.prometheus_exporter_prefix)?;
     update_config_string(&toml_config, "replace-language-file", &mut config.language_replace_filepath)?;
     update_config_string(&toml_config, "replace-tag-file", &mut config.tag_replace_filepath)?;
+    update_config_string(&toml_config, "replace-state-file", &mut config.state_replace_filepath)?;
     update_config_string(&toml_config, "language-to-code-file", &mut config.language_to_code_filepath)?;
     update_config_string(&toml_config, "iso-3166-2-list", &mut config.iso_3166_2_filepath)?;
     update_config_string(&toml_config, "stream-update-list", &mut config.streams_to_update_filepath)?;

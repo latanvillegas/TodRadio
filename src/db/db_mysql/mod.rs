@@ -450,12 +450,13 @@ impl DbConnectionWrite for MysqlConnection {
             },
             tables,
         );
-        // a known subdivision code decides the name of the state
+        // a known subdivision code decides the name of the state,
+        // otherwise the text of the user runs through the replace table
         let state = fields
             .iso_3166_2
             .as_deref()
             .and_then(crate::rules::subdivision_name)
-            .unwrap_or(state.unwrap_or_default());
+            .unwrap_or_else(|| crate::rules::replace_state(&state.unwrap_or_default(), tables));
 
         let stationuuid = Uuid::new_v4().as_hyphenated().to_string();
         let changeuuid = Uuid::new_v4().as_hyphenated().to_string();
@@ -712,6 +713,7 @@ impl DbConnectionWrite for MysqlConnection {
                 LanguageCodes=:languagecodes,
                 CountryCode=:countrycode,
                 CountrySubdivisionCode=:countrysubdivisioncode,
+                Subcountry=:subcountry,
                 GeoLat=:geolat,
                 GeoLong=:geolong,
                 Creation=UTC_TIMESTAMP(),
@@ -731,6 +733,7 @@ impl DbConnectionWrite for MysqlConnection {
                 "languagecodes" => &station.languagecodes,
                 "countrycode" => &station.countrycode,
                 "countrysubdivisioncode" => &station.iso_3166_2,
+                "subcountry" => &station.state,
                 "geolat" => &station.geo_lat,
                 "geolong" => &station.geo_long,
                 "stationuuid" => &station.stationuuid,

@@ -92,6 +92,18 @@ impl DbStationItem {
         }
     }
 
+    pub fn set_state<P: AsRef<str>>(&mut self, state: P) {
+        if !self.state.eq(state.as_ref()) {
+            debug!(
+                "station changed {}: state '{}' -> '{}'",
+                self.stationuuid,
+                self.state,
+                state.as_ref()
+            );
+            self.state = state.as_ref().to_string();
+        }
+    }
+
     pub fn set_countrycode<P: AsRef<str>>(&mut self, countrycode: P) {
         if !self.countrycode.eq(countrycode.as_ref()) {
             debug!(

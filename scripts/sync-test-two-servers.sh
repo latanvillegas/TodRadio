@@ -24,6 +24,7 @@ expect(){ if [ "$2" = "$3" ]; then ok "$1"; else fail "$1 (expected '$3', got '$
 
 printf 'from;to\n"80'"'"'s";"80s"\n' > "$S/tag-replace.csv"
 printf 'from;to\n' > "$S/language-replace.csv"
+printf 'from;to\n"bayern";"Bavaria"\n' > "$S/state-replace.csv"
 printf 'from;to\n"german";"de"\n' > "$S/language-to-code.csv"
 printf 'from;to\n"AT-9";"Wien"\n' > "$S/iso.csv"; printf 'uuid\n' > "$S/delete.csv"; echo '[]' > "$S/update.json"
 
@@ -32,7 +33,7 @@ start(){ local name=$1 port=$2 dbport=$3; shift 3
    mkdir -p "$S/$name"
    ( cd "$S/$name" && exec $REPO/target/debug/radiobrowser-api-rust -f "" -vvv \
    -d "mysql://radiouser:password@127.0.0.1:$dbport/radio" -p $port --static-files-dir $REPO/static --log-dir "$S/$name" \
-   --replace-tag-file "$S/tag-replace.csv" --replace-language-file "$S/language-replace.csv" \
+   --replace-tag-file "$S/tag-replace.csv" --replace-language-file "$S/language-replace.csv" --replace-state-file "$S/state-replace.csv" \
    --language-to-code-file "$S/language-to-code.csv" --iso-3166-2-list "$S/iso.csv" \
    --stream-update-list "$S/update.json" --stream-deletion-list "$S/delete.csv" \
    --cleanup-interval 5secs --refresh-config-interval 3secs --mirror-pull-interval 3secs --backup-dir "" \
@@ -63,8 +64,14 @@ start B $PB 3307 -m http://127.0.0.1:$PA
 U1=$(add -d "name=Plain Radio" -d "url=$H/plain.mp3" -d "countrycode=at" -d "iso_3166_2=at-9" -d "tags=Rock" -d "languagecodes=FR")
 U2=$(add -d "name=Wrong Name" -d "url=$H/owner.mp3" -d "countrycode=DE" -d "tags=news")
 U3=$(add -d "name=Icon Radio" -d "url=$H/icon.mp3" -d "homepage=$H/home/" -d "favicon=$H/missing.png" -d "countrycode=AT" -d "iso_3166_2=")
-echo "  stations: $U1 $U2 $U3"
-wait_for "B has pulled 3 stations" "qb 'select count(*) from Station'" 3
+# state replace table (TODO.md STATE): replaced when the station is added, without case and spaces
+U4=$(add -d "name=State Radio" -d "url=$H/plain.mp3?state" -d "countrycode=DE" -d "state= BAYERN ")
+U5=$(add -d "name=Tyrol Radio" -d "url=$H/plain.mp3?tyrol" -d "countrycode=AT" -d "state=Tyrol")
+echo "  stations: $U1 $U2 $U3 $U4 $U5"
+expect "state is replaced when the station is added" "$(qa "select Subcountry from Station where StationUuid='$U4'")" "Bavaria"
+expect "state that is not in the table stays" "$(qa "select Subcountry from Station where StationUuid='$U5'")" "Tyrol"
+expect "state of a known subdivision code comes from the code" "$(qa "select Subcountry from Station where StationUuid='$U1'")" "Wien"
+wait_for "B has pulled 5 stations" "qb 'select count(*) from Station'" 5
 same_history "after pull of new stations"
 expect "language codes arrive on B" "$(qb "select LanguageCodes from Station where StationUuid='$U1'")" "fr"
 expect "source 'new' arrives unchanged on B" "$(qb "select group_concat(distinct Source) from StationHistory")" "new"
@@ -74,17 +81,23 @@ echo "== phase 2: no pull. Both servers check the streams and apply the static l
 cat > "$S/update.json" <<J
 [{"stationuuid":"$U1","name":"Plain Radio Corrected","url":"$H/plain.mp3","homepage":"","favicon":"","tags":"80's,rock","countrycode":"at","iso_3166_2":"at-9","languagecodes":null,"geo_lat":null,"geo_long":null}]
 J
+# new entries in the state replace table: one for an existing station, one for the name of a known code
+printf 'from;to\n"bayern";"Bavaria"\n"tyrol";"Tirol"\n"wien";"Vienna"\n' > "$S/state-replace.csv"
 CHECK="--enable-check --recheck-existing-favicon --enable-extract-favicon"
 start A $PA 3306 $CHECK
 start B $PB 3307 $CHECK
-wait_for "A has checked all stations" "qa 'select count(*) from Station where LastLocalCheckTime is not null'" 3
-wait_for "B has checked all stations" "qb 'select count(*) from Station where LastLocalCheckTime is not null'" 3
+wait_for "A has checked all stations" "qa 'select count(*) from Station where LastLocalCheckTime is not null'" 5
+wait_for "B has checked all stations" "qb 'select count(*) from Station where LastLocalCheckTime is not null'" 5
 sleep 12
 echo "  history of A:"; qa "$HIST" | cut -f2- | sed 's/^/    /'
 same_history "independent automatic changes (same change uuid on both servers)"
 expect "static list entry" "$(qa "select Source from StationHistory where StationUuid='$U1' order by StationChangeID desc limit 1")" "static-db,tag-replace,country-normalize"
 expect "stream headers of the owner" "$(qa "select Source from StationHistory where StationUuid='$U2' order by StationChangeID desc limit 1")" "stream-header,favicon-extract,tag-replace,language-code"
 expect "owner station has the values of the headers" "$(qa "select concat_ws('|',Name,Tags,CountryCode,CountrySubdivisionCode,Language,LanguageCodes) from Station where StationUuid='$U2'")" "Owner Radio|80s,rock|AT|AT-9|german|de"
+expect "state of an existing station is replaced by the check" "$(qa "select concat_ws('|',Subcountry,(select Source from StationHistory where StationUuid='$U5' order by StationChangeID desc limit 1)) from Station where StationUuid='$U5'")" "Tirol|state-replace"
+expect "the same on B" "$(qb "select Subcountry from Station where StationUuid='$U5'")" "Tirol"
+expect "state that was replaced when added gets no change" "$(qa "select count(*) from StationHistory where StationUuid='$U4'")" "1"
+expect "name of a known subdivision code is not replaced" "$(qa "select Subcountry from Station where StationUuid='$U1'")" "Wien"
 expect "favicon removed and extracted" "$(qa "select Source from StationHistory where StationUuid='$U3' order by StationChangeID desc limit 1")" "favicon-check,favicon-extract"
 expect "extracted favicon" "$(qa "select Favicon from Station where StationUuid='$U3'")" "$H/home/icon.png"
 NA=$(count qa); NB=$(count qb)

@@ -15,6 +15,7 @@
 use crate::config::get_cache_iso_3166_2;
 use crate::config::get_cache_language_replace;
 use crate::config::get_cache_language_to_code;
+use crate::config::get_cache_state_replace;
 use crate::config::get_cache_tags_replace;
 use crate::db::models::DbStationItem;
 use crate::db::models::DbStationItemEditor;
@@ -58,6 +59,8 @@ pub enum ChangeSource {
     UrlNormalize,
     /// Country code or subdivision code (ISO 3166) trimmed and uppercased
     CountryNormalize,
+    /// State replaced by the state replace table
+    StateReplace,
 }
 
 impl ChangeSource {
@@ -72,6 +75,7 @@ impl ChangeSource {
             ChangeSource::LanguageCode => "language-code",
             ChangeSource::UrlNormalize => "url-normalize",
             ChangeSource::CountryNormalize => "country-normalize",
+            ChangeSource::StateReplace => "state-replace",
         }
     }
 }
@@ -110,6 +114,8 @@ pub struct ReplaceTables {
     tag_replace: HashMap<String, String>,
     language_to_code: HashMap<String, String>,
     code_to_language: HashMap<String, String>,
+    /// keys are lowercase and trimmed
+    state_replace: HashMap<String, String>,
 }
 
 fn clone_cache(
@@ -150,7 +156,18 @@ impl ReplaceTables {
             tag_replace,
             language_to_code,
             code_to_language,
+            state_replace: HashMap::new(),
         }
+    }
+
+    /// Add the table that replaces states. Keys are compared without case
+    /// and without surrounding whitespace.
+    pub fn with_state_replace(mut self, state_replace: HashMap<String, String>) -> Self {
+        self.state_replace = state_replace
+            .into_iter()
+            .map(|(from, to)| (from.trim().to_lowercase(), to.trim().to_string()))
+            .collect();
+        self
     }
 
     /// Load the tables that are currently active in this process
@@ -160,6 +177,7 @@ impl ReplaceTables {
             clone_cache(get_cache_tags_replace(), "tag replace table"),
             clone_cache(get_cache_language_to_code(), "language to code table"),
         )
+        .with_state_replace(clone_cache(get_cache_state_replace(), "state replace table"))
     }
 
     /// Short hash over the content of all tables. Servers with the same
@@ -170,7 +188,13 @@ impl ReplaceTables {
             ("language-replace", &self.language_replace),
             ("tag-replace", &self.tag_replace),
             ("language-to-code", &self.language_to_code),
+            ("state-replace", &self.state_replace),
         ] {
+            // a table without entries does not change the hash, so servers
+            // that do not know the table yet have the same hash as before
+            if table.is_empty() && name == "state-replace" {
+                continue;
+            }
             let mut entries: Vec<(&String, &String)> = table.iter().collect();
             entries.sort();
             hasher.update(name.as_bytes());
@@ -274,6 +298,17 @@ pub fn normalize_language_fields(
     (language, codes)
 }
 
+/// Replace a state by the state replace table. A state is free text and one
+/// value (not a list), it is compared without case and without surrounding
+/// whitespace. An empty replacement removes the state. A state that is not
+/// in the table stays exactly as it is.
+pub fn replace_state(state: &str, tables: &ReplaceTables) -> String {
+    match tables.state_replace.get(&state.trim().to_lowercase()) {
+        Some(replaced) => replaced.clone(),
+        None => state.to_string(),
+    }
+}
+
 /// Bring a country code (ISO 3166-1) or subdivision code (ISO 3166-2)
 /// to its normalized form: no surrounding whitespace, uppercase
 pub fn normalize_code(code: &str) -> String {
@@ -373,6 +408,21 @@ pub fn normalize_station(station: &mut DbStationItem, tables: &ReplaceTables) ->
         station.set_countrycode(countrycode);
         station.set_iso_3166_2(iso_3166_2);
         sources.push(ChangeSource::CountryNormalize);
+    }
+
+    // A known subdivision code decides the name of the state (see
+    // `subdivision_name`), the replace table is for the free text of the rest.
+    let code_known = station
+        .iso_3166_2
+        .as_deref()
+        .and_then(subdivision_name)
+        .is_some();
+    if !code_known {
+        let state = replace_state(&station.state, tables);
+        if state != station.state {
+            station.set_state(state);
+            sources.push(ChangeSource::StateReplace);
+        }
     }
 
     sources
@@ -677,10 +727,79 @@ mod tests {
             ChangeSource::LanguageCode,
             ChangeSource::UrlNormalize,
             ChangeSource::CountryNormalize,
+            ChangeSource::StateReplace,
         ];
         let joined = sources_to_string(&all);
         assert!(joined.len() <= SOURCE_MAX_LEN, "{}", joined.len());
         assert_eq!(sanitize_remote_source(&joined), Some(joined));
+    }
+
+    fn state_tables() -> ReplaceTables {
+        tables().with_state_replace(map(&[
+            ("bayern", "Bavaria"),
+            (" NY ", "New York"),
+            ("n/a", ""),
+            ("Île-de-France", "Ile-de-France"),
+        ]))
+    }
+
+    #[test]
+    fn state_is_replaced_without_case_and_spaces() {
+        let t = state_tables();
+        assert_eq!(replace_state("bayern", &t), "Bavaria");
+        assert_eq!(replace_state("Bayern", &t), "Bavaria");
+        assert_eq!(replace_state("  BAYERN ", &t), "Bavaria");
+        assert_eq!(replace_state("ny", &t), "New York");
+        assert_eq!(replace_state("île-de-france", &t), "Ile-de-France");
+        // an empty replacement removes the state
+        assert_eq!(replace_state("N/A", &t), "");
+        // the result is not replaced again and stays
+        assert_eq!(replace_state("Bavaria", &t), "Bavaria");
+        // a state is one value, not a list
+        assert_eq!(replace_state("bayern,ny", &t), "bayern,ny");
+        // not in the table: exactly as it was
+        assert_eq!(replace_state(" Tirol ", &t), " Tirol ");
+        assert_eq!(replace_state("", &t), "");
+        // without a table nothing happens
+        assert_eq!(replace_state("bayern", &tables()), "bayern");
+    }
+
+    #[test]
+    fn normalize_station_replaces_state_once() {
+        let t = state_tables();
+        let mut s = station();
+        s.state = "Bayern".to_string();
+        let sources = normalize_station(&mut s, &t);
+        assert!(sources.contains(&ChangeSource::StateReplace), "{:?}", sources);
+        assert_eq!(s.state, "Bavaria");
+        let again = normalize_station(&mut s, &t);
+        assert!(!again.contains(&ChangeSource::StateReplace), "{:?}", again);
+
+        let mut other = station();
+        other.state = "Tirol".to_string();
+        let sources = normalize_station(&mut other, &t);
+        assert!(!sources.contains(&ChangeSource::StateReplace));
+        assert_eq!(other.state, "Tirol");
+    }
+
+    #[test]
+    fn state_table_changes_the_hash_only_if_it_has_entries() {
+        let without = tables();
+        assert_eq!(without.hash(), tables().with_state_replace(map(&[])).hash());
+        let a = state_tables();
+        assert_ne!(without.hash(), a.hash());
+        assert_eq!(a.hash(), state_tables().hash());
+        let b = tables().with_state_replace(map(&[("bayern", "Bayern")]));
+        assert_ne!(a.hash(), b.hash());
+    }
+
+    #[test]
+    fn state_changes_the_derived_change_uuid() {
+        let mut a = station();
+        a.state = "Bayern".to_string();
+        let mut b = a.clone();
+        b.state = "Bavaria".to_string();
+        assert_ne!(derive_change_uuid("x", &a), derive_change_uuid("x", &b));
     }
 
     #[test]

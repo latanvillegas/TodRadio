@@ -133,6 +133,9 @@ no-migrations = false
 ## File path to CSV for replacing tags (local path or http/https)
 #replace-tag-file = "https://db.radio-browser.info/tag-replace.csv"
 #replace-tag-file = "/etc/radiobrowser/tag-replace.csv"
+## File path to CSV for replacing states (local path or http/https)
+#replace-state-file = "https://db.radio-browser.info/state-replace.csv"
+#replace-state-file = "/etc/radiobrowser/state-replace.csv"
 ## Stream deletion list (by uuid) CSV format
 #stream-deletion-list = "https://db.radio-browser.info/delete.csv"
 ## Stream update list (by uuid) JSON format

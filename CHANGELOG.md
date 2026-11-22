@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * METRICS: label `server` (`rouille` or `axum`) for `api_calls` and `timer`, to see which web server answered
 * CONFIG: `cache-max-size`, max size of an answer that is stored in the cache (axum), default 1 MB
 * CONFIG: `api-max-parallel-streams`, max number of station lists that are streamed at the same time (axum), default 16
+* WORKER: state replace table (`state-replace.csv`), corrects the free text of `state` when a station is added and with every check, like the tables for tags and languages. Source `state-replace` in station changes. Stations with a known ISO 3166-2 code are not changed
+* CONFIG: `replace-state-file` (`REPLACE_STATE_FILE`), path or url of the state replace table
 * API: field `source` in station changes, tells what did trigger the change
 * API: field `replace_tables_hash` in config
 * WORKER: warning if an entry of the static update list is ignored because the owner sets stream headers

@@ -82,6 +82,10 @@ pub struct ConfigOptions {
     #[arg(long, env = "REPLACE_TAG_FILE", default_value = "tag-replace.csv")]
     pub replace_tag_file: String,
 
+    /// Path to csv file for state replacement
+    #[arg(long, env = "REPLACE_STATE_FILE", default_value = "state-replace.csv")]
+    pub replace_state_file: String,
+
     /// Path to csv file for language to code mapping
     #[arg(long, env = "LANGUAGE_TO_CODE_FILE", default_value = "language-to-code.csv")]
     pub language_to_code_file: String,
@@ -452,6 +456,7 @@ pub struct Config {
     pub streams_to_update_filepath: String,
     pub streams_to_delete_filepath: String,
     pub tag_replace_filepath: String,
+    pub state_replace_filepath: String,
     pub enable_extract_favicon: bool,
     pub recheck_existing_favicon: bool,
     pub favicon_size_min: usize,
