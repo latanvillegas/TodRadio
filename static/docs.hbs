@@ -195,7 +195,7 @@
               <tr>
                 <td>state</td>
                 <td>string</td>
-                <td>Full name of the entity where the station is located inside the country</td>
+                <td>Name of the subdivision of the country where the station is located, as it is written in the list of ISO 3166-2 (the list of the Debian package iso-codes). Empty if it is not known. See <code>iso_3166_2</code> for its code</td>
               </tr>
               <tr>
                 <td>iso_3166_2</td>
@@ -2141,7 +2141,7 @@ stepuuid,parent_stepuuid,checkuuid,stationuuid,url,urltype,error,creation_iso860
             <td>state</td>
             <td></td>
             <td>STRING</td>
-            <td>OPTIONAL, state of the station</td>
+            <td>OPTIONAL, state of the station. Name or code of a subdivision of the country in ISO 3166-2, a text that can not be assigned to one is not stored</td>
           </tr>
           <tr>
             <td>stateExact</td>
@@ -2618,7 +2618,8 @@ stepuuid,parent_stepuuid,checkuuid,stationuuid,url,urltype,error,creation_iso860
         <li><code>url-normalize</code>: url or homepage was brought to its normalized form</li>
         <li><code>country-normalize</code>: country code or subdivision code (ISO 3166) was trimmed or uppercased</li>
         <li><code>state-replace</code>: state was replaced by the state replace table</li>
-        <li><code>state-code</code>: state and <code>iso_3166_2</code> were aligned by the ISO 3166-2 list: the code was set because country code and state matched an entry, or the state got the name of its code</li>
+        <li><code>state-code</code>: state and <code>iso_3166_2</code> were aligned by the ISO 3166-2 list: the code was set because country code and state name an entry, or the state got the name of its code</li>
+        <li><code>state-unknown</code>: state was removed, because it can not be assigned to an entry of the ISO 3166-2 list for the country of the station</li>
         <li><code>pull</code>: change from another server, that did not send a source</li>
         <li><code>auto</code>: automatic change from before the detailed sources did exist</li>
       </ul>

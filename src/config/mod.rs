@@ -20,6 +20,7 @@ use crate::db::models::DbStationItemEditor;
 static INSTANCE_CONFIG: OnceCell<Mutex<Config>> = OnceCell::new();
 static INSTANCE_LANGUAGE_TO_CODE: OnceCell<Mutex<HashMap<String, String>>> = OnceCell::new();
 static INSTANCE_ISO_3166_2: OnceCell<Mutex<HashMap<String, String>>> = OnceCell::new();
+static INSTANCE_ISO_3166_2_PARENT: OnceCell<Mutex<HashMap<String, String>>> = OnceCell::new();
 static INSTANCE_STREAM_DELETE: OnceCell<Mutex<Vec<Uuid>>> = OnceCell::new();
 static INSTANCE_STREAM_UPDATE: OnceCell<Mutex<Vec<DbStationItemEditor>>> = OnceCell::new();
 static INSTANCE_LANGUAGE_REPLACE: OnceCell<Mutex<HashMap<String, String>>> = OnceCell::new();
@@ -134,10 +135,12 @@ pub fn load_all_extra_configs(config: &Config) -> anyhow::Result<()> {
             &config.language_to_code_filepath, err
         ),
     }
-    match data_mapping_item::read_map_csv_file(&config.iso_3166_2_filepath) {
-        Ok(data) => {
+    match data_mapping_item::read_map_csv_file_with_parent(&config.iso_3166_2_filepath) {
+        Ok((data, parents)) => {
             let m = INSTANCE_ISO_3166_2.get_or_init(|| Mutex::new(data.clone()));
             *(m.lock().expect("Unable to lock mutex (INSTANCE_ISO_3166_2)")) = data;
+            let m = INSTANCE_ISO_3166_2_PARENT.get_or_init(|| Mutex::new(parents.clone()));
+            *(m.lock().expect("Unable to lock mutex (INSTANCE_ISO_3166_2_PARENT)")) = parents;
         }
         Err(err) => warn!(
             "Unable to load file '{}': {}",
@@ -183,6 +186,10 @@ pub fn get_cache_language_replace() -> Option<&'static Mutex<HashMap<String, Str
 
 pub fn get_cache_tags_replace() -> Option<&'static Mutex<HashMap<String, String>>> {
     INSTANCE_TAG_REPLACE.get()
+}
+
+pub fn get_cache_iso_3166_2_parent() -> Option<&'static Mutex<HashMap<String, String>>> {
+    INSTANCE_ISO_3166_2_PARENT.get()
 }
 
 pub fn get_cache_state_replace() -> Option<&'static Mutex<HashMap<String, String>>> {

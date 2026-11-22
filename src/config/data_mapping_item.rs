@@ -12,6 +12,9 @@ use crate::db::models::DbStationItemEditor;
 struct DataMappingItem {
     from: String,
     to: String,
+    /// only in the ISO 3166-2 list: code of the subdivision this one belongs to
+    #[serde(default)]
+    parent: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -45,6 +48,42 @@ pub fn read_list_csv_file(file_path: &str) -> Result<Vec<Uuid>> {
             read_list_csv_file_reader(File::open(file_path)?)
         }
     }
+}
+
+/// Read a list with the columns `from`, `to` and `parent`.
+/// Returns the mapping from -> to and the mapping from -> parent.
+pub fn read_map_csv_file_with_parent(
+    file_path: &str,
+) -> Result<(HashMap<String, String>, HashMap<String, String>)> {
+    let items = match Url::parse(file_path) {
+        Ok(url) => read_map_csv_items(reqwest::blocking::get(url)?)?,
+        Err(_) => read_map_csv_items(File::open(file_path)?)?,
+    };
+    let mut map = HashMap::new();
+    let mut parents = HashMap::new();
+    for item in items {
+        if let Some(parent) = item.parent.filter(|parent| !parent.trim().is_empty()) {
+            parents.insert(item.from.clone(), parent);
+        }
+        map.entry(item.from).or_insert(item.to);
+    }
+    Ok((map, parents))
+}
+
+fn read_map_csv_items<R>(reader: R) -> Result<Vec<DataMappingItem>>
+where
+    R: Read,
+{
+    let mut rdr = csv::ReaderBuilder::new()
+        .has_headers(true)
+        .delimiter(b';')
+        .comment(Some(b'#'))
+        .from_reader(reader);
+    let mut list = vec![];
+    for result in rdr.deserialize() {
+        list.push(result?);
+    }
+    Ok(list)
 }
 
 pub fn read_map_csv_file(file_path: &str) -> Result<HashMap<String, String>> {

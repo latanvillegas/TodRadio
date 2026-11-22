@@ -486,23 +486,15 @@ impl DbConnectionWrite for MysqlConnection {
             },
             tables,
         );
-        // a known subdivision code decides the name of the state,
-        // otherwise the text of the user runs through the replace table
-        let mut iso_3166_2 = fields.iso_3166_2.clone();
-        let state = match iso_3166_2.as_deref().and_then(crate::rules::subdivision_name) {
-            Some(name) => name,
-            None => {
-                let state = crate::rules::replace_state(&state.unwrap_or_default(), tables);
-                // country and state together name a subdivision: set its code
-                match crate::rules::find_subdivision(&countrycode, &state, tables) {
-                    Some((code, name)) => {
-                        iso_3166_2 = Some(code);
-                        name
-                    }
-                    None => state,
-                }
-            }
-        };
+        // state and subdivision code as the ISO 3166-2 list wants them
+        let aligned = crate::rules::align_state(
+            &countrycode,
+            fields.iso_3166_2.as_deref(),
+            &state.unwrap_or_default(),
+            tables,
+        );
+        let state = aligned.state;
+        let iso_3166_2 = aligned.iso_3166_2;
 
         let stationuuid = Uuid::new_v4().as_hyphenated().to_string();
         let changeuuid = Uuid::new_v4().as_hyphenated().to_string();

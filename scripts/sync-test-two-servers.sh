@@ -74,7 +74,7 @@ echo "  stations: $U1 $U2 $U3 $U4 $U5 $U6 $U7"
 expect "code is set for country and state when the station is added" "$(qa "select concat_ws('|',Subcountry,CountrySubdivisionCode) from Station where StationUuid='$U6'")" "Wien|AT-9"
 expect "no code for the same state in another country" "$(qa "select concat_ws('|',Subcountry,IFNULL(CountrySubdivisionCode,'NULL')) from Station where StationUuid='$U7'")" "Wien|NULL"
 expect "state is replaced when the station is added" "$(qa "select Subcountry from Station where StationUuid='$U4'")" "Bavaria"
-expect "state that is not in the table stays" "$(qa "select Subcountry from Station where StationUuid='$U5'")" "Tyrol"
+expect "state that can not be assigned in the country is removed" "$(qa "select Subcountry from Station where StationUuid='$U5'")" ""
 expect "state of a known subdivision code comes from the code" "$(qa "select Subcountry from Station where StationUuid='$U1'")" "Wien"
 wait_for "B has pulled 7 stations" "qb 'select count(*) from Station'" 7
 same_history "after pull of new stations"
@@ -88,6 +88,8 @@ cat > "$S/update.json" <<J
 J
 # a station with a code and another name for its state, like old data (written past the rules)
 for db in qa qb; do $db "update Station set Subcountry='Vienna' where StationUuid='$U6'"; done
+# old data that can be assigned with the new table, and old data that can not
+for db in qa qb; do $db "update Station set Subcountry='Tyrol' where StationUuid='$U5'; update Station set Subcountry='Nowhere' where StationUuid='$U3'"; done
 # new entries in the state replace table: one for an existing station, one for the name of a known code
 printf 'from;to\n"bayern";"Bavaria"\n"tyrol";"Tirol"\n"wien";"Vienna"\n' > "$S/state-replace.csv"
 # and a new entry in the ISO 3166-2 list, which fits to the replaced state of an existing station
@@ -111,7 +113,7 @@ expect "station that got its code when added gets no change" "$(qa "select count
 expect "state in another country: replaced, no code" "$(qa "select concat_ws('|',Subcountry,IFNULL(CountrySubdivisionCode,'NULL')) from Station where StationUuid='$U7'")" "Vienna|NULL"
 expect "state that was replaced when added gets no change" "$(qa "select count(*) from StationHistory where StationUuid='$U4'")" "1"
 expect "name of a known subdivision code is not replaced" "$(qa "select Subcountry from Station where StationUuid='$U1'")" "Wien"
-expect "favicon removed and extracted" "$(qa "select Source from StationHistory where StationUuid='$U3' order by StationChangeID desc limit 1")" "favicon-check,favicon-extract"
+expect "favicon removed and extracted, state that can not be assigned removed" "$(qa "select concat_ws('|',Source,(select concat('[',Subcountry,']') from Station where StationUuid='$U3')) from StationHistory where StationUuid='$U3' order by StationChangeID desc limit 1")" "favicon-check,favicon-extract,state-unknown|[]"
 expect "extracted favicon" "$(qa "select Favicon from Station where StationUuid='$U3'")" "$H/home/icon.png"
 NA=$(count qa); NB=$(count qb)
 CA=$(qa "select count(*) from StationCheckHistory"); sleep 12

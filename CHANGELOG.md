@@ -19,7 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * WORKER: state replace table (`state-replace.csv`), corrects the free text of `state` when a station is added and with every check, like the tables for tags and languages. Source `state-replace` in station changes. Stations with a known ISO 3166-2 code are not changed
 * CONFIG: `replace-state-file` (`REPLACE_STATE_FILE`), path or url of the state replace table
 * DATA: first entries in `etc/state-replace.csv`, for the countries of Europe and the United States
-* WORKER: if country code and state of a station match an entry of the ISO 3166-2 list, `iso_3166_2` is set, when a station is added and with every check. Source `state-code` in station changes
+* WORKER: the state of a station is always a name of the ISO 3166-2 list. With the country code of the station the state is searched in the list: as name, as code (`CA` for a station of the US) or as part of a text (`Boston MA`, `Miami, Florida`). The station gets the code in `iso_3166_2` and the name of the list as state, when it is added and with every check. Source `state-code` in station changes
+* WORKER: a state that can not be assigned to an entry of the ISO 3166-2 list of the country is removed. Source `state-unknown`. Only for countries that have entries in the list
+* DATA: the ISO 3166-2 list has a third column `parent`. If a name exists twice in a country, the entry the other one belongs to is taken
 * API: field `source` in station changes, tells what did trigger the change
 * API: field `replace_tables_hash` in config
 * WORKER: warning if an entry of the static update list is ignored because the owner sets stream headers
