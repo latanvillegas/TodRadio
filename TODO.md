@@ -129,6 +129,7 @@ scripts/real-stream-test.sh
 | DOC | Outdated documentation and FAQ | not started |
 | API | Memory of big answers, limit and paging | station list streamed in axum and cache rebuilt, not routed yet |
 | LANG | Language column as TEXT | checked and tested, possible, migration not added, decision open |
+| STATE | State replace table | done and tested, table itself is empty, not rolled out |
 | MISC | Smaller findings | not started |
 
 Suggested order: finish CS, then V, then FAV. CTRY, DOC, MET and BAK are independent.
@@ -146,7 +147,8 @@ Code is in `src/rules/mod.rs` (rules + unit tests), used by
 - Column `StationHistory.Source` (VARCHAR 200) tells what triggered a change.
   Values: `new`, `stream-header`, `static-db`, `favicon-check`,
   `favicon-extract`, `language-replace`, `tag-replace`, `language-code`,
-  `url-normalize`, `pull`, `auto` (legacy). One history entry per check,
+  `url-normalize`, `country-normalize` (NORM), `state-replace` (STATE),
+  `pull`, `auto` (legacy). One history entry per check,
   multiple triggers are joined by comma in a fixed order.
 - `/json/stations/changed` (json, xml, csv) has the field `source`.
 - Pull keeps the source of the other server (sanitized, display only).
@@ -2361,6 +2363,102 @@ CHANGELOG entry, no change of `static/docs.hbs` (the API is the same).
 
 - Pull writes only one history entry per station and batch, see CS "Still
   open".
+
+---
+
+## STATE: State replace table
+
+### Problem
+
+The field `state` of a station (`Station.Subcountry`) is free text, and
+too many values in the database are wrong. The maintainer needs a way to
+correct them, "like tag-replace or language-replace". Until now the rules
+did not touch `state` at all. Only stations with a known ISO 3166-2 code
+get the name of their state from the ISO list (when they are added, and by
+the hourly SQL `calc_country_subdivision_field`).
+
+### Decided
+
+- A replace table like the ones for tags and languages: same file format
+  (`from;to`, `;` as separator, `#` for comments), local path or http(s)
+  url, loaded again with every `refresh-config-interval`.
+
+Chosen while implementing, the maintainer only said "like tag-replace"
+(change it if it does not fit):
+
+- **Text is replaced by text**, an empty `to` removes the state. `state` is
+  one value, not a list separated by comma.
+- **`from` is compared without case and without surrounding spaces.** A
+  state is free text with mixed case. `to` is stored as it is written in
+  the file. A state that is not in the table stays exactly as it is, it is
+  not trimmed or lowercased.
+- **An entry applies to every country.**
+- **Stations with a known ISO 3166-2 code are not changed.** Their state
+  comes from the ISO list, table and SQL would overwrite each other. Known
+  means that the code is in the ISO list of the server
+  (`iso-3166-2-list`).
+
+### Done (2026-11-22)
+
+- Option `replace-state-file` (`REPLACE_STATE_FILE`, default
+  `state-replace.csv`). Example file `etc/state-replace.csv` (empty), part
+  of the Debian package, `install_from_dist.sh` and the docker image.
+- `src/rules/mod.rs`: `replace_state`, source `state-replace`
+  (`ChangeSource::StateReplace`, the last one in the order of the sources,
+  so existing source texts do not change). Step in `normalize_station`,
+  which runs with every check. `add_station_opt` uses it for new stations.
+- `update_station_auto` (`src/db/db_mysql/mod.rs`) did not write
+  `Subcountry`. It does now, otherwise the change would only be in memory.
+- The table is part of `replace_tables_hash` (`/json/config`) as soon as it
+  has entries. An empty or missing table does not change the hash, so the
+  hash of today stays the same until entries exist.
+- A missing file is a warning in the log and nothing is replaced, like
+  with the other tables.
+- Existing stations are corrected with their next check, one change with
+  source `state-replace` each. The change uuid is derived like for the
+  other automatic changes, two servers with the same table write the same.
+- CHANGELOG, `static/docs.hbs` (list of sources), `etc/config-example.toml`.
+
+### Tests
+
+- Unit tests in `src/rules/mod.rs`: case and spaces, empty replacement, not
+  a list, unknown state untouched, a second run changes nothing, hash,
+  change uuid.
+- `scripts/sync-test-two-servers.sh`: a state is replaced when the station
+  is added and such a station gets no change by the check. After a new
+  entry in the file an existing station is changed by the check on both
+  servers with the same change uuid (`state-replace`), further checks write
+  nothing. A station with a known code keeps the name of the ISO list, also
+  with an entry for that name in the table.
+
+### Still open
+
+- **Rollout**: the table must be offered at db.radio-browser.info like the
+  other tables and set in the helm chart (`replace-state-file`), not in
+  this repository. Every entry causes one change per affected station with
+  the next check, a big table means many changes within one check round.
+- **The file path is not in `/json/config`.** `language_replace_filepath`
+  is there, the one for tags is not. The hash tells whether servers use the
+  same tables.
+- **Chains**: with `a -> b` and `b -> c` a station needs two checks to get
+  from `a` to `c`. Same as with the other tables.
+- **Stations with a code that is not in the ISO list** are handled like
+  stations without a code, the table applies.
+- The hourly SQL for stations with a known code stays as it is (CTRY-2,
+  CS-5).
+
+### Possible extensions (not asked for)
+
+- **Entries per country.** The same name exists in several countries
+  ("Limburg" in BE and NL), and a wrong value can mean different states.
+  Idea: `from` in the form `NL:limburg` applies to one country only and
+  wins over an entry without country.
+- **Set the ISO 3166-2 code instead of a text** (`bayern` -> `DE-BY`), the
+  name then comes from the ISO list. Only about 3% of the stations have a
+  code, so this would give the bigger gain (machine readable states). Needs
+  rules: the code must fit to the country of the station.
+- Trim and clean every state (surrounding spaces, values like `-`) without
+  a table entry.
 
 ---
 
