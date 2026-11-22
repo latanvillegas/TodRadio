@@ -1365,8 +1365,11 @@ content. Old files and unfinished files are removed. Unit tests in
 
 ### Decided
 
-All endpoints of rouille are implemented in axum. rouille will be removed
-afterwards (NOROUILLE).
+- All endpoints of rouille are implemented in axum. rouille will be removed
+  afterwards (NOROUILLE).
+- **`multipart/form-data` is not implemented in axum.** The maintainer saw
+  in the metrics in Grafana that it is never used in practice. It
+  disappears with rouille.
 
 ### What exists in axum
 
@@ -1416,11 +1419,11 @@ Behaviour of rouille around the endpoints that must be kept:
 - **Client IP and blacklist** (`api-ip-blacklist`): rouille rejects
   blacklisted addresses with 403. Needs the function for the client IP
   first (V-0, trusted proxies), also for clicks and votes.
-- **Parameters**: query string, form body, json body and
-  `multipart/form-data`. Body wins over query string, a value that can not
-  be understood counts as not sent (`LooseValue` in
-  `src/api_axum/paramtype.rs` does this for the station list). axum has no
-  multipart support in the project yet.
+- **Parameters**: query string, form body and json body. Body wins over
+  query string, a value that can not be understood counts as not sent
+  (`LooseValue` in `src/api_axum/paramtype.rs` does this for the station
+  list). rouille also accepts `multipart/form-data`, which is not ported
+  (see "Decided"). axum answers such a request with 415.
 - **Name of the server in answers**: rouille builds it from
   `X-Forwarded-Host` or `Host` (used by the docs page and the playlists of
   `/url`).
@@ -1455,9 +1458,6 @@ Behaviour of rouille around the endpoints that must be kept:
 
 ### Open
 
-- Is `multipart/form-data` used by any client? If not, drop it with
-  rouille. The access log knows the content types
-  (`content_type_requests`).
 - Keep the old form `/v2/<format>/url/<uuid>`? rouille marks it as
   deprecated.
 
@@ -1479,6 +1479,7 @@ main port.
   `src/api/all_params.rs`, `src/api/api_response.rs` and what only they
   use. The data structs in `src/api/data/` and the cache backends in
   `src/api/cache/` are used by axum and stay, move them if wanted.
+- Add to the CHANGELOG that `multipart/form-data` is not supported anymore.
 - Remove the dependency `rouille`. The warning of cargo about `buf_redux`
   and `multipart` ("will be rejected by a future version of Rust") comes
   from it and disappears.
