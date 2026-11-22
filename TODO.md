@@ -146,6 +146,7 @@ scripts/real-stream-test.sh
 | STATE_DK | State replace entries for Denmark | done, 37 entries, not rolled out |
 | STATE_EU | State replace entries for the other 18 countries of the EU | done, 364 entries, open: Slovenia, Sofia, towns replaced by regions |
 | STATE_US | State replace entries for the United States | done, 596 entries, open: codes with 2 letters, a rule instead of entries |
+| STATE_EUROPE | State replace entries for the other 14 countries of Europe | done, 213 entries, open: occupied areas of Ukraine |
 | ISOLIST | ISO 3166-2 list of iso-codes, state by rule instead of hourly SQL | done and tested, not rolled out |
 | MISC | Smaller findings | not started |
 
@@ -3332,6 +3333,99 @@ of the 4652 stations with a state have a code (251 today).
 Tested like STATE_DE: every state value of the stations of the US (738
 values) added by `/json/add` to a local server ends with the calculated
 state and code.
+
+---
+
+## STATE_EUROPE: State replace entries for the other countries of Europe
+
+**Done (2026-11-22)**, 213 entries for 14 countries in
+`etc/state-replace.csv` and 4 more general ones (`Web Radio`, `Web Radyo`,
+`Choose One...`, `- None -`). Made like STATE_AT, data of
+de1.api.radio-browser.info of 2026-11-22. With STATE_EU, STATE_CH and
+STATE_GB every country of Europe that has stations with a state and
+entries in the list is done.
+
+### Numbers
+
+| Country | Stations | With state | Code today | Entries | Corrected | Removed | Code after | Left without |
+|---|---|---|---|---|---|---|---|---|
+| RU Russia | 2477 | 726 | 10 | 122 | 697 | 22 | 685 | 22 |
+| TR Turkey | 691 | 175 | 2 | 32 | 85 | 10 | 160 | 5 |
+| UA Ukraine | 286 | 78 | 1 | 18 | 38 | 2 | 73 | 3 |
+| AL Albania | 100 | 77 | 0 | 8 | 70 | 1 | 75 | 1 |
+| RS Serbia | 358 | 54 | 1 | 6 | 38 | 13 | 39 | 3 |
+| NO Norway | 124 | 41 | 16 | 4 | 9 | 1 | 40 | 0 |
+| BA Bosnia and Herzegovina | 142 | 35 | 0 | 10 | 21 | 0 | 33 | 2 |
+| BY Belarus | 59 | 25 | 0 | 5 | 24 | 3 | 21 | 1 |
+| GE Georgia | 28 | 22 | 0 | 1 | 1 | 0 | 22 | 0 |
+| AZ Azerbaijan | 36 | 12 | 0 | 1 | 12 | 0 | 12 | 0 |
+| MD Moldova | 83 | 10 | 1 | 2 | 2 | 0 | 10 | 0 |
+| IS Iceland | 26 | 5 | 0 | 2 | 4 | 3 | 2 | 0 |
+| ME Montenegro | 43 | 3 | 0 | 1 | 1 | 1 | 2 | 0 |
+| MC Monaco | 6 | 1 | 0 | 1 | 1 | 0 | 1 | 0 |
+
+No entries: San Marino (both values are names of the list), North
+Macedonia (see below). No stations with a state: Liechtenstein, Andorra,
+Armenia, Faroe Islands, Isle of Man. No entries in the list at all:
+Kosovo, Vatican, Gibraltar, Jersey, Guernsey.
+
+### What the list has and what was done, per country
+
+- **Russia**: 83 regions with transliterated names that no station uses:
+  `Moskva`, `Sankt-Peterburg`, `Sverdlovskaja oblast'`, `Tatarstan,
+  Respublika`, `Krasnodarskij kraj`. `Moscow` (188), `Moscow (Russia)`
+  (136), `Москва` (86), `Saint-Petersburg` (72). Towns in Latin and
+  Cyrillic letters were assigned to their region (`Екатеринбург` is
+  `Sverdlovskaja oblast'`, `Sochi` is `Krasnodarskij kraj`).
+- **Turkey**: the 81 provinces in Turkish. Many values are right already.
+  `Istanbul` without the dot on the I (39) and `izmir` need an entry: the
+  comparison without case does not make `I` and `İ` equal. Districts
+  become their province (`Bandırma` is Balıkesir, `Tatvan` is Bitlis).
+- **Ukraine**: names like `Lvivska oblast`, and `Kyiv`. `Kiev` (11) becomes
+  `Kyiv`, towns become their oblast.
+- **Albania**: `Tirana` (62) becomes `Tiranë`.
+- **Serbia**: `Belgrade` (20) becomes `Beograd`, towns their district
+  (`Niš` is `Nišavski okrug`).
+- **Norway**: the list has the counties of 2020 to 2023 (`Viken`,
+  `Innlandet`, `Vestfold og Telemark`) and two names in Sami:
+  **`Trööndelage` for Trøndelag and `Romssa ja Finnmárkku` for Troms og
+  Finnmark**. `Finnmark`, `Tromsø`, `Trøndelag` and `Hordaland` (Vestland)
+  follow that.
+- **Bosnia and Herzegovina**: only the two entities and Brčko. `Sarajevo`
+  (8), `Tuzla` and the cantons become `Federacija Bosne i Hercegovine`.
+- **Belarus**: `Minsk` (18) becomes `Gorod Minsk`. The names of the list
+  mix Russian and Belarusian transliteration.
+- **Georgia**: `Batumi` is `Ajaria`. **Azerbaijan**: `Baku` is `Bakı`.
+  **Moldova**: `Pridnestrovie` is `Stînga Nistrului, unitatea teritorială
+  din`. **Iceland**: `Reykjavík` is `Reykjavíkurborg`. **Monaco**: `Monte
+  Carlo` is `Monte-Carlo`.
+
+### Still open
+
+- **Not touched on purpose: values of stations with `countrycode=RU` or
+  UA that name occupied areas of Ukraine**: `Алушта` (2), `cremea`,
+  `Геническ`, `Донбасс ДНР`, `Запорожская область`, `Донецк, ДНР`. The list
+  has Crimea, Donetsk and Zaporizhzhia as parts of Ukraine (`UA-43`,
+  `UA-14`, `UA-23`), so with `countrycode=RU` they can not get a code, and
+  what to write there is not a question of spelling. Decision of the
+  maintainer.
+- **`Macedonia` (3 stations of North Macedonia)** is not removed: the same
+  value exists for 2 stations of Greece, where it is a region.
+- As in Greece and the US (STATE_EU, STATE_US), **the town is replaced by
+  the region** for Russia, Turkey, Ukraine, Serbia and Bosnia.
+- Names with additions (`Tatarstan, Respublika`, `Stînga Nistrului,
+  unitatea teritorială din`), see STATE_ES.
+- Not in the file, as before: values that are right in another country
+  (`Brest`, `Semey`, `Washington`, `Norfolk`), areas of several units
+  (`Altay`, `Volga`, `Karadeniz`, `Çukurova`, `Centralna Srbija`), places
+  that exist several times (`Мирный`, `Yeniköy`, `Yenişehir`).
+- The assignment of towns was done from knowledge, not looked up one by
+  one, most of all for Russia (122 entries).
+
+Tested like STATE_DE: every state value of the stations of the 16
+countries (302 values) added by `/json/add` to a local server ends with
+the calculated state and code. This also showed that uppercase Turkish
+values (`ANKARA`, `İSTANBUL`) match the list.
 
 ---
 
