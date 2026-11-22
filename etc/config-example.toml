@@ -140,7 +140,9 @@ no-migrations = false
 #stream-deletion-list = "https://db.radio-browser.info/delete.csv"
 ## Stream update list (by uuid) JSON format
 #stream-update-list = "https://db.radio-browser.info/all.json"
-## File path to CSV for mapping country subdivision codes to country subdivision names
+## File path to CSV for mapping country subdivision codes to country subdivision names.
+## The file of this project is generated from the package iso-codes of Debian / Ubuntu
+## (scripts/iso-3166-2-from-iso-codes.py), its names are the standard for the state of a station.
 #iso-3166-2-list = "https://db.radio-browser.info/iso_3166_2.csv"
 #iso-3166-2-list = "/etc/radiobrowser/iso_3166_2.csv"
 

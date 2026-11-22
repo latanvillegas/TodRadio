@@ -77,8 +77,7 @@ to_text(){ local t c start
 add(){ local port=$1; shift; curl -s -X POST http://127.0.0.1:$port/json/add "$@"; }
 field(){ python3 -c "import json,sys; print(json.load(sys.stdin).get('$1'))"; }
 CHECK="--enable-check"
-# Stations and their last change. Not the complete history: pull writes one
-# history entry per station and batch, see TODO.md CS.
+# stations and their last change
 STATECMP="select s.StationUuid, s.ChangeUuid, s.Name, s.Url, s.Language, IFNULL(s.LanguageCodes,'NULL'), h.Source, h.Language from Station s join StationHistory h on h.ChangeUuid=s.ChangeUuid order by s.StationUuid"
 # the three ways into the database. try_ways <label> <suffix for the urls>
 try_ways(){ local label=$1 n=$2 r
@@ -180,7 +179,7 @@ if wait_for "B has all stations" "qb 'select count(*) from Station'" "$NSTATIONS
 sleep 5
 qa "$STATECMP" > "$S/state-a.txt"; qb "$STATECMP" > "$S/state-b.txt"
 if diff "$S/state-a.txt" "$S/state-b.txt" > "$S/state.diff"; then ok "stations and their last change are identical on A and B ($(wc -l < "$S/state-a.txt") stations)"; else fail "stations of A and B differ"; cut -c1-300 "$S/state.diff" | head; fi
-info "history entries: A $(qa "select count(*) from StationHistory"), B $(qb "select count(*) from StationHistory")"
+expect "B has every history entry of A" "$(qb "select count(*) from StationHistory")" "$(qa "select count(*) from StationHistory")"
 expect "long list arrived on B" "$(qb "select Language from Station where StationUuid='$UOWN'")" "$LONGLANG"
 expect "no errors in log of B with TEXT" "$(tail -n +$((LINESB+1)) "$S/B/server.log" | grep ' ERROR ' | grep -v 'Error pulling from' | grep -c .)" "0"
 

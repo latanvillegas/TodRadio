@@ -583,5 +583,15 @@ r#"ALTER TABLE Station MODIFY COLUMN Language VARCHAR(100) CHARACTER SET utf8mb4
 r#"ALTER TABLE StationHistory MODIFY COLUMN Language TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL;"#,
 r#"ALTER TABLE StationHistory MODIFY COLUMN Language VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL;"#);
 
+    // The longest name of a subdivision in the ISO 3166-2 list of iso-codes has 51 characters.
+    // Same size as Country. The collations are the ones the columns have.
+    migrations.add_migration("20261122_230000_Change_Station_Subcountry",
+r#"ALTER TABLE Station MODIFY COLUMN Subcountry VARCHAR(250) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL;"#,
+r#"ALTER TABLE Station MODIFY COLUMN Subcountry VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL;"#);
+
+    migrations.add_migration("20261122_230001_Change_StationHistory_Subcountry",
+r#"ALTER TABLE StationHistory MODIFY COLUMN Subcountry VARCHAR(250) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL;"#,
+r#"ALTER TABLE StationHistory MODIFY COLUMN Subcountry VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL;"#);
+
     Ok(migrations)
 }

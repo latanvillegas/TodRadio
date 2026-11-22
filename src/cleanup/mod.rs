@@ -1,6 +1,6 @@
 use crate::{
     DbConnection,
-    config::{get_cache_iso_3166_2, get_station_list_to_delete, get_station_list_to_update},
+    config::{get_station_list_to_delete, get_station_list_to_update},
     db::{
         DbConnectionWrite,
         models::{DbStationItem, DbStationItemEditor},
@@ -83,7 +83,6 @@ where
     conn_readwrite.update_stations_clickcount()?;
     conn_readwrite.remove_unused_ip_infos_from_stationclicks(click_valid_timeout)?;
     conn_readwrite.calc_country_field()?;
-    calc_country_subdivision_field(&mut conn_readwrite)?;
 
     info!(
         "STATS: {} Checks/Hour, {} Checks/Day, {} Working stations, {} Broken stations, {} to do, deletable {} + {}, duplicates_deleted {}",
@@ -276,26 +275,5 @@ where
         .map(|item| item.to_string())
         .collect();
     conn.delete_stations(&uuid_str_list_to_delete)?;
-    Ok(())
-}
-
-pub fn calc_country_subdivision_field<C>(conn: &mut C) -> Result<()>
-where
-    C: DbConnection + DbConnectionWrite,
-{
-    let map: HashMap<String, String> = match get_cache_iso_3166_2() {
-        Some(mutex) => match mutex.lock() {
-            Ok(map) => map.clone(),
-            Err(err) => {
-                warn!(
-                    "Unable to get iso-3166-2 mapping list from shared memory: {}",
-                    err
-                );
-                HashMap::new()
-            }
-        },
-        None => HashMap::new(),
-    };
-    conn.calc_country_subdivision_field(&map)?;
     Ok(())
 }

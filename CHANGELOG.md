@@ -26,6 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * WORKER: warning if a favicon set by stream headers or static update list can not be loaded
 
 ### Changed
+* DATA: `etc/iso_3166_2.csv` is generated from the package `iso-codes` of Debian / Ubuntu (`scripts/iso-3166-2-from-iso-codes.py`) and has all 5046 subdivisions instead of 25. Its names are the standard for the state of a station
+* WORKER: the state of a station with a known `iso_3166_2` code gets the name of the ISO 3166-2 list with the check of the station, as a change with source `state-code`. The hourly SQL that did this without a change entry and rewrote old changes is removed
+* DATABASE: column `Subcountry` (state) of stations and station changes is `VARCHAR(250)` instead of `VARCHAR(50)`
 * DATABASE: column `Language` of stations and station changes is `TEXT` instead of `VARCHAR(100)`. Stations with a list of languages longer than 100 characters could not be added, checked or pulled
 * METRICS: the label `url` of `api_calls` only has the fixed part of known endpoints as values, every other path is counted as `other`
 * API (axum): `vote` and the access log take the address of the client from `X-Forwarded-For` like every other endpoint, not from `Forwarded`

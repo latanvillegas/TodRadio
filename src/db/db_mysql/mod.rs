@@ -212,6 +212,42 @@ impl MysqlConnection {
         Ok(list_result)
     }
 
+    /// Apply changes of other servers, at most one per station, and write
+    /// their history entries.
+    fn insert_station_by_change_round(
+        transaction: &mut mysql::Transaction<'_>,
+        list_station_changes: &[StationChangeItemNew],
+        source: &str,
+    ) -> Result<Vec<String>> {
+        let list_ids =
+            MysqlConnection::insert_station_by_change_internal(transaction, list_station_changes)?;
+        // Keep the source the other server did send with the change (display only).
+        let mut source_by_station: HashMap<&str, String> = HashMap::new();
+        for change in list_station_changes {
+            let change_source = change
+                .source
+                .as_deref()
+                .and_then(crate::rules::sanitize_remote_source)
+                .unwrap_or_else(|| source.to_string());
+            source_by_station.insert(change.stationuuid.as_str(), change_source);
+        }
+        let mut ids_by_source: HashMap<String, Vec<String>> = HashMap::new();
+        for stationuuid in list_ids.iter() {
+            let change_source = source_by_station
+                .get(stationuuid.as_str())
+                .cloned()
+                .unwrap_or_else(|| source.to_string());
+            ids_by_source
+                .entry(change_source)
+                .or_default()
+                .push(stationuuid.clone());
+        }
+        for (change_source, ids) in ids_by_source.iter() {
+            MysqlConnection::backup_stations_by_uuid(transaction, ids, change_source)?;
+        }
+        Ok(list_ids)
+    }
+
     fn insert_station_by_change_internal(
         transaction: &mut mysql::Transaction<'_>,
         stationchanges: &[StationChangeItemNew],
@@ -792,35 +828,6 @@ impl DbConnectionWrite for MysqlConnection {
         Ok(())
     }
 
-    fn calc_country_subdivision_field(&mut self, map: &HashMap<String, String>) -> Result<()> {
-        trace!("calc_country_subdivision_field() starting..");
-        let mut transaction = self.pool.start_transaction(TxOpts::default())?;
-        transaction.query_drop(
-            "UPDATE Station SET CountrySubdivisionCode=UPPER(CountrySubdivisionCode)",
-        )?;
-        transaction.query_drop(
-            "UPDATE StationHistory SET CountrySubdivisionCode=UPPER(CountrySubdivisionCode)",
-        )?;
-        transaction.commit()?;
-
-        trace!("calc_country_subdivision_field() 1");
-        let mut transaction = self.pool.start_transaction(TxOpts::default())?;
-        let list: Vec<Params> = map
-            .iter()
-            .map(|co| params! {"code" => co.0, "name" => co.1})
-            .collect();
-        trace!("calc_country_subdivision_field() 2");
-        let query_update = "UPDATE Station SET Subcountry=:name WHERE CountrySubdivisionCode=:code";
-        transaction.exec_batch(query_update, &list)?;
-        let query_update =
-            "UPDATE StationHistory SET Subcountry=:name WHERE CountrySubdivisionCode=:code";
-        transaction.exec_batch(query_update, list)?;
-        trace!("calc_country_subdivision_field() 3");
-        transaction.commit()?;
-        trace!("calc_country_subdivision_field() finished");
-        Ok(())
-    }
-
     fn delete_stations(&self, stationuuids: &[String]) -> Result<()> {
         trace!("delete_stations()");
         let mut conn = self.pool.get_conn()?;
@@ -948,38 +955,35 @@ impl DbConnectionWrite for MysqlConnection {
     ) -> Result<Vec<String>> {
         let mut transaction = self.pool.start_transaction(TxOpts::default())?;
 
-        let list_ids = MysqlConnection::insert_station_by_change_internal(
-            &mut transaction,
-            list_station_changes,
-        )?;
-        // Keep the source the other server did send with the change (display only).
-        // If a station was changed multiple times, the last change counts.
-        let mut source_by_station: HashMap<&str, String> = HashMap::new();
+        // The history entry of a change is a copy of the station after the
+        // change. So several changes of one station must not be applied in
+        // one go, only the last one would get into the history. They are
+        // split into rounds, every round has one change per station at most.
+        let mut rounds: Vec<Vec<StationChangeItemNew>> = vec![];
+        let mut changes_per_station: HashMap<&str, usize> = HashMap::new();
         for change in list_station_changes {
-            let change_source = change
-                .source
-                .as_deref()
-                .and_then(crate::rules::sanitize_remote_source)
-                .unwrap_or_else(|| source.to_string());
-            source_by_station.insert(change.stationuuid.as_str(), change_source);
+            let round = changes_per_station
+                .entry(change.stationuuid.as_str())
+                .or_insert(0);
+            if rounds.len() <= *round {
+                rounds.push(vec![]);
+            }
+            rounds[*round].push(change.clone());
+            *round += 1;
         }
-        let mut ids_by_source: HashMap<String, Vec<String>> = HashMap::new();
-        for stationuuid in list_ids.iter() {
-            let change_source = source_by_station
-                .get(stationuuid.as_str())
-                .cloned()
-                .unwrap_or_else(|| source.to_string());
-            ids_by_source
-                .entry(change_source)
-                .or_default()
-                .push(stationuuid.clone());
-        }
-        for (change_source, ids) in ids_by_source.iter() {
-            MysqlConnection::backup_stations_by_uuid(&mut transaction, ids, change_source)?;
+
+        let mut all_ids: Vec<String> = vec![];
+        for round in rounds.iter() {
+            let ids = MysqlConnection::insert_station_by_change_round(&mut transaction, round, source)?;
+            for id in ids {
+                if !all_ids.contains(&id) {
+                    all_ids.push(id);
+                }
+            }
         }
 
         transaction.commit()?;
-        Ok(list_ids)
+        Ok(all_ids)
     }
 
     /// Inserts checks

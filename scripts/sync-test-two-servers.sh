@@ -86,6 +86,8 @@ echo "== phase 2: no pull. Both servers check the streams and apply the static l
 cat > "$S/update.json" <<J
 [{"stationuuid":"$U1","name":"Plain Radio Corrected","url":"$H/plain.mp3","homepage":"","favicon":"","tags":"80's,rock","countrycode":"at","iso_3166_2":"at-9","languagecodes":null,"geo_lat":null,"geo_long":null}]
 J
+# a station with a code and another name for its state, like old data (written past the rules)
+for db in qa qb; do $db "update Station set Subcountry='Vienna' where StationUuid='$U6'"; done
 # new entries in the state replace table: one for an existing station, one for the name of a known code
 printf 'from;to\n"bayern";"Bavaria"\n"tyrol";"Tirol"\n"wien";"Vienna"\n' > "$S/state-replace.csv"
 # and a new entry in the ISO 3166-2 list, which fits to the replaced state of an existing station
@@ -99,11 +101,13 @@ sleep 12
 echo "  history of A:"; qa "$HIST" | cut -f2- | sed 's/^/    /'
 same_history "independent automatic changes (same change uuid on both servers)"
 expect "static list entry" "$(qa "select Source from StationHistory where StationUuid='$U1' order by StationChangeID desc limit 1")" "static-db,tag-replace,country-normalize"
-expect "stream headers of the owner" "$(qa "select Source from StationHistory where StationUuid='$U2' order by StationChangeID desc limit 1")" "stream-header,favicon-extract,tag-replace,language-code"
+expect "stream headers of the owner" "$(qa "select Source from StationHistory where StationUuid='$U2' order by StationChangeID desc limit 1")" "stream-header,favicon-extract,tag-replace,language-code,state-code"
 expect "owner station has the values of the headers" "$(qa "select concat_ws('|',Name,Tags,CountryCode,CountrySubdivisionCode,Language,LanguageCodes) from Station where StationUuid='$U2'")" "Owner Radio|80s,rock|AT|AT-9|german|de"
 expect "state of an existing station is replaced by the check, then its code is set" "$(qa "select concat_ws('|',Subcountry,CountrySubdivisionCode,(select Source from StationHistory where StationUuid='$U5' order by StationChangeID desc limit 1)) from Station where StationUuid='$U5'")" "Tirol|AT-7|state-replace,state-code"
 expect "the same on B" "$(qb "select concat_ws('|',Subcountry,CountrySubdivisionCode) from Station where StationUuid='$U5'")" "Tirol|AT-7"
-expect "station that got its code when added gets no change" "$(qa "select count(*) from StationHistory where StationUuid='$U6'")" "1"
+expect "state of a station with a code gets the name of the code by the check" "$(qa "select concat_ws('|',Subcountry,CountrySubdivisionCode,(select Source from StationHistory where StationUuid='$U6' order by StationChangeID desc limit 1)) from Station where StationUuid='$U6'")" "Wien|AT-9|state-code"
+expect "the same on B" "$(qb "select concat_ws('|',Subcountry,CountrySubdivisionCode) from Station where StationUuid='$U6'")" "Wien|AT-9"
+expect "station that got its code when added gets no change" "$(qa "select count(*) from StationHistory where StationUuid='$U4'")" "1"
 expect "state in another country: replaced, no code" "$(qa "select concat_ws('|',Subcountry,IFNULL(CountrySubdivisionCode,'NULL')) from Station where StationUuid='$U7'")" "Vienna|NULL"
 expect "state that was replaced when added gets no change" "$(qa "select count(*) from StationHistory where StationUuid='$U4'")" "1"
 expect "name of a known subdivision code is not replaced" "$(qa "select Subcountry from Station where StationUuid='$U1'")" "Wien"

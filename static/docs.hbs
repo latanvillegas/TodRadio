@@ -2618,7 +2618,7 @@ stepuuid,parent_stepuuid,checkuuid,stationuuid,url,urltype,error,creation_iso860
         <li><code>url-normalize</code>: url or homepage was brought to its normalized form</li>
         <li><code>country-normalize</code>: country code or subdivision code (ISO 3166) was trimmed or uppercased</li>
         <li><code>state-replace</code>: state was replaced by the state replace table</li>
-        <li><code>state-code</code>: country code and state matched an entry of the ISO 3166-2 list, <code>iso_3166_2</code> was set</li>
+        <li><code>state-code</code>: state and <code>iso_3166_2</code> were aligned by the ISO 3166-2 list: the code was set because country code and state matched an entry, or the state got the name of its code</li>
         <li><code>pull</code>: change from another server, that did not send a source</li>
         <li><code>auto</code>: automatic change from before the detailed sources did exist</li>
       </ul>

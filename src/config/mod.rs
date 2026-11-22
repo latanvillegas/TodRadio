@@ -1,6 +1,6 @@
 mod config;
 mod config_error;
-mod data_mapping_item;
+pub(crate) mod data_mapping_item;
 
 pub use config::CacheType;
 pub use config::Config;
