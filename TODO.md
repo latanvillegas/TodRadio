@@ -3136,9 +3136,8 @@ The list has the five regions: `Hovedstaden`, `Sjælland`, `Syddanmark`,
 ### Effect
 
 Calculated with the 220 stations: 59 stations are corrected by the table
-(2 of them lose an invalid state), 60 get a code. Afterwards 64 of the 65
-stations with a state have a code (4 today), counted with the German
-entries that apply to two stations.
+(2 of them lose an invalid state), 60 get a code. Afterwards 64 of the 69
+stations with a state have a code (4 today).
 
 ### Still open
 
