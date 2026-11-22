@@ -140,6 +140,8 @@ scripts/real-stream-test.sh
 | STATE_FR | State replace entries for France | done, 60 entries and 6 general ones, not rolled out |
 | STATE_ES | State replace entries for Spain | done, 77 entries, open: names with additions, double names |
 | STATE_PT | State replace entries for Portugal | done, 16 entries, not rolled out |
+| STATE_BE | State replace entries for Belgium | done, 22 entries, open: names of the regions |
+| STATE_NL | State replace entries for the Netherlands | done, 114 entries, not rolled out |
 | ISOLIST | ISO 3166-2 list of iso-codes, state by rule instead of hourly SQL | done and tested, not rolled out |
 | MISC | Smaller findings | not started |
 
@@ -2918,6 +2920,113 @@ or Bragança), `Pampilhosa` (two places), `Goiás`, `Parana`, `SP` (Brazil)
 and `Slough, Windsor, Maidenhead, Heathrow` (wrong country).
 
 Tested like STATE_DE: every state value of the stations of ES and PT (169
+values) added by `/json/add` to a local server ends with the calculated
+state and code.
+
+---
+
+## STATE_BE: State replace entries for Belgium
+
+**Done (2026-11-22)**, 22 entries in `etc/state-replace.csv` and 1 more
+general one (`undefined`). Made like STATE_AT.
+
+### Data
+
+All stations with `countrycode=BE` of de1.api.radio-browser.info on
+2026-11-22: 457 stations, 307 without a state, 23 with a code, 39
+different values.
+
+The list has two levels: the three regions and the ten provinces. The
+provinces have the name of their language (`Antwerpen`, `Liège`,
+`Oost-Vlaanderen`, `Brabant wallon`). **The regions are written in an
+unusual way**: `Bruxelles-Capitale, Région de` (`BE-BRU`), `Vlaams Gewest`
+(`BE-VLG`), `wallonne, Région` (`BE-WAL`).
+
+### Entries
+
+| From | To |
+|---|---|
+| brussels (31), brussels-capital region, belgique (région de bruxelles-capitale) | Bruxelles-Capitale, Région de |
+| vlaanderen (16), flanders (5) | Vlaams Gewest |
+| wallonia (4), wallonie | wallonne, Région |
+| west-vlaanderen, oostende | West-Vlaanderen |
+| oost vlaanderen, dendermonde, sint niklaas | Oost-Vlaanderen |
+| antwerp, lindestraat 7a, wiekevorst | Antwerpen |
+| vilvoorde, zaventem | Vlaams-Brabant |
+| limburg, be; hasselt | Limburg |
+| braine-l'alleud | Brabant wallon |
+| eupen/eifel, lontzen, ostbelgien | Liège |
+| belgië (3), undefined | (empty) |
+
+### Effect
+
+Calculated with the 457 stations: 66 stations are corrected by the table
+(4 of them lose an invalid state), 114 get a code. Afterwards 137 of the
+147 stations with a state have a code (23 today). 22 stations with a code
+get the name of the list for it, e.g. `Brussels` with `BE-BRU` becomes
+`Bruxelles-Capitale, Région de`.
+
+### Still open
+
+- **The names of the regions are what users see** (`wallonne, Région`).
+  Same question as for Spain (STATE_ES): clean the names in the generator
+  script or take them as they are.
+- Not in the file (10 stations): `Brabant` and `Brabant ,be` (Vlaams-Brabant
+  or Brabant wallon, and Noord-Brabant in the Netherlands), `Haspengouw`
+  (several provinces), `Forest` (a municipality of Brussels, but a word
+  that can mean anything elsewhere), `BE`.
+- `Limburg` exists in Belgium and the Netherlands. The country of the
+  station decides the code (`BE-VLI` or `NL-LI`), no entry needed.
+
+---
+
+## STATE_NL: State replace entries for the Netherlands
+
+**Done (2026-11-22)**, 114 entries in `etc/state-replace.csv`.
+
+### Data
+
+All stations with `countrycode=NL` of de1.api.radio-browser.info on
+2026-11-22: 1193 stations, 779 without a state, 17 with a code, 143
+different values.
+
+The list has the 12 provinces in Dutch, with one exception: **`NL-FR` is
+`Fryslân`**, not `Friesland`. It also has Aruba, Curaçao, Sint Maarten,
+Bonaire, Saba and Sint Eustatius.
+
+### Entries, by kind
+
+| Kind | Examples | To |
+|---|---|---|
+| Province with a place or an address (81 entries) | `Noord-Holland, Amsterdam` (12), `Utrecht, Utrecht` (6), `Zuid-Holland, Den Haag`, `Gelderland, Hedel, Veldweg 31`, `Friesland, Sexbierum` | the province |
+| Other spellings | `Noord Brabant` (10), `Zuid Holland` (9), `Noord holland` (7), `Overijsel`, `n.brabant`, `Zuid - Limburg`, `Midden Limburg` | the province |
+| Other names | `Friesland` (8), `North Holland`, `South-Holland`, `Twente` (5, Overijssel) | name of the list |
+| A city alone | `Amsterdam` (24), `Rotterdam` (12), `The Hague`, `Eindhoven`, `Maastricht`, `Enschede`, `Nijmegen`, `Lelystad` | its province |
+| The country | `Nederland` (4), `Netherlands`, `Kingdom of the Netherlands` | (empty) |
+| No state at all | `Altijd bij jou!`, `classic`, `joyradio` | (empty) |
+
+The entries of the first kind were made by a rule: a value that starts
+with the name of a province followed by a comma.
+
+### Effect
+
+Calculated with the 1193 stations: 237 stations are corrected by the
+table (9 of them lose an invalid state), 373 get a code. Afterwards 389
+of the 409 stations with a state have a code (16 today).
+
+### Still open
+
+- **Many values are a province with an address.** They come from one
+  source that fills the field that way, new ones will appear. A general
+  rule "text before the first comma is a name of the list" would catch
+  them without an entry for each (also `Bayern, München, AAC` in Germany
+  and `Lazio, Rome` in Italy). Not done, it would be a new rule in
+  `src/rules/mod.rs`.
+- Not in the file (20 stations): abbreviations with 2 letters (`NH`, `ZH`,
+  `NB`, `Dr`), `Brabant` (also Belgium), `Emmen` (also Switzerland),
+  `Burgenland` (wrong country), `Enkh`, `0`.
+
+Tested like STATE_DE: every state value of the stations of BE and NL (182
 values) added by `/json/add` to a local server ends with the calculated
 state and code.
 
