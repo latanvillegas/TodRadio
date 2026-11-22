@@ -136,6 +136,8 @@ scripts/real-stream-test.sh
 | STATE_AT | First state replace file, Austria | done, 9 entries, not rolled out |
 | STATE_DE | State replace entries for Germany | done, 127 entries, not rolled out |
 | STATE_CH | State replace entries for Switzerland | done, 21 entries, not rolled out |
+| STATE_IT | State replace entries for Italy | done, 34 entries, not rolled out |
+| STATE_FR | State replace entries for France | done, 60 entries and 6 general ones, not rolled out |
 | ISOLIST | ISO 3166-2 list of iso-codes, state by rule instead of hourly SQL | done and tested, not rolled out |
 | MISC | Smaller findings | not started |
 
@@ -2703,6 +2705,106 @@ Calculated with the 542 stations: 110 stations are corrected by the table
 - `Bern` becomes `Berne`, because the list says so.
 - Not in the file: `NE` (2 letters), `Saarland` and `Burgenland` (wrong
   country of the station).
+
+---
+
+## STATE_IT: State replace entries for Italy
+
+**Done (2026-11-22)**, 34 entries in `etc/state-replace.csv`. Made like
+STATE_AT.
+
+### Data
+
+All stations with `countrycode=IT` of de1.api.radio-browser.info on
+2026-11-22: 1604 stations, 827 without a state, 19 with a code, 87
+different values. Most values are names of the list already (`Lombardia`
+152, `Lazio` 91, `Veneto` 67).
+
+The list has two levels for Italy, both are valid names: 20 regions
+(`Lombardia`, `IT-25`) and 106 provinces and metropolitan cities
+(`Milano`, `IT-MI`). Names are Italian, with one exception: **`IT-23` is
+`Val d'Aoste`**, and `IT-32` is `Trentino-Alto Adige` without `/Südtirol`.
+
+### Entries, by kind
+
+| Kind | Examples | To |
+|---|---|---|
+| Other spellings | `Trentino-Alto Adige/Südtirol` (15), `Friuli-Venezia Giulia` (10), `Emilia Romagna`, `Valle d'Aosta`, `FVG` | name of the region |
+| English names | `Lombardy`, `Piedmont`, `Sardinia`, `Sicily`, `Apulia`, `Genoa`, `Milan` | name of the list |
+| Region with a city | `Lazio, Rome`, `Toscana,Firenze,Florence`, `Umbria, Italia`, `Pescara, Abruzzo` | the region |
+| A city or an area alone | `Carpi`, `Soliera` (Modena), `Nettuno` (Roma), `Erba Como`, `Trentino` (Trento), `Pesaro`, `salento, lecce` (Lecce), `salento` (Puglia) | its province, or the region if it spans several |
+| The country | `Italy`, `italia`, `I Italien` | (empty) |
+
+### Effect
+
+Calculated with the 1604 stations: 87 stations are corrected by the table
+(14 of them lose an invalid state), 735 get a code. Afterwards 754 of the
+764 stations with a state have a code (19 today).
+
+### Not in the file (10 stations)
+
+- Abbreviations with 2 letters (`Li`, `RM`, `FI`, `PU`, `CR`, `Fe`), see
+  STATE_DE.
+- `Tirol- Südtirol/Alto Adige/` (also with AT), `Principato di monaco`
+  (wrong country), `1`.
+
+---
+
+## STATE_FR: State replace entries for France
+
+**Done (2026-11-22)**, 60 entries in `etc/state-replace.csv`, and 6
+general entries for values that are no state in any country.
+
+### Data
+
+All stations with `countrycode=FR` of de1.api.radio-browser.info on
+2026-11-22: 2813 stations, 2123 without a state, 35 with a code, 120
+different values.
+
+The list has two levels for France, both are valid names: 12 regions
+(`Occitanie`, `FR-OCC`) and the departments (`Hérault`, `FR-34`), plus
+`Paris`, `Métropole de Lyon`, `Corse`, `Alsace` and the overseas
+territories. **Some names are written differently than usual**:
+`Grand-Est` and `Pays-de-la-Loire` with hyphens, `Provence-Alpes-Côte-d’Azur`
+with hyphens and a typographic apostrophe, `Guyane (française)`.
+
+### Entries, by kind
+
+| Kind | Examples | To |
+|---|---|---|
+| Other spellings | `Grand Est` (37), `Provence-Alpes-Côte d'Azur` (30), `Ile de France` (15), `Ile-de-France` (8), `Pays de la Loire` (7), `PACA`, `Nouvelle Aquitaine`, `Loire Atlantique`, `Côtes d'Armor` | name of the list |
+| Other languages and old regions | `Brittany`, `Breizh Bretagne`, `Occitania`, `Midi-Pyrénées` | the region |
+| Name with additions | `Ain (France)`, `Jura ( Français )`, `Besançon, Doubs`, `Normandy Deauville`, `—Occitanie` | name of the list |
+| A city or an area alone | `Montpellier` (7, Hérault), `Lyon` (5, Métropole de Lyon), `Toulouse` (5, Haute-Garonne), `Lille/Rijsel` (Nord), `Marseille`, `Strasbourg`, `Nantes`, `Bordeaux`, `Béarn` (Pyrénées-Atlantiques) | its department |
+| The country | `France` (47), `França`, `France continentale` | (empty) |
+| More than one | `Bretagne / Pays de la Loire`, `lyon, paris` | (empty) |
+| General, no state anywhere | `Europe` (FR 10, IT 1, HU 1), `web` (RU 9, ..), `Please Select`, `Aucun`, `Outside US`, `Pangea` | (empty) |
+
+### Effect
+
+Calculated with the 2813 stations: 245 stations are corrected by the
+table (71 of them lose an invalid state), 594 get a code. Afterwards 629
+of the 641 stations with a state have a code (35 today). 31 stations
+with a code get the name of the list for it.
+
+### Not in the file (12 stations)
+
+- Right in another country or ambiguous: `Centre` (a region of Cameroon
+  too), `Brest` (Belarus too), `Basque Country` (Spain), `Flandre`,
+  `Monaco`, `Franken`, `VERNON` (several places).
+- Too vague: `Vallée du Rhone`, `Cévennes`, `Ile`, `69`.
+
+### Still open
+
+- A city becomes its department and not its region, because the
+  department is the more exact valid name. Stations of one region then
+  have different states (`Occitanie`, `Hérault`, `Haute-Garonne`). The
+  levels of the list are not used by the server (ISOLIST).
+- `Lyon` becomes `Métropole de Lyon` (`FR-69M`), not `Rhône`.
+
+Tested like STATE_DE: every state value of the stations of IT and FR (207
+values) added by `/json/add` to a local server ends with the calculated
+state and code.
 
 ---
 
