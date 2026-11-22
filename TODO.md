@@ -145,6 +145,7 @@ scripts/real-stream-test.sh
 | STATE_GB | State replace entries for the United Kingdom | done in part, 48 entries, open decision: London and the counties that are not in the list |
 | STATE_DK | State replace entries for Denmark | done, 37 entries, not rolled out |
 | STATE_EU | State replace entries for the other 18 countries of the EU | done, 364 entries, open: Slovenia, Sofia, towns replaced by regions |
+| STATE_US | State replace entries for the United States | done, 596 entries, open: codes with 2 letters, a rule instead of entries |
 | ISOLIST | ISO 3166-2 list of iso-codes, state by rule instead of hourly SQL | done and tested, not rolled out |
 | MISC | Smaller findings | not started |
 
@@ -3263,6 +3264,74 @@ after the entries and the rule for country and state (calculated):
 Tested like STATE_DE: every state value of the stations of the 18
 countries (549 values) added by `/json/add` to a local server ends with
 the calculated state and code.
+
+---
+
+## STATE_US: State replace entries for the United States
+
+**Done (2026-11-22)**, 596 entries in `etc/state-replace.csv`. Made like
+STATE_AT, but most entries were derived by patterns, see below.
+
+### Data
+
+All stations with `countrycode=US` of de1.api.radio-browser.info on
+2026-11-22: 7107 stations, 4651 with a state, 251 with a valid code, 738
+different values. 59 values with 3229 stations are names of the list
+already (`California` 476, `New York` 238, `Florida` 209).
+
+The list has the 50 states, `District of Columbia` and the territories
+(`Puerto Rico`, `Guam`, `Virgin Islands, U.S.`, ..), in English and
+without additions.
+
+### Entries, by kind
+
+| Kind | Entries | Examples | To |
+|---|---|---|---|
+| City with the code of the state at the end | 423 | `New York NY` (56), `San Francisco CA` (22), `Boston MA` (21), `Chicago, IL` | the state |
+| City with the name of the state at the end | 107 | `Miami, Florida` (17), `Chicago, Illinois`, `Asbury Park, New Jersey`, `Northern California` | the state |
+| State first, then a place | 16 | `Pennsylvania (Philadelphia)` (11), `Florida, Tampa`, `LA - Louisiana` | the state |
+| The capital | 3 | `Washington, DC` (18), `Washington DC`, `Washington, D.C.` | District of Columbia |
+| A city alone, only if it is known for one place | 13 | `Chicago`, `Las Vegas`, `Detroit`, `Miami`, `Orlando`, `Brooklyn`, `The Bronx` | the state |
+| Typos | 18 | `Tennesee`, `Virgina`, `Califonia`, `Kalifornien`, `NewYork` | the state |
+| No state | 14 | `United States` (9), `America`, `N/A`, `State/Province`, `Liberty City`, `Vice City`, slogans of stations, an url | (empty) |
+
+The first three kinds were found by patterns over all values (the value
+ends with a code or a name of a state of the list, or starts with a
+name), and then read through. Taken out by hand: `Fairbanks AL` and
+`Detroit Lakes MI` (the city is in another state than the code says) and
+`Georgia; Louisiana` (two states, removed).
+
+### Effect
+
+Calculated with the 7107 stations: 1236 stations are corrected by the
+table (26 of them lose an invalid state), 4216 get a code. Afterwards 4467
+of the 4652 stations with a state have a code (251 today).
+
+### Still open
+
+- **The codes alone are not in the file: `CA` (21), `NY` (19), `FL` (10)
+  and 33 more, 144 stations.** They are the clearest values of all for the
+  US, but an entry applies to every country, and two letters mean
+  something else elsewhere (`CA` exists with ES, `PA` with BR, `CT` with
+  AE, `MT` with GR). This is the strongest case for entries per country
+  (`US:ca`, see STATE "Possible extensions").
+- **The city is replaced by the state** for about 1200 stations, as in
+  Greece and Denmark (STATE_EU). The list has nothing below the states.
+- **596 entries for one pattern.** New values of the same form will
+  appear with every new station. A rule in `src/rules/mod.rs` would fit
+  better than entries: if the state ends with the code or the name of a
+  subdivision of the country of the station, take that subdivision (same
+  idea as "text before the first comma", STATE_NL). With it nearly all
+  entries of the first three kinds could be deleted. Not done.
+- Not in the file: cities that exist several times or in other countries
+  (`Boston`, `Richmond`, `Kingston`, `Toledo`, `Peoria`, `San Francisco`,
+  `Austin`, `cleveland`), wrong country of the station (`Tijuana BN`,
+  `London, England`, `Colombo`, `Valparaíso`), unclear (`La.`, `Loui`,
+  `DAL`, `col`).
+
+Tested like STATE_DE: every state value of the stations of the US (738
+values) added by `/json/add` to a local server ends with the calculated
+state and code.
 
 ---
 
