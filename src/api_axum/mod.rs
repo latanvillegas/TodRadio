@@ -8,6 +8,7 @@ mod languages;
 mod list_files;
 mod logs;
 mod metrics;
+mod other;
 mod paramtype;
 mod states;
 mod stations;
@@ -42,7 +43,7 @@ pub use appstate::AppState;
 use axum::{
     Router,
     middleware::{self},
-    routing::{get, post},
+    routing::{any, get, post},
 };
 use cache::cache_layer;
 use config::endpoint_get_config;
@@ -126,7 +127,9 @@ fn get_router(appstate: AppState) -> Router {
         .route("/{format}/vote/{uuid}", get(endpoint_vote))
         .route("/{format}/vote/{uuid}", post(endpoint_vote))
         .with_state(appstate.clone())
+        .layer(middleware::from_fn_with_state(appstate.clone(), other::front))
         .layer(CorsLayer::permissive())
+        .layer(middleware::from_fn(other::options))
         .layer(middleware::from_fn_with_state(appstate.clone(), access_log));
 
     let cached = Router::new()
@@ -201,12 +204,24 @@ fn get_router(appstate: AppState) -> Router {
             "/{format}/states/{filter}",
             post(endpoint_post_states_filtered),
         )
+        // everything else is answered like in rouille, see other.rs
+        .route("/{format}/stations/changed", any(other::endpoint_other))
+        .route("/{format}/stations/changed/{uuid}", any(other::endpoint_other))
+        .route("/", any(other::endpoint_other))
+        .route("/{format}", any(other::endpoint_other))
+        .route("/{format}/{command}", any(other::endpoint_other))
+        .route("/{format}/{command}/{p1}", any(other::endpoint_other))
+        .route("/{format}/{command}/{p1}/{p2}", any(other::endpoint_other))
+        // a known path with another method than GET or POST is not found, like in rouille
+        .method_not_allowed_fallback(|| async { axum::http::StatusCode::NOT_FOUND })
         .with_state(appstate.clone())
-        .layer(CorsLayer::permissive())
         .layer(axum::middleware::from_fn_with_state(
             appstate.clone(),
             cache_layer,
         ))
+        .layer(middleware::from_fn_with_state(appstate.clone(), other::front))
+        .layer(CorsLayer::permissive())
+        .layer(middleware::from_fn(other::options))
         .layer(middleware::from_fn_with_state(appstate.clone(), access_log));
 
     Router::new().merge(uncached).merge(cached)

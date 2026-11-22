@@ -18,6 +18,12 @@ impl RequestParameters {
         }
     }
 
+    /// Parameters that were collected by another web server.
+    /// Values of the body must be inserted before values of the query string.
+    pub fn from_values(values: HashMap<String, String>) -> Self {
+        RequestParameters { values }
+    }
+
     fn decode(req: &Request, map: &mut HashMap<String,String>) {
         let content_type_raw: &str = req.header("Content-Type").unwrap_or("nothing");
         let content_type_arr: Vec<&str> = content_type_raw.split(";").collect();

@@ -1,4 +1,13 @@
 use anyhow::Result;
+
+fn str_to_arr(string: &str) -> Vec<String> {
+    string
+        .split(",")
+        .map(|part| part.trim().to_string())
+        .filter(|part| part != "")
+        .collect()
+}
+
 use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
 
@@ -84,6 +93,61 @@ pub struct AllParameters {
 }
 
 impl AllParameters {
+    /// Evaluate the parameters of a request
+    ///
+    /// * `url` - path and query string of the request
+    pub fn from_request_parameters(
+        url: String,
+        ppp: &crate::api::parameters::RequestParameters,
+        config: &crate::config::Config,
+    ) -> Result<Self> {
+        Ok(AllParameters {
+            url,
+            param_uuids: str_to_arr(&ppp.get_string("uuids").unwrap_or(String::new())).iter().map(|item|item.to_lowercase()).collect(),
+            param_tags: ppp.get_string("tags"),
+            param_homepage: ppp.get_string("homepage"),
+            param_favicon: ppp.get_string("favicon"),
+    
+            param_last_changeuuid: ppp.get_string("lastchangeuuid").map(|item|item.to_lowercase()),
+            param_last_checkuuid: ppp.get_string("lastcheckuuid").map(|item|item.to_lowercase()),
+            param_last_clickuuid: ppp.get_string("lastclickuuid").map(|item|item.to_lowercase()),
+    
+            param_name: ppp.get_string("name"),
+            param_name_exact: ppp.get_bool("nameExact", false),
+            param_country: ppp.get_string("country"),
+            param_country_exact: ppp.get_bool("countryExact", false),
+            param_countrycode: ppp.get_string("countrycode"),
+            param_state: ppp.get_string("state"),
+            param_state_exact: ppp.get_bool("stateExact", false),
+            param_iso_3166_2: ppp.get_string("iso_3166_2"),
+            param_language: ppp.get_string("language"),
+            param_language_codes: ppp.get_string("languagecodes"),
+            param_language_exact: ppp.get_bool("languageExact", false),
+            param_tag: ppp.get_string("tag"),
+            param_tag_exact: ppp.get_bool("tagExact", false),
+            param_tag_list: str_to_arr(&ppp.get_string("tagList").unwrap_or(String::new())),
+            param_codec: ppp.get_string("codec"),
+    
+            param_bitrate_min: ppp.get_number("bitrateMin", 0),
+            param_bitrate_max: ppp.get_number("bitrateMax", 1000000),
+            param_order: ppp.get_string("order").unwrap_or(String::from("name")),
+            param_reverse: ppp.get_bool("reverse", false),
+            param_hidebroken: ppp.get_bool("hidebroken", false),
+            param_has_geo_info: ppp.get_bool_opt("has_geo_info")?,
+            param_has_extended_info: ppp.get_bool_opt("has_extended_info")?,
+            param_is_https: ppp.get_bool_opt("is_https")?,
+        
+            param_offset: ppp.get_number("offset", 0),
+            param_limit: (ppp.get_number("limit", config.api_default_limit) as u64).min(config.api_max_limit),
+    
+            param_seconds: ppp.get_number("seconds", 0),
+            param_url: ppp.get_string("url"),
+            param_geo_lat: ppp.get_double("geo_lat", None),
+            param_geo_long: ppp.get_double("geo_long", None),
+            param_geo_distance: ppp.get_double("geo_distance", None),
+        })
+    }
+
     pub fn to_string(&self) -> Result<String> {
         Ok(serde_json::to_string(&self)?)
     }

@@ -83,8 +83,8 @@ scripts/sync-test-two-servers.sh
 
 It prints PASS or FAIL per check and takes about 5 minutes.
 
-Station list of axum against rouille, the cache of axum and the list files
-(one database, about 2 minutes):
+All endpoints of axum against rouille, the cache of axum and the list
+files (one database, about 3 minutes, 518 checks):
 
 ```bash
 scripts/axum-stations-test.sh
@@ -112,7 +112,7 @@ scripts/real-stream-test.sh
 | PG | PostgreSQL and SQLite as database backends | decided except the driver, not started |
 | MEM | Read only instances that hold everything in memory | dropped by the maintainer for now, see FILES |
 | FILES | Pre generated files for big lists | done for the complete station list, off by default |
-| AXUM | Port all endpoints of rouille to axum | decided, no open questions, station list done, rest not started |
+| AXUM | Port all endpoints of rouille to axum | every endpoint answers from axum and is compared with rouille, not routed |
 | NOROUILLE | Remove rouille, axum becomes the main endpoint | decided, after AXUM |
 | DISKCACHE | Big answers of any endpoint in files | idea of the maintainer, assessed, not decided |
 | SCHEME | http and https as features of a station | in discussion, not decided |
@@ -1374,91 +1374,98 @@ content. Old files and unfinished files are removed. Unit tests in
   the maintainer it is not used in practice anymore. It disappears with
   rouille too.
 
-### What exists in axum
+### Done (2026-11-22): every endpoint answers from axum
 
-`metrics`, `vote`, `config`, `stats`, `countries`, `countrycodes`,
-`languages`, `codecs`, `tags`, `states` (each with filter in the path, GET
-and POST) and `stations` (the list of all stations, streamed, see API).
-Access log and the metrics `api_calls`, `timer`, `content_type_requests`
-(`src/api_axum/logs.rs`), CORS, the cache layer.
+Three kinds of endpoints exist in axum now:
 
-### What is missing (read in `do_api_calls`, `src/api/mod.rs`)
+- **Own implementation, small answers** (written by the maintainer
+  before): `metrics`, `vote`, `config`, `stats`, `countries`,
+  `countrycodes`, `languages`, `codecs`, `tags`, `states`.
+- **Own implementation, streamed** (`src/api_axum/stations.rs`): every
+  list of stations. `/stations`, `/stations/search`, `byuuid`, `byurl`,
+  `byserveruuid`, all `by..` with a search term in the path, `topvote`,
+  `topclick`, `lastclick`, `lastchange`, `broken` (with and without the
+  number of rows in the path). All formats, GET and POST.
+- **Everything else through the function of rouille**
+  (`src/api_axum/other.rs`): `health`, `ping`, the docs page and the static
+  files, `checks`, `clicks`, `checksteps`, `stations/changed`, `url`, `add`,
+  `servers`, `streamingservers`. axum collects the parameters and calls
+  `do_api_calls` of `src/api/mod.rs`, the same function that rouille
+  calls. So the logic exists once and the answers are the same. The answer
+  is built in memory like in rouille.
 
-Without format in the path:
+How it is built:
 
-- `/health`, `/ping`
-- `/` (the docs, rendered from `static/docs.hbs` with the name of the
-  server), `/favicon.ico`, `/robots.txt`, `/main.css`
+- Database (`src/db/db_mysql/mod.rs`): every query for a list of stations
+  exists once as `sink_stations_..`, which hands the rows to a callback.
+  The old functions `get_stations_..` collect them, the new
+  `stream_stations(StationQuery, callback)` passes them on. `StationQuery`
+  (`src/db/db.rs`) describes the list, so the web server does not know SQL.
+- Parameters: `AllParameters::from_request_parameters`
+  (`src/api/all_params.rs`) is used by both servers. The station lists of
+  axum use `LooseValue` (`src/api_axum/paramtype.rs`).
+- Before every endpoint (`other.rs`): ip blacklist with status 403,
+  `OPTIONS` with 204 and the same headers as rouille. A known path with
+  another method than GET or POST answers 404 like rouille.
+- The address of the client is determined like in rouille (text of
+  `X-Forwarded-For`, otherwise the address of the connection) in one
+  function, `client_ip`. V-0 replaces this one function.
+- Not ported as decided: `multipart/form-data` (status 415) and
+  `/v2/<format>/url/<uuid>` (status 404).
 
-Station lists, all with the output formats of `stations`:
+### Tests
 
-- `/stations/search` (many parameters, `get_stations_advanced`)
-- `/stations/byuuid`, `byurl`, `byserveruuid`
-- `/stations/byname/..`, `bynameexact`, `bycodec`, `bycodecexact`,
-  `bycountry`, `bycountryexact`, `bycountrycodeexact`, `bystate`,
-  `bystateexact`, `bytag`, `bytagexact`, `bylanguage`, `bylanguageexact`,
-  `byuuid/..`
-- `/stations/topvote`, `topclick`, `lastclick`, `lastchange`, `broken`,
-  each also with the number of rows in the path
+`scripts/axum-stations-test.sh` sends the same request to rouille and axum
+and compares status, body and the headers content type, content
+disposition, cache control, expires and pragma. 518 checks, all pass:
 
-Sync and history:
+- all stations: 58 requests (formats, orders, POST, invalid values)
+- other station lists: about 250 requests (every `by..` with 14 search
+  terms, top lists, `byuuid`, `byurl`, search with every parameter, wrong
+  boolean values, unknown lists)
+- all other endpoints: about 60 requests (`health`, docs page, static
+  files, `checks`, `clicks`, `checksteps`, `changed`, `streamingservers` in
+  json, xml and csv, `url` in every format, `add`, unknown paths, other
+  methods, `OPTIONS`, blacklist)
+- endpoints that were in axum before: 80 requests, status and body
+- cache and list files as before
 
-- `/stations/changed` and `/stations/changed/<uuid>`
-- `/checks` and `/checks/<uuid>`, `/clicks` and `/clicks/<uuid>`,
-  `/checksteps`
+### Found by the comparison
 
-Writing:
+- **The endpoints that were in axum before send other content types than
+  rouille**: `application/json; charset=utf-8` instead of
+  `application/json`, `text/xml; charset=utf-8` instead of `text/xml`,
+  `text/csv; charset=utf-8` instead of `text/plain; charset=utf-8`. And
+  `vote` has no `Cache-Control: no-cache, no-store, must-revalidate`,
+  `Expires` and `Pragma` like in rouille. Status and body are the same. Not
+  changed, these endpoints may be in use already. Decide which content
+  types are wanted, the new endpoints follow rouille for now.
+- An empty list as csv is an answer without bytes (was 500 at first).
+- `broken` is in random order, only the number of stations can be
+  compared.
+- Lists ordered by `stationcount` are not stable if counts are equal, two
+  requests can differ. Not a difference between the servers.
+- `has_geo_info`, `has_extended_info` and `is_https` with a value that is
+  not `true` or `false` answer status 500 on **every** endpoint of rouille,
+  not only on search. axum does the same for the endpoints that were ported
+  now. A 400 would be more correct, kept for the comparison.
 
-- `/add`
-- `/url/<uuid>` (counts a click). The old form `/v2/<format>/url/<uuid>`
-  is not ported (see "Decided"), axum answers it with 404.
+### Still open
 
-Other:
-
-- `/servers` (DNS lookup), `/streamingservers` with `byserveruuid` and
-  `bystationuuid`
-
-Behaviour of rouille around the endpoints that must be kept:
-
-- **Client IP and blacklist** (`api-ip-blacklist`): rouille rejects
-  blacklisted addresses with 403. Needs the function for the client IP
-  first (V-0, trusted proxies), also for clicks and votes.
-- **Parameters**: query string, form body and json body. Body wins over
-  query string, a value that can not be understood counts as not sent
-  (`LooseValue` in `src/api_axum/paramtype.rs` does this for the station
-  list). rouille also accepts `multipart/form-data`, which is not ported
-  (see "Decided"). axum answers such a request with 415.
-- **Name of the server in answers**: rouille builds it from
-  `X-Forwarded-Host` or `Host` (used by the docs page and the playlists of
-  `/url`).
-- Unknown paths answer 404, unknown formats 406, `OPTIONS` answers 204.
-- Which answers are cached and which are not (`add`, `vote`, `url`,
-  `metrics`, `health`).
-
-### How
-
-- One endpoint or group at a time. Each can be routed to axum in the helm
-  chart when it is done, rouille stays as fallback until the end.
-- **The test is the comparison**: `scripts/axum-stations-test.sh` sends the
-  same request to both servers and compares status, headers and body.
-  Extend it for every ported endpoint (function `both`). When rouille is
-  removed, keep the expected answers as files, so the comparison stays
-  possible.
-- Station lists: reuse `ListWriter` and add a database function that hands
-  over row by row for each query (like `stream_stations_by_all`), so they
-  are streamed from the start. Streaming is worth it for everything that
-  grows with `limit`: search, `by..`, top lists, and `changed`, `checks`,
-  `clicks` (other servers pull 10000 rows per request by default).
-- Small answers stay as they are: build the answer in memory.
-
-### Suggested order
-
-1. Client IP (V-0) and blacklist, because everything that writes needs it.
-2. `health`, `ping`, static files and the docs page (small, needed to
-   switch the port).
-3. Station lists: top lists, `by..`, `byuuid`, then `search`.
-4. `changed`, `checks`, `clicks`, `checksteps` (needed by mirrors, GEO).
-5. `url`, `add`, `servers`, `streamingservers`.
+- **Nothing is routed.** Route endpoint by endpoint to axum in the helm
+  chart and watch the metrics, or all at once.
+- **Streaming for `changed`, `checks` and `clicks`.** They go through
+  `do_api_calls` and are built in memory. Other servers pull 10000 rows
+  per request, which is some MB. Needs an own writer per endpoint, like
+  `ListWriter`.
+- `do_api_calls` and its helpers still live in `src/api/mod.rs` next to
+  the rouille server. Move them when rouille is removed (NOROUILLE).
+- `vote` of axum reads the address of the client from the header
+  `Forwarded`, everything else from `X-Forwarded-For` (see V-0).
+- Paths with a slash at the end (`/json/stations/topvote/`) are an empty
+  search term in rouille and not found in axum. Not tested.
+- The servers endpoint (`/json/servers`) does a DNS lookup, it was not
+  part of the comparison.
 
 ---
 
@@ -1497,6 +1504,9 @@ main port.
 - All endpoints ported and compared (AXUM).
 - Run both in production for a while with the same requests routed to
   axum, watch the metrics (`api_calls` by status code) for differences.
+- Decide the content types (see AXUM, "Found by the comparison").
+- Move `do_api_calls`, its helpers, `AllParameters` and
+  `RequestParameters` out of the rouille module, they are used by axum.
 
 ---
 

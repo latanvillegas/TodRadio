@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Added
+* API (axum): every endpoint of the old web server (rouille) is available in axum now, with the same answers. Not supported in axum: `multipart/form-data` and the old form `/v2/<format>/url/<uuid>`
+* API (axum): all station lists (search, by.., top lists, byuuid, byurl) are sent as a stream with constant memory
+* API (axum): ip blacklist, `OPTIONS` requests and unknown paths behave like in rouille
 * API (axum): station list `/{format}/stations` in all output formats, sent as a stream with constant memory. Same output as the rouille endpoint. Not routed by default
 * API (axum): the complete station list is written to files regularly and answered from them, with `ETag`, `304 Not Modified`, `Last-Modified`, `Cache-Control` and a gzip variant. Off by default
 * CONFIG: `list-files-dir`, `list-files-interval`, `list-files-formats` for the files of the complete station list

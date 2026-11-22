@@ -58,12 +58,14 @@ stop
 q "update Station set Codec='MP3', Bitrate=128, LastCheckOK=(StationID % 3 <> 0), UrlCache=concat(Url,'&resolved'), clickcount=StationID % 11, LastCheckTime='2026-01-02 03:04:05', LastCheckOkTime='2026-01-02 03:04:05', LastLocalCheckTime='2026-01-02 03:04:05'"
 expect "stations in the database" "$(q 'select count(*) from Station')" "300"
 
+# headers that must be the same on both servers
+HDRS="content-type|content-disposition|cache-control|expires|pragma"
 # both <label> <path with query> <curl args..>: same request to rouille and axum, compare body and headers
 both(){ local label=$1 path=$2; shift 2
    curl -s -D "$S/h-old" -o "$S/b-old" "$@" "$O$path"; curl -s -D "$S/h-new" -o "$S/b-new" "$@" "$A$path"
    local ho hn
-   ho=$(grep -i -E "^(content-type|content-disposition):" "$S/h-old" | tr 'A-Z' 'a-z' | tr -d '\r' | sort | tr '\n' ' ')
-   hn=$(grep -i -E "^(content-type|content-disposition):" "$S/h-new" | tr 'A-Z' 'a-z' | tr -d '\r' | sort | tr '\n' ' ')
+   ho=$(grep -i -E "^($HDRS):" "$S/h-old" | tr 'A-Z' 'a-z' | tr -d '\r' | sort | tr '\n' ' ')
+   hn=$(grep -i -E "^($HDRS):" "$S/h-new" | tr 'A-Z' 'a-z' | tr -d '\r' | sort | tr '\n' ' ')
    local so sn; so=$(head -1 "$S/h-old" | cut -d' ' -f2); sn=$(head -1 "$S/h-new" | cut -d' ' -f2)
    if [ "$so" != "$sn" ]; then fail "$label: status $so (rouille) vs $sn (axum)"
    elif ! cmp -s "$S/b-old" "$S/b-new"; then fail "$label: body differs ($(stat -c %s "$S/b-old") vs $(stat -c %s "$S/b-new") bytes)"
@@ -161,6 +163,87 @@ both "unknown list" "/json/stations/nothing"
 both "unknown list with search" "/json/stations/nothing/x"
 both "unknown format of a list" "/foo/stations/topvote"
 
+echo "== all other endpoints, same answers as rouille"
+q "insert into StationCheckHistory(StationUuid,CheckUuid,Source,Codec,Bitrate,Hls,CheckOK,CheckTime,InsertTime,UrlCache) select StationUuid, uuid(), 'test', 'MP3', 128, 0, 1, '2026-01-02 03:04:05', '2026-01-02 03:04:05', Url from Station limit 20" >/dev/null
+expect "checks in the database" "$(q 'select count(*) from StationCheckHistory')" "20"
+C1=$(q "select CheckUuid from StationCheckHistory order by CheckID limit 1 offset 4"); H1=$(q "select ChangeUuid from StationHistory order by StationChangeID limit 1 offset 4")
+both "health" "/health"
+both "ping" "/ping"
+both "docs page" "/" -H "X-Forwarded-Host: api.example.org"
+both "favicon" "/favicon.ico"
+both "robots.txt" "/robots.txt"
+both "main.css" "/main.css"
+both "unknown file" "/nothing.txt"
+for f in json xml csv; do
+   both "$f checks" "/$f/checks"
+   both "$f checks with limit" "/$f/checks?limit=5"
+   both "$f checks after a check" "/$f/checks?lastcheckuuid=$C1"
+   both "$f checks of a station" "/$f/checks/$U0"
+   both "$f changes" "/$f/stations/changed?limit=10"
+   both "$f changes after a change" "/$f/stations/changed?lastchangeuuid=$H1&limit=10"
+   both "$f changes of a station" "/$f/stations/changed/$U0"
+   both "$f clicks" "/$f/clicks"
+   both "$f checksteps" "/$f/checksteps?uuids=$U0"
+   both "$f streamingservers" "/$f/streamingservers"
+done
+both "checks by POST" "/json/checks" -X POST -H "Content-Type: application/json" -d '{"limit":3}'
+both "changes in an unknown format" "/m3u/stations/changed"
+both "streamingservers byserveruuid" "/json/streamingservers/byserveruuid?uuids=$U0"
+both "streamingservers bystationuuid" "/json/streamingservers/bystationuuid?uuids=$U0"
+for f in json xml m3u pls soundtouch csv; do
+   both "$f url (click)" "/$f/url/$U0"
+done
+both "url of an unknown station" "/json/url/00000000-0000-0000-0000-000000000000"
+both "clicks after the clicks" "/json/clicks?limit=1"
+expect "clicks were counted" "$([ "$(q 'select count(*) from StationClick')" -ge 1 ] && echo yes)" "yes"
+both "add without name" "/json/add" -X POST -d "url=http://example.com/new"
+both "add with a known url" "/xml/add" -X POST -d "name=Dup&url=http://example.com/stream5?a=1%26b=2&countrycode=AT"
+RA=$(curl -s -X POST "$A/json/add" -H "Content-Type: application/json" -d '{"name":"Added By Axum","url":"http://example.com/added-by-axum","countrycode":"at","tags":"Rock,POP","iso_3166_2":"at-9"}')
+expect "add by axum" "$(echo "$RA" | python3 -c "import json,sys; d=json.load(sys.stdin); print(d['ok'], d['message'])")" "True added station successfully"
+expect "added station is normalized" "$(q "select concat_ws('|',Name,CountryCode,CountrySubdivisionCode,Tags) from Station where Url='http://example.com/added-by-axum'")" "Added By Axum|AT|AT-9|pop,rock"
+q "delete from Station where Url='http://example.com/added-by-axum'" >/dev/null
+both "unknown endpoint" "/json/nothing"
+both "unknown endpoint, 4 parts" "/json/nothing/x"
+both "unknown endpoint, 5 parts" "/json/nothing/x/y"
+both "PUT is not found" "/json/stats" -X PUT
+both "DELETE is not found" "/json/checks" -X DELETE
+opt(){ curl -s -D - -o /dev/null -X OPTIONS "$1/json/stations" | grep -i -E "^(HTTP|access-control-allow-(origin|headers|methods):)" | sed 's|HTTP/1.[01] ||' | tr 'A-Z' 'a-z' | tr -d '\r' | sort | tr '\n' ' '; }
+expect "OPTIONS: status and headers" "$(opt $A)" "$(opt $O)"
+expect "cross origin requests are allowed" "$(curl -s -D - -o /dev/null "$A/json/checks" | grep -i "^access-control-allow-origin:" | tr -d '\r' | cut -d' ' -f2)" "*"
+expect "old form /v2/ is gone in axum" "$(curl -s -o /dev/null -w "%{http_code}" "$A/v2/json/url/$U0")" "404"
+expect "multipart is not supported in axum" "$(curl -s -o /dev/null -w "%{http_code}" -X POST -F "limit=3" "$A/json/checks")" "415"
+echo "== endpoints that were in axum before: same status and body as rouille"
+# Their content types differ from rouille (known, see TODO.md AXUM): axum adds
+# "; charset=utf-8", sends csv as text/csv and has no no-cache headers for vote.
+HDRS_ALL="$HDRS"; HDRS="x-not-compared"
+sleep 3
+for f in json xml csv; do
+   for c in countries countrycodes languages codecs tags states; do
+      both "$f $c" "/$f/$c"
+      both "$f $c with parameters" "/$f/$c?order=name&reverse=true&hidebroken=true&offset=1&limit=3"
+      both "$f $c filtered" "/$f/$c/a"
+      both "$f $c by POST" "/$f/$c" -X POST -d "limit=2&order=name"
+   done
+   both "$f states of a country" "/$f/states/Austria/w"
+   both "$f stats" "/$f/stats"
+   both "$f config" "/$f/config"
+done
+# a second vote of the same address is rejected, so the first votes go to different stations
+U8=$(python3 -c "import uuid; print(uuid.UUID(int=100008))"); U9=$(python3 -c "import uuid; print(uuid.UUID(int=100009))")
+expect "first vote" "$(curl -s "$A/json/vote/$U9")" "$(curl -s "$O/json/vote/$U8")"
+curl -s -o /dev/null "$O/json/vote/$U0"
+both "vote again" "/json/vote/$U0"
+both "vote again, xml" "/xml/vote/$U0"
+both "vote for an unknown station" "/json/vote/00000000-0000-0000-0000-000000000000"
+expect "metrics" "$(curl -s -o /dev/null -w "%{http_code}" "$A/metrics")" "$(curl -s -o /dev/null -w "%{http_code}" "$O/metrics")"
+HDRS="$HDRS_ALL"
+stop
+start -B 9.9.9.9 -M "go away"
+both "blacklisted address" "/json/stations" -H "X-Forwarded-For: 9.9.9.9"
+both "blacklisted address, other endpoint" "/json/checks" -H "X-Forwarded-For: 9.9.9.9"
+both "blacklisted address, own endpoint of axum" "/json/tags" -H "X-Forwarded-For: 9.9.9.9"
+both "other address" "/json/checks?limit=2" -H "X-Forwarded-For: 9.9.9.8"
+
 expect "valid json" "$(curl -s "$A/json/stations?limit=300" | python3 -c "import json,sys; print(len(json.load(sys.stdin)))")" "300"
 expect "valid xml" "$(curl -s "$A/xml/stations?limit=300" | python3 -c "import sys,xml.dom.minidom as m; print(len(m.parse(sys.stdin).getElementsByTagName('station')))")" "300"
 stop
@@ -194,6 +277,8 @@ expect "other cached endpoint still works (tags)" "$(( $(hits) - H3 ))$(cmp -s "
 stop
 
 echo "== list files (json and xml, written every 5 seconds)"
+# answers from files have an own cache-control, rouille has none
+HDRS="content-type|content-disposition"
 start --list-files-dir "$S/lists" --list-files-interval 5secs --list-files-formats json,xml --cache-type built-in
 for i in $(seq 20); do [ "$(ls "$S/lists" 2>/dev/null | grep -c -v tmp)" -ge 8 ] && break; sleep 1; done
 expect "8 files: 2 formats, 2 variants, each plain and gzip" "$(ls "$S/lists" | grep -c -v tmp)" "8"
