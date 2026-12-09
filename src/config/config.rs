@@ -134,6 +134,26 @@ pub struct ConfigOptions {
     #[arg(long, env = "PROMETHEUS_EXPORTER_PREFIX", default_value = "radio_browser")]
     pub prometheus_exporter_prefix: String,
 
+    /// Metrics per client: number of requests after which a name in the User-Agent (or a version of a client) becomes a value of its own, before that it counts as "other"
+    #[arg(long, env = "METRICS_CLIENT_MIN_REQUESTS", default_value_t = 100)]
+    pub metrics_client_min_requests: u64,
+
+    /// Metrics per client: max number of client names that are values of their own, further names count as "other"
+    #[arg(long, env = "METRICS_CLIENTS_MAX", default_value_t = 200)]
+    pub metrics_clients_max: usize,
+
+    /// Metrics per client: max number of versions per client that are values of their own, further versions count as "other". 0: versions are not counted
+    #[arg(long, env = "METRICS_CLIENT_VERSIONS", default_value_t = 10)]
+    pub metrics_client_versions: usize,
+
+    /// Metrics per client: max number of names and versions that are remembered while they have not reached the minimum of requests
+    #[arg(long, env = "METRICS_CLIENT_CANDIDATES_MAX", default_value_t = 10000)]
+    pub metrics_client_candidates_max: usize,
+
+    /// Metrics per client: interval in which the names and versions that have not reached the minimum of requests are forgotten
+    #[arg(long, env = "METRICS_CLIENT_CANDIDATES_INTERVAL", default_value = "1day")]
+    pub metrics_client_candidates_interval: String,
+
     /// Threads of the web server: how many requests are answered at the same time
     #[arg(short = 't', long, env = "THREADS", default_value_t = 1)]
     pub threads: usize,
@@ -480,4 +500,22 @@ pub struct Config {
     pub list_files_dir: String,
     pub list_files_interval: Duration,
     pub list_files_formats: String,
+    pub metrics_client_min_requests: u64,
+    pub metrics_clients_max: usize,
+    pub metrics_client_versions: usize,
+    pub metrics_client_candidates_max: usize,
+    pub metrics_client_candidates_interval: Duration,
+}
+
+impl Config {
+    /// Limits for the values of the labels of the metrics per client
+    pub fn metrics_client_limits(&self) -> crate::prometheus_exporter::ClientLimits {
+        crate::prometheus_exporter::ClientLimits {
+            min_requests: self.metrics_client_min_requests,
+            clients_max: self.metrics_clients_max,
+            versions_max: self.metrics_client_versions,
+            candidates_max: self.metrics_client_candidates_max,
+            candidates_interval: self.metrics_client_candidates_interval,
+        }
+    }
 }

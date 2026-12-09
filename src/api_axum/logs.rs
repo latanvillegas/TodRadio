@@ -30,7 +30,8 @@ pub async fn access_log(State(state): State<AppState>, req: Request<Body>, next:
 
     let h = req.headers();
     let referer = header_str(h, header::REFERER).unwrap_or("-").to_string();
-    let ua = header_str(h, header::USER_AGENT).unwrap_or("-").to_string();
+    let user_agent = header_str(h, header::USER_AGENT).map(|v| v.to_string());
+    let ua = user_agent.as_deref().unwrap_or("-");
     let content_type = header_str(h, header::CONTENT_TYPE)
         .map(|v| v.split(';').next().unwrap_or(v).trim().to_string())
         .unwrap_or_else(|| "none".to_string());
@@ -67,6 +68,8 @@ pub async fn access_log(State(state): State<AppState>, req: Request<Body>, next:
         .content_type_requests
         .with_label_values(&[method.as_str(), &content_type])
         .inc();
+
+    registry.count_client(user_agent.as_deref(), status);
 
     timer.observe_duration();
 

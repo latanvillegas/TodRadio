@@ -3088,6 +3088,29 @@ radio_browser_stations_deletable_were_working 0
         <code>/json/stations/bycountry</code> for <code>/json/stations/bycountry/austria</code>. Every other
         path is counted as <code>other</code>. The histogram <code>timer</code> has the label <code>method</code>.
       </p>
+      <p class="mt-2">
+        The counter <code>api_calls_by_client</code> has the labels <code>client</code> and <code>status</code>.
+        <code>client</code> is the name of the first product in the header <code>User-Agent</code>, in lowercase:
+        <code>radiodroid2</code> for <code>RadioDroid2/0.86</code>. <code>status</code> is the class of the status
+        code (<code>2xx</code>, <code>3xx</code>, <code>4xx</code>, <code>5xx</code>). The counter
+        <code>api_client_versions</code> has the labels <code>client</code> and <code>version</code>, the version
+        is cut to its first two parts (<code>3.0</code> for <code>3.0.21</code>).
+      </p>
+      <ul>
+        <li>Everything that starts with <code>Mozilla/</code> is the client <code>browser</code>, a request
+          without the header is <code>none</code>.</li>
+        <li>A name may have letters, digits, <code>.</code>, <code>_</code>, <code>+</code>, <code>-</code> and at
+          most 40 characters. A name gets a value of its own after 100 requests
+          (<code>metrics-client-min-requests</code>), and there are at most 200 names
+          (<code>metrics-clients-max</code>). Everything else is counted as <code>other</code>.</li>
+        <li>There are at most 10 versions per client (<code>metrics-client-versions</code>, 0 switches the
+          versions off), a version needs the same number of requests as a name. Further versions are
+          <code>other</code>, a client that sends no version has the version <code>none</code>.</li>
+        <li>The numbers start again with every start of the server.</li>
+      </ul>
+      <p>
+        To see your app here, send a User-Agent of the form <code>AppName/1.2</code> with every request.
+      </p>
 
       <div class="h5 mt-2">Example:</div>
       <ul class="list-unstyled ml-4">

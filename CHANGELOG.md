@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * API (axum): the complete station list is written to files regularly and answered from them, with `ETag`, `304 Not Modified`, `Last-Modified`, `Cache-Control` and a gzip variant. Off by default
 * CONFIG: `list-files-dir`, `list-files-interval`, `list-files-formats` for the files of the complete station list
 * METRICS: `list_file_hits`, requests for the complete station list that were answered from a file
+* METRICS: `api_calls_by_client` with the labels `client` and `status`, requests by client and class of the status code (`2xx`, `4xx`, ..). The client is the name of the first product in the header `User-Agent` in lowercase (`radiodroid2` for `RadioDroid2/0.86`), `browser` for everything that starts with `Mozilla/`, `none` without the header. A name is a value of its own only after a minimum of requests, everything else is `other`
+* METRICS: `api_client_versions` with the labels `client` and `version`, requests by client and the first two parts of its version (`3.0` for `3.0.21`)
+* CONFIG: `metrics-client-min-requests` (default 100), `metrics-clients-max` (default 200), `metrics-client-versions` (default 10, 0 switches the versions off), `metrics-client-candidates-max` (default 10000), `metrics-client-candidates-interval` (default 1 day) keep the number of values of the labels `client` and `version` bounded
+* DEPLOYMENT: Grafana dashboard has a row "Clients": requests by client, share of errors by client, versions of a client
 * CONFIG: `cache-max-size`, max size of an answer that is stored in the cache (axum), default 1 MB
 * CONFIG: `api-max-parallel-streams`, max number of station lists that are streamed at the same time (axum), default 16
 * WORKER: state replace table (`state-replace.csv`), corrects the free text of `state` when a station is added and with every check, like the tables for tags and languages. Source `state-replace` in station changes. Stations with a known ISO 3166-2 code are not changed

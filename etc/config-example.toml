@@ -77,6 +77,23 @@ no-migrations = false
 #prometheus-exporter = true
 ## Prefix for all exported keys
 #prometheus-exporter-prefix = "radio_browser"
+## Metrics per client (api_calls_by_client, api_client_versions). The client
+## is the name in the header User-Agent, which anybody can choose. These
+## limits keep the number of time series bounded.
+## Requests after which a name (or a version of a client) becomes a value of
+## its own. Before that its requests are counted as "other".
+#metrics-client-min-requests = 100
+## Max number of client names, further names are counted as "other"
+#metrics-clients-max = 200
+## Max number of versions per client, further versions are counted as "other".
+## 0: versions are not counted (no api_client_versions)
+#metrics-client-versions = 10
+## Max number of names and versions that are remembered while they have not
+## reached the minimum of requests
+#metrics-client-candidates-max = 10000
+## Interval in which the names and versions that have not reached the minimum
+## are forgotten
+#metrics-client-candidates-interval = "1day"
 
 ## Stream check
 ## ============

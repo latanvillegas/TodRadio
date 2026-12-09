@@ -324,6 +324,11 @@ fn build_config_from_options(options: &config::ConfigOptions) -> Result<Config, 
         list_files_dir: options.list_files_dir.clone(),
         list_files_interval: parse_duration(&options.list_files_interval)?,
         list_files_formats: options.list_files_formats.clone(),
+        metrics_client_min_requests: options.metrics_client_min_requests,
+        metrics_clients_max: options.metrics_clients_max,
+        metrics_client_versions: options.metrics_client_versions,
+        metrics_client_candidates_max: options.metrics_client_candidates_max,
+        metrics_client_candidates_interval: parse_duration(&options.metrics_client_candidates_interval)?,
     };
     
     Ok(config)
@@ -390,6 +395,11 @@ fn load_config_from_file(config_file_path: &str, config: &mut Config) -> anyhow:
     update_config_string(&toml_config, "list-files-dir", &mut config.list_files_dir)?;
     update_config_duration(&toml_config, "list-files-interval", &mut config.list_files_interval)?;
     update_config_string(&toml_config, "list-files-formats", &mut config.list_files_formats)?;
+    update_config_number_u64(&toml_config, "metrics-client-min-requests", &mut config.metrics_client_min_requests)?;
+    update_config_number_usize(&toml_config, "metrics-clients-max", &mut config.metrics_clients_max)?;
+    update_config_number_usize(&toml_config, "metrics-client-versions", &mut config.metrics_client_versions)?;
+    update_config_number_usize(&toml_config, "metrics-client-candidates-max", &mut config.metrics_client_candidates_max)?;
+    update_config_duration(&toml_config, "metrics-client-candidates-interval", &mut config.metrics_client_candidates_interval)?;
     
 
     // Booleans

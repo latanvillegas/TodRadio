@@ -160,7 +160,7 @@ scripts/real-stream-test.sh
 | SCHEME | http and https as features of a station | in discussion, not decided |
 | BAK | Import of backups by CLI | decided, not started |
 | MET | More metrics for Grafana | accepted, label `url` bounded (MET-0) done, rest not started |
-| METUA | Metrics per client: who uses the API, by User-Agent | decided for 0.8.0, details are proposals, not started |
+| METUA | Metrics per client: who uses the API, by User-Agent | done and tested, defaults and the value `browser` are proposals, not rolled out |
 | TRUST | Trust levels for pull servers | idea, only when needed |
 | DOC | Outdated documentation and FAQ | not started |
 | DOCPAGE | New layout of the docs page, with recipes at the start | draft accepted by the maintainer, not started |
@@ -5685,9 +5685,10 @@ Update `deployment/grafana-dashboard.json` and the metrics section of
 
 ## METUA: Metrics per client (User-Agent)
 
-**Result of a discussion with the maintainer (2026-12-06). No code yet.**
-Under "Decided" is only what the maintainer said himself. Everything
-under "Proposed details" was suggested, confirm it when implementing.
+**Result of a discussion with the maintainer (2026-12-06). Built on
+2026-12-09 (METUA-1 to METUA-3), see "What is done".** Under "Decided" is
+only what the maintainer said himself. The proposed details were built as
+they are written, with the differences listed in "What is done".
 
 ### Problem
 
@@ -5783,26 +5784,79 @@ under "Proposed details" was suggested, confirm it when implementing.
 - The old server (0.7.51) does not have the metric. For a comparison of
   the two servers the old side still needs its access log.
 
-### METUA-1: Name and version
+### What is done
+
+Code is in `src/prometheus_exporter.rs` (`client_label`, `status_class`,
+`ClientTracker`, `RegistryLinks::count_client`, unit tests), called by
+`access_log` in `src/api_axum/logs.rs`.
+
+- `api_calls_by_client{client,status}` and
+  `api_client_versions{client,version}` as proposed.
+- Config: `metrics-client-min-requests` (100), `metrics-clients-max`
+  (200), `metrics-client-versions` (10), `metrics-client-candidates-max`
+  (10000), `metrics-client-candidates-interval` (1 day).
+- Dashboard: row "Clients" with a table of the clients by requests and
+  share of errors, requests by client, share of errors by client, and
+  the versions of the client chosen in the new variable `Client`.
+- `CHANGELOG.md`, `etc/config-example.toml`, `static/docs.hbs`
+  (section "Prometheus monitoring").
+
+Different from the proposal, or not said there:
+
+- `metrics-client-versions` is a number, not a switch: the max number
+  of versions per client, 0 switches `api_client_versions` off. So the
+  limit of 10 is configurable too (ground rule).
+- A version needs the minimum of requests too, like a name. Without it
+  anybody could take the 10 places of a known client with invented
+  versions after a restart. So a new version shows up after 100
+  requests with the name plus 100 with the version.
+- The limit of the candidates and their interval are options
+  (`metrics-client-candidates-max`, `-interval`). A candidate is a name
+  or a `name/version`. If the map is full, new ones are not remembered
+  until it is emptied.
+- A version has at most 20 characters and the same characters as a
+  name. A version that does not fit is no version, the name stays.
+- Label `version`: `none` for a client that sends no version, `other`
+  for versions without a place. `browser`, `none` and `other` have no
+  entry in `api_client_versions`.
+- `browser`, `none` and `other` need no minimum and take none of the
+  200 places.
+- The request that reaches the minimum is the first one counted with
+  the name.
+- All of it is in memory per process: the numbers and the known names
+  start again with every start, and with several copies of the API
+  every copy counts for itself (Prometheus adds them up).
+
+Tested: unit tests (`cargo test`), and by hand against a database with
+the options as CLI arguments, in a toml file and as environment
+variables. Not tested: the dashboard in a real Grafana, it was only
+written as JSON.
+
+### METUA-1: Name and version (done)
 
 `client_label` with unit tests: the examples above, odd input (very long,
 other scripts, only a slash), and that the same input always gives the
 same output.
 
-### METUA-2: Metrics
+### METUA-2: Metrics (done)
 
 The two counters in `access_log`, the minimum and the limits with tests,
 the config options.
 
-### METUA-3: Dashboard and docs
+### METUA-3: Dashboard and docs (done)
 
 Panels in the dashboard, `CHANGELOG.md`, `etc/config-example.toml`.
 Check the entry in the release notes of 0.8.0 against what was built
-(names of the metrics and of the config options).
+(names of the metrics and of the config options). There are no release
+notes yet, the names are in `CHANGELOG.md`.
+
+Left: import the dashboard into Grafana once and look at the panels
+with real numbers.
 
 ### Open decisions
 
-- **Defaults** of the minimum and of the limits.
+- **Defaults** of the minimum and of the limits. Built with the
+  proposed ones.
 - **Browsers**: one value `browser`, or the few big ones apart?
 
 ### Not part of it
