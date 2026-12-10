@@ -8618,6 +8618,10 @@ be started before CS is merged and rolled out.**
   the option and the uuid of the station. Take the pattern from the
   website.
 - **Name of the format and the paths.**
+- **The time of an entry after a fill by pull.** On a server that was
+  filled by pull from an empty database, every pulled change has the
+  date of the fill (MISC-6). To decide then: whether the feed needs a
+  time that is the same on all servers, maybe only for this one use.
 
 ### Not part of it
 
@@ -9448,6 +9452,32 @@ database:
   differ for at most one `refresh-config-interval` (default 1 day). Real
   flapping only happens if a rule is reversed. Compare `replace_tables_hash`
   in `/json/config` to see whether all servers have the same tables.
+- **MISC-6 The time of a change is the time of this server**: a pulled
+  change is stored with the time of the insert (`Creation=UTC_TIMESTAMP()`
+  in `insert_station_by_change_internal`), not with the time of the server it comes
+  from. 0.7.51 does the same. So `lastchangetime` of the same change
+  (same `changeuuid`) differs between servers.
+  - In normal operation the difference is at most one
+    `mirror-pull-interval`.
+  - It is big only after a server was filled by pull from an empty
+    database: all old changes get the date of the fill. Seen on fi1 on
+    2026-12-10. The oldest changes of de1 have 2026-01-14 for the same
+    reason. The real older times are lost.
+  - The sync does not use the time (`lastchangeuuid`). Clients see it in
+    `lastchangetime`, in `order=changetimestamp` and in
+    `/json/stations/lastchange`.
+  - The local time is needed: `/json/stations/changed` only gives out
+    entries that are older than 60 seconds on this server, and the
+    deletion of stations that never worked counts from `Creation` of the
+    station.
+  - Idea, discussed on 2026-12-10: two times, the local time of the
+    insert and a global time that is set once by the server where the
+    change is made and is taken over by the pull. **Not built for now:**
+    the maintainer likes the idea but finds it more complicated than
+    today and is not sure that it helps.
+  - Way without code: fill a new server from a dump instead of by pull
+    (ROLLOUT, A8), then the times stay.
+  - Look at it again with FEED.
 
 ---
 
