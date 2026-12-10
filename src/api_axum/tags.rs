@@ -45,9 +45,8 @@ pub async fn endpoint_get_tags(
     Path(format): Path<String>,
     Query(params): Query<ApiTagParameters>,
 ) -> Response<Body> {
-    let limits = (appstate.config.api_default_limit, appstate.config.api_max_limit);
     let connection_readonly = appstate.db_readonly;
-    match get_tags(connection_readonly, limits, params, None) {
+    match get_tags(connection_readonly, &appstate.config, params, None) {
         Ok(items) => str_to_response(&format, items),
         Err(err) => {
             error!("Tags endpoint: {}", err);
@@ -61,9 +60,8 @@ pub async fn endpoint_get_tags_filtered(
     Path((format, filter)): Path<(String, String)>,
     Query(params): Query<ApiTagParameters>,
 ) -> Response<Body> {
-    let limits = (appstate.config.api_default_limit, appstate.config.api_max_limit);
     let connection_readonly = appstate.db_readonly;
-    match get_tags(connection_readonly, limits, params, Some(filter)) {
+    match get_tags(connection_readonly, &appstate.config, params, Some(filter)) {
         Ok(items) => str_to_response(&format, items),
         Err(err) => {
             error!("Tags endpoint: {}", err);
@@ -78,10 +76,9 @@ pub async fn endpoint_post_tags(
     Query(mut params): Query<ApiTagParameters>,
     jsonparams: JsonOrForm<ApiTagParameters>,
 ) -> Response<Body> {
-    let limits = (appstate.config.api_default_limit, appstate.config.api_max_limit);
     let connection_readonly = appstate.db_readonly;
     params.merge(jsonparams.into_inner());
-    match get_tags(connection_readonly, limits, params, None) {
+    match get_tags(connection_readonly, &appstate.config, params, None) {
         Ok(items) => str_to_response(&format, items),
         Err(err) => {
             error!("Tags endpoint: {}", err);
@@ -96,10 +93,9 @@ pub async fn endpoint_post_tags_filtered(
     Query(mut params): Query<ApiTagParameters>,
     jsonparams: JsonOrForm<ApiTagParameters>,
 ) -> Response<Body> {
-    let limits = (appstate.config.api_default_limit, appstate.config.api_max_limit);
     let connection_readonly = appstate.db_readonly;
     params.merge(jsonparams.into_inner());
-    match get_tags(connection_readonly, limits, params, Some(filter)) {
+    match get_tags(connection_readonly, &appstate.config, params, Some(filter)) {
         Ok(items) => str_to_response(&format, items),
         Err(err) => {
             error!("Tags endpoint: {}", err);
@@ -110,8 +106,7 @@ pub async fn endpoint_post_tags_filtered(
 
 fn get_tags(
     connection_readonly: MysqlConnection,
-    // default and maximum of the option `limit`, from the config
-    limits: (u64, u64),
+    config: &crate::config::Config,
     params: ApiTagParameters,
     filter: Option<String>,
 ) -> Result<Vec<ExtraInfo>> {
@@ -123,7 +118,7 @@ fn get_tags(
         params.reverse.unwrap_or(false),
         params.hidebroken.unwrap_or(false),
         params.offset.unwrap_or(0),
-        params.limit.unwrap_or(limits.0).min(limits.1),
+        params.limit.unwrap_or(config.api_default_limit).min(config.api_max_limit),
     )
 }
 

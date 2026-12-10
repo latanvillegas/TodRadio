@@ -18,7 +18,7 @@
 ## Documentation url to be used if automatic way is not working (HTTP/1.0)
 #server-url = "https://de1.api.radio-browser.info"
 ## Default number of entries to return in an API request
-#api-default-limit = 100
+#api-default-limit = 1000
 ## Absolute limit of entries to return in an API request, even if client wants more
 #api-max-limit = 100000
 ## Message to be sent to blacklisted ips

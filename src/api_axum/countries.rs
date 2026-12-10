@@ -45,10 +45,9 @@ pub async fn endpoint_get_countries(
     Path(format): Path<String>,
     Query(params): Query<ApiCountryParameters>,
 ) -> Response<Body> {
-    let limits = (appstate.config.api_default_limit, appstate.config.api_max_limit);
     let connection_readonly = appstate.db_readonly;
 
-    let countries = match get_countries(connection_readonly, limits, params, None) {
+    let countries = match get_countries(connection_readonly, &appstate.config, params, None) {
         Ok(status) => status,
         Err(err) => {
             error!("Stats endpoint: {}", err);
@@ -63,10 +62,9 @@ pub async fn endpoint_get_countries_filtered(
     Path((format, filter)): Path<(String, String)>,
     Query(params): Query<ApiCountryParameters>,
 ) -> Response<Body> {
-    let limits = (appstate.config.api_default_limit, appstate.config.api_max_limit);
     let connection_readonly = appstate.db_readonly;
 
-    let countries = match get_countries(connection_readonly, limits, params, Some(filter)) {
+    let countries = match get_countries(connection_readonly, &appstate.config, params, Some(filter)) {
         Ok(status) => status,
         Err(err) => {
             error!("Stats endpoint: {}", err);
@@ -83,10 +81,9 @@ pub async fn endpoint_post_countries(
     Query(mut params): Query<ApiCountryParameters>,
     jsonparams: JsonOrForm<ApiCountryParameters>,
 ) -> Response<Body> {
-    let limits = (appstate.config.api_default_limit, appstate.config.api_max_limit);
     let connection_readonly = appstate.db_readonly;
     params.merge(jsonparams.into_inner());
-    let countries = match get_countries(connection_readonly, limits, params, None) {
+    let countries = match get_countries(connection_readonly, &appstate.config, params, None) {
         Ok(status) => status,
         Err(err) => {
             error!("Stats endpoint: {}", err);
@@ -102,10 +99,9 @@ pub async fn endpoint_post_countries_filtered(
     Query(mut params): Query<ApiCountryParameters>,
     jsonparams: JsonOrForm<ApiCountryParameters>,
 ) -> Response<Body> {
-    let limits = (appstate.config.api_default_limit, appstate.config.api_max_limit);
     let connection_readonly = appstate.db_readonly;
     params.merge(jsonparams.into_inner());
-    let countries = match get_countries(connection_readonly, limits, params, Some(filter)) {
+    let countries = match get_countries(connection_readonly, &appstate.config, params, Some(filter)) {
         Ok(status) => status,
         Err(err) => {
             error!("Stats endpoint: {}", err);
@@ -117,8 +113,7 @@ pub async fn endpoint_post_countries_filtered(
 
 fn get_countries(
     connection_readonly: MysqlConnection,
-    // default and maximum of the option `limit`, from the config
-    limits: (u64, u64),
+    config: &crate::config::Config,
     params: ApiCountryParameters,
     filter: Option<String>,
 ) -> Result<Vec<ApiCountry>> {
@@ -129,7 +124,7 @@ fn get_countries(
             params.reverse.unwrap_or(false),
             params.hidebroken.unwrap_or(false),
             params.offset.unwrap_or(0),
-            params.limit.unwrap_or(limits.0).min(limits.1),
+            params.limit.unwrap_or(config.api_default_limit).min(config.api_max_limit),
         )?
         .into_iter()
         .map(|x| x.into())
