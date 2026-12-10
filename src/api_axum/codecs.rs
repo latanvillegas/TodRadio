@@ -45,8 +45,9 @@ pub async fn endpoint_get_codecs(
     Path(format): Path<String>,
     Query(params): Query<ApiCodecParameters>,
 ) -> Response<Body> {
+    let limits = (appstate.config.api_default_limit, appstate.config.api_max_limit);
     let connection_readonly = appstate.db_readonly;
-    match get_codecs(connection_readonly, params, None) {
+    match get_codecs(connection_readonly, limits, params, None) {
         Ok(items) => str_to_response(&format, items),
         Err(err) => {
             error!("Codecs endpoint: {}", err);
@@ -60,8 +61,9 @@ pub async fn endpoint_get_codecs_filtered(
     Path((format, filter)): Path<(String, String)>,
     Query(params): Query<ApiCodecParameters>,
 ) -> Response<Body> {
+    let limits = (appstate.config.api_default_limit, appstate.config.api_max_limit);
     let connection_readonly = appstate.db_readonly;
-    match get_codecs(connection_readonly, params, Some(filter)) {
+    match get_codecs(connection_readonly, limits, params, Some(filter)) {
         Ok(items) => str_to_response(&format, items),
         Err(err) => {
             error!("Codecs endpoint: {}", err);
@@ -76,9 +78,10 @@ pub async fn endpoint_post_codecs(
     Query(mut params): Query<ApiCodecParameters>,
     jsonparams: JsonOrForm<ApiCodecParameters>,
 ) -> Response<Body> {
+    let limits = (appstate.config.api_default_limit, appstate.config.api_max_limit);
     let connection_readonly = appstate.db_readonly;
     params.merge(jsonparams.into_inner());
-    match get_codecs(connection_readonly, params, None) {
+    match get_codecs(connection_readonly, limits, params, None) {
         Ok(items) => str_to_response(&format, items),
         Err(err) => {
             error!("Codecs endpoint: {}", err);
@@ -93,9 +96,10 @@ pub async fn endpoint_post_codecs_filtered(
     Query(mut params): Query<ApiCodecParameters>,
     jsonparams: JsonOrForm<ApiCodecParameters>,
 ) -> Response<Body> {
+    let limits = (appstate.config.api_default_limit, appstate.config.api_max_limit);
     let connection_readonly = appstate.db_readonly;
     params.merge(jsonparams.into_inner());
-    match get_codecs(connection_readonly, params, Some(filter)) {
+    match get_codecs(connection_readonly, limits, params, Some(filter)) {
         Ok(items) => str_to_response(&format, items),
         Err(err) => {
             error!("Codecs endpoint: {}", err);
@@ -106,6 +110,8 @@ pub async fn endpoint_post_codecs_filtered(
 
 fn get_codecs(
     connection_readonly: MysqlConnection,
+    // default and maximum of the option `limit`, from the config
+    limits: (u64, u64),
     params: ApiCodecParameters,
     filter: Option<String>,
 ) -> Result<Vec<ExtraInfo>> {
@@ -116,7 +122,7 @@ fn get_codecs(
         params.reverse.unwrap_or(false),
         params.hidebroken.unwrap_or(false),
         params.offset.unwrap_or(0),
-        params.limit.unwrap_or(100),
+        params.limit.unwrap_or(limits.0).min(limits.1),
     )
 }
 

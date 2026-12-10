@@ -62,6 +62,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * DB: sources in station history renamed: INITIAL -> new, AUTO -> auto, PULL -> pull
 
 ### Fixed
+* API (axum): the lists of countries, country codes, languages, tags, states and codecs use `api-default-limit` and `api-max-limit` again. Without the parameter `limit` they returned 100 rows only, the old web server returned up to `api-default-limit` rows (all 235 countries with the default of 1000)
 * SYNC: if several changes of one station were pulled at once, only the last one was written to the history of the pulling server
 * DOCS: default of the parameter `limit` is 1000, not 100000
 * SYNC: language codes of pulled changes were not stored

@@ -45,9 +45,10 @@ pub async fn endpoint_get_countrycodes(
     Path(format): Path<String>,
     Query(params): Query<ApiCountryCodeParameters>,
 ) -> Response<Body> {
+    let limits = (appstate.config.api_default_limit, appstate.config.api_max_limit);
     let connection_readonly = appstate.db_readonly;
 
-    let countrycodes = match get_countrycodes(connection_readonly, params, None) {
+    let countrycodes = match get_countrycodes(connection_readonly, limits, params, None) {
         Ok(items) => items,
         Err(err) => {
             error!("Countrycodes endpoint: {}", err);
@@ -62,9 +63,10 @@ pub async fn endpoint_get_countrycodes_filtered(
     Path((format, filter)): Path<(String, String)>,
     Query(params): Query<ApiCountryCodeParameters>,
 ) -> Response<Body> {
+    let limits = (appstate.config.api_default_limit, appstate.config.api_max_limit);
     let connection_readonly = appstate.db_readonly;
 
-    let countrycodes = match get_countrycodes(connection_readonly, params, Some(filter)) {
+    let countrycodes = match get_countrycodes(connection_readonly, limits, params, Some(filter)) {
         Ok(items) => items,
         Err(err) => {
             error!("Countrycodes endpoint: {}", err);
@@ -80,9 +82,10 @@ pub async fn endpoint_post_countrycodes(
     Query(mut params): Query<ApiCountryCodeParameters>,
     jsonparams: JsonOrForm<ApiCountryCodeParameters>,
 ) -> Response<Body> {
+    let limits = (appstate.config.api_default_limit, appstate.config.api_max_limit);
     let connection_readonly = appstate.db_readonly;
     params.merge(jsonparams.into_inner());
-    let countrycodes = match get_countrycodes(connection_readonly, params, None) {
+    let countrycodes = match get_countrycodes(connection_readonly, limits, params, None) {
         Ok(items) => items,
         Err(err) => {
             error!("Countrycodes endpoint: {}", err);
@@ -98,9 +101,10 @@ pub async fn endpoint_post_countrycodes_filtered(
     Query(mut params): Query<ApiCountryCodeParameters>,
     jsonparams: JsonOrForm<ApiCountryCodeParameters>,
 ) -> Response<Body> {
+    let limits = (appstate.config.api_default_limit, appstate.config.api_max_limit);
     let connection_readonly = appstate.db_readonly;
     params.merge(jsonparams.into_inner());
-    let countrycodes = match get_countrycodes(connection_readonly, params, Some(filter)) {
+    let countrycodes = match get_countrycodes(connection_readonly, limits, params, Some(filter)) {
         Ok(items) => items,
         Err(err) => {
             error!("Countrycodes endpoint: {}", err);
@@ -112,6 +116,8 @@ pub async fn endpoint_post_countrycodes_filtered(
 
 fn get_countrycodes(
     connection_readonly: MysqlConnection,
+    // default and maximum of the option `limit`, from the config
+    limits: (u64, u64),
     params: ApiCountryCodeParameters,
     filter: Option<String>,
 ) -> Result<Vec<ExtraInfo>> {
@@ -122,7 +128,7 @@ fn get_countrycodes(
         params.reverse.unwrap_or(false),
         params.hidebroken.unwrap_or(false),
         params.offset.unwrap_or(0),
-        params.limit.unwrap_or(100),
+        params.limit.unwrap_or(limits.0).min(limits.1),
     )
 }
 
