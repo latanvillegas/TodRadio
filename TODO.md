@@ -2114,8 +2114,9 @@ loaded. The first check round writes the wave of A1, as on fi1.
   rouille part, `src/api/mod.rs`), and de1 counted 289,377 clicks in a
   day for 68,066 stations (2026-12-11). With one address for all
   clients a station gets one click per day at most
-  (`click-valid-timeout`), so de1 sees different addresses. To be
-  sure: look at the access log of de1 once.
+  (`click-valid-timeout`), so de1 sees different addresses.
+  **Confirmed by the maintainer (2026-12-11): the access log of de1
+  shows different addresses.** B4 is fine for the upgrade of de1.
 - **B4 on fi1 is broken** (log of the maintainer, 2026-12-11): every
   request has the address `10.42.0.1`, also the probes of the
   kubelet. That is the address of the node in the pod network, so
@@ -2125,11 +2126,15 @@ loaded. The first check round writes the wave of A1, as on fi1.
   one vote per day, from all clients together, the rows of
   `StationClick` and `IPVoteCheck` hold this one address, and
   `ip-blacklist` can not block a single client. The clicks pulled
-  from de1 are not touched. Where to look (proposal): the Service of
-  Traefik on fi1 against the one on de1, `externalTrafficPolicy`
-  (`Cluster` hides the client, `Local` keeps it) and, if a load
-  balancer of the hoster is in front, the PROXY protocol (see C8).
-  Not a way out: `forwardedHeaders.insecure` in Traefik, then every
+  from de1 are not touched. The setup of fi1 (maintainer,
+  2026-12-11): one host, the basic install of k3s with the Traefik
+  that comes with it, no load balancer of Hetzner. Proposal, not
+  tried: set `externalTrafficPolicy: Local` on the Service of Traefik
+  with a `HelmChartConfig` named `traefik` in `kube-system` (a file in
+  `/var/lib/rancher/k3s/server/manifests/`, values
+  `service.spec.externalTrafficPolicy`). `Cluster`, the default, hides
+  the client. Then check the access log of fi1, with a client over
+  IPv4 and one over IPv6. Not a way out: `forwardedHeaders.insecure` in Traefik, then every
   client can send its own `X-Forwarded-For` and the server takes the
   text as it is (`client_ip` in `src/api_axum/other.rs`, see V-0).
 - B5: de1 gets all real clients on the list streams of 0.8.x and
