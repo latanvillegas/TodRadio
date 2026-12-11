@@ -41,6 +41,18 @@ State (2026-11-22):
 - **Pull means full trust.** A server that is pulled from can change any
   station. Today all servers are run by the maintainer. Decisions must never
   depend on what another server claims, only on what this server verified.
+- **One bad item never stops a job.** A single problem in a single
+  station (or change, check, click, server) must not stop the check,
+  the pull or any other job. The item is logged, counted and put
+  aside, so that it is not the first one again, and the job goes on
+  (see CHKSTUCK and HARDEN).
+- **All data from outside is maybe bad.** That is everything that this
+  code did not make itself: `/json/add`, the headers and the content of
+  a stream, a homepage, the status page of a streaming server, the data
+  of another server. It is checked in the code before it is inserted:
+  length against the column, control characters, ranges of numbers.
+  Text that is only shown is cut, identity (uuid, url) is never cut
+  but refused. Never rely on the database to refuse or cut it.
 - Database changes go into `src/db/db_mysql/migrations.rs` with
   `add_migration(name, up, down)`. Names are sorted, use a timestamp prefix.
   One SQL statement per migration.
@@ -131,7 +143,8 @@ scripts/real-stream-test.sh
 | Id | Title | State |
 |---|---|---|
 | ADDFLOOD | About 15,700 stations were added by one automatic source in 29 hours (2026-12-01/02): what to do with them, and limits for `/json/add` | limits decided, what happens with the import is open, not started |
-| CHKSTUCK | A station that can not be written blocks the check of all stations (de1 since 2026-12-04, fi1 next) | found on 2026-12-11, stations are deleted by hand, changes in the code are proposals, not started |
+| CHKSTUCK | A station that can not be written blocks the check of all stations (de1 since 2026-12-04, fi1 next) | found on 2026-12-11, the stations are deleted on both servers and the check runs again (CHKSTUCK-0), two were added again by the sender, changes in the code are proposals, not started |
+| HARDEN | Data from outside is checked before it goes into the database, and one bad item never stops a job | rules decided (2026-12-11), details are proposals, not started |
 | ROLLOUT | Release what is implemented: a new server next to the old one, then replace it | plan of the maintainer, problem cases collected, not started |
 | CS | Change source and sync fix | done and tested, not merged |
 | NORM | Normalize stations when they are added | done |
@@ -220,8 +233,11 @@ the deletion of the stations that do not work (decided), the quick
 brake in Traefik (ADDFLOOD-3a), and best also the decision about the
 rest of the import, as long as there is one database only.
 
-CHKSTUCK-0 (delete the test stations by hand) is done at once, it
-needs no code. CHKSTUCK-1 (a station is always marked as checked, the
+HARDEN-0 (the list of columns and ways in) needs no code and can be
+done at any time. HARDEN-1 is CHKSTUCK-1 and -2. HARDEN-4 is done
+together with BATCH.
+
+CHKSTUCK-0 (delete the test stations by hand) is done (2026-12-11). CHKSTUCK-1 (a station is always marked as checked, the
 log of the steps is cut) is small and should be in the next release
 (0.8.1), before the old server is replaced. CHKSTUCK-2 needs a new
 version of `av-stream-info-rust`.
@@ -811,6 +827,14 @@ maintainer said himself. Everything else is a proposal.
   broken stations than usual, and changes by stream headers that
   waited.
 
+**Done on 2026-12-11.** The 13 stations are deleted on de1 and fi1
+(`StationHistory` and `Station`, the rest by the foreign keys). de1
+checks about 3,200 stations per hour again, fi1 finished its first
+round. Two of the stations (`ARTEX-6145-CHAIN`, `ARTEX6145UNIQ7F3A9Q`,
+`http://127.0.0.1:9/..`) were added again 35 to 40 minutes later with
+new uuids. They do not block. If the four with `httpbin.org/anything`
+come back, the check stops again until CHKSTUCK-1 is released.
+
 ### CHKSTUCK-1: Mark as checked, cut the log
 
 Points 1 and 2. Small, only this repository. Test: a station whose
@@ -860,6 +884,223 @@ Point 6. Needs the decision below.
 - Votes and the client address (V-0, MISC-1). The votes of the test
   stations are a reason to do V-0 soon.
 - Which headers of a stream may overwrite station data (PREC).
+
+---
+
+## HARDEN: Data from outside is checked before it goes into the database
+
+Asked for by the maintainer on 2026-12-11, after CHKSTUCK. Under
+"Decided" is only what he said himself. Everything else is a proposal.
+The list under "What was found" is from reading the code, nothing of
+it was tried out.
+
+### Problem
+
+- CHKSTUCK: the answer of one stream was longer than a column. The
+  insert failed, the station stayed first in the queue, the check of
+  all stations stopped for a week. Nobody noticed.
+- It is the third time the same kind of thing shows up: a list of
+  languages longer than the column (LANG), a broken item that stops a
+  batch of the pull (BATCH), and now the log of a check.
+- Each one was repaired where it showed. There is no common place
+  where data from outside is made to fit, and no rule that a job goes
+  on when one item fails.
+
+### Decided
+
+- **A single problem in a single station must never stop all
+  checks** (2026-12-11).
+- **All data from outside is treated as maybe bad.** The code checks
+  more before it inserts into the database (2026-12-11).
+- Both are ground rules now, see the start of this file.
+
+### What exists
+
+- `/json/add`: `check_max_len` for url, homepage and favicon
+  (`src/db/db_mysql/mod.rs`), `fix_url`, `fix_multi_field`, the
+  normalizers of NORM.
+- The check writes station by station, one failing station does not
+  stop the others of the round (`dbcheck` in `src/check/check.rs`).
+  But the failing one is not marked (CHKSTUCK).
+- `sanitize_remote_source` for the source of a pulled change
+  (`src/rules/mod.rs`).
+- `scripts/language-length-test.sh`: a value that is too long on
+  every way into the database, for one field (LANG). The pattern for
+  the tests of this package.
+
+### What was found
+
+**Ways in** (everything that is not written by this code itself):
+
+| Way in | Who controls the data | Where it is written |
+|---|---|---|
+| `/json/add` | anybody | `Station`, `StationHistory` |
+| The check: http headers, icy headers, playlists, redirects of a stream | the owner of any url that somebody added | `StationCheckHistory`, `StationCheckStep`, `Station` (codec, bitrate, `UrlCache`, and all station fields if the headers overwrite them) |
+| Favicon search: the html of the homepage | the owner of the homepage | `Station.Favicon` |
+| Status pages of streaming servers (`check-servers`) | the owner of the server | `StreamingServers` |
+| Pull from other servers | the other server, and through it everything above (an old server does not check what a new one checks) | all tables |
+| Clicks and votes: the address of the client from a header | anybody | `StationClick.IP`, `IPVoteCheck.IP` |
+| Files loaded by url: replace tables, static list | the maintainer | memory, then `Station` |
+
+**Columns that are narrower than what can come in** (to check one by
+one in HARDEN-0, the widths are from `migrations.rs`):
+
+- `StationCheckStep.Error`, `Url`: `TEXT` (64 KB). The case of
+  CHKSTUCK.
+- `Station.Codec`, `StationCheckHistory.Codec`: `VARCHAR(20)`, from
+  the content type of the stream.
+- `StationCheckHistory`: the fields from the stream headers (name,
+  description, tags, homepage, favicon, country code, subdivision
+  code, server software, language codes). Some are `VARCHAR` with a
+  few characters.
+- `StreamingServers`: `Error VARCHAR(50)`, `Url VARCHAR(300)`,
+  `Admin VARCHAR(200)`, `Software VARCHAR(200)`,
+  `Location VARCHAR(500)`, all from the status page of a foreign
+  server. `update_streaming_servers` writes a whole batch with one
+  statement.
+- `StationClick.IP VARCHAR(50)`, `IPVoteCheck.IP VARCHAR(15)` in the
+  first migration: what happens with a long `X-Forwarded-For`
+  (MISC-1, V-0).
+- `Station.Name`, `Tags`, `Url`, .. are `TEXT`: 64 KB is the only
+  limit for most of them on the way in by pull.
+
+**Loops where one item stops the rest:**
+
+- The check: solved for the round, not for the queue (CHKSTUCK-1).
+- The pull (`pull_server` in `src/pull/mod.rs`): every write ends
+  the pull of this server with `?`, and the last id is not moved. The
+  next pull gets the same batch and fails again. This is the same
+  loop as CHKSTUCK, for the sync (BATCH).
+- `checkserver::do_check`: to check.
+- The cleanup jobs: to check.
+
+### Proposed details (suggested, confirm when implementing)
+
+**1. One place where a record is made to fit**
+
+- A module (for example `src/limits.rs`) with one function per record
+  that is written: check, check step, station, change, streaming
+  server, click. It gets the record and returns it fitted, or an
+  error that says which field.
+- The limits are constants next to the function, one per column, and
+  a unit test compares them with the schema (reads the widths from a
+  test database), so that a migration can not forget them.
+- Every insert of data from outside goes through it. The functions of
+  `DbConnectionWrite` call it themselves, so no caller can skip it.
+
+**2. Cut or refuse, by the kind of the field**
+
+- Text that is only shown (log of a step, server software, admin,
+  description from a header): cut at a character border, with a mark
+  at the end.
+- Text that means something (name, tags, language, state): the rules
+  that `/json/add` uses already. The same rules for values from
+  stream headers and from the pull, not softer ones.
+- Identity (uuid, url, change uuid): never cut. Refuse the item. A
+  cut url is another url.
+- Control characters and line breaks are removed from every text
+  field (see the note about VLC in ROLLOUT).
+- Numbers (bitrate, coordinates): range checks (GEOVAL for the
+  coordinates).
+
+**3. Every job goes on**
+
+- Rule for every loop over items: an item that fails is logged with
+  its id and counted, the loop goes on, and the item is put aside so
+  that it is not the first one again. "Put aside" depends on the job:
+  - check: `LastLocalCheckTime` is set (CHKSTUCK-1).
+  - pull: the batch is split, the item that fails alone is skipped
+    and the last id moves on (BATCH).
+  - server check: `UpdatedAt` is set.
+- No job may read "the next items" by a rule that gives the same
+  items again after a failure.
+- A counter of failures in a row per item (column or own small
+  table), and from 3 on the item waits longer each time. So a station
+  that always fails costs one try per day, not one per round.
+
+**4. Limits for the work itself, not only for the data**
+
+- Time and number of requests per check (CHKSTUCK-2), size of an
+  answer that is read into memory (playlist, html of a homepage,
+  status page, favicon), size of a pulled batch in bytes.
+- A time limit for one whole round, so that a round that hangs is
+  seen and ended.
+
+**5. See it**
+
+- `rejected_items{job,reason}` and `cut_fields{table,field}` as
+  counters, `job_last_success_seconds{job}` as gauge (fits to JOBS
+  and MET-1). An alert if a job had no success for some hours.
+- With the last one alone the stop of 2026-12-04 would have been seen
+  on the same day.
+
+**6. Tests**
+
+- One script like `scripts/language-length-test.sh`, but for every
+  way in and every text field: a value that is too long, one with
+  control characters, one that is not UTF-8, an empty one. Expected:
+  the item is cut or refused, the job goes on, the next item is
+  written.
+- A stream of `scripts/test-helper-server.py` that answers badly on
+  purpose: endless headers, a playlist that points to itself, an
+  echo like `httpbin.org/anything`, a body that never ends.
+- Two servers: the old one sends an item the new one refuses. The
+  pull goes on.
+
+### HARDEN-0: The list (no code)
+
+Complete the two lists of "What was found": every column with its
+width, the source of the value, and what happens today if it is too
+long (cut silently by the database, error, checked before). Needs
+the `sql_mode` of production: with strict mode a long value is an
+error, without it is cut silently.
+
+### HARDEN-1: The check
+
+CHKSTUCK-1 and CHKSTUCK-2. They are the first use of the rules and
+stay in their own package.
+
+### HARDEN-2: The module and the check tables
+
+Point 1 and 2 for `StationCheckHistory`, `StationCheckStep` and the
+fields of `Station` that the check writes.
+
+### HARDEN-3: Streaming servers
+
+Point 1 to 3 for `StreamingServers` and `checkserver::do_check`.
+
+### HARDEN-4: The pull
+
+Together with BATCH: the same fitting for pulled changes, checks and
+clicks, and the pull goes on after an item that is refused.
+
+### HARDEN-5: Counter of failures and waiting
+
+Point 3, the last part.
+
+### HARDEN-6: Metrics, alert, tests, docs
+
+Points 5 and 6, `CHANGELOG.md`.
+
+### Open decisions
+
+- Cut or refuse for the fields from stream headers that overwrite
+  station data: a name of 5,000 characters from a header, cut to the
+  limit of `/json/add` or ignore the header?
+- Pulled data: refuse an item that this server would not accept by
+  `/json/add`, or take it as it is because "pull means full trust"
+  (ground rules)? Proposal: fit it (cut, clean), but do not refuse
+  for rules of content. Otherwise the servers drift apart.
+- Where the counter of failures is stored: a column of `Station`, or
+  an own table (fits to JOBS).
+- The limits themselves, per field.
+
+### Not part of it
+
+- Who may add stations and how many (ADDFLOOD).
+- Which addresses the check may reach (CHKSTUCK-5).
+- Which source wins for a field (PREC).
+- Votes (V).
 
 ---
 
