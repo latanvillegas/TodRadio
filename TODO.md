@@ -945,14 +945,20 @@ it was tried out.
     is refused, where nobody can it is cut.
   - On the same day the maintainer first said "cut in `/json/add`
     too" and took it back. Do not open it again.
-- Not said by the maintainer, proposal: a homepage or favicon from a
-  stream header that is too long is ignored and not cut, because a
-  cut url is a dead link. See "Open decisions".
+- **A homepage or favicon from a stream header that is too long is
+  not used, and the check shows an error for it** (2026-12-11). Only
+  this one value is left out, the other headers of the check still
+  apply and the station keeps the value it had. The owner of the
+  stream shall get the information that is needed to repair it:
+  which header, how long it was, which limit.
+- **A single tag has no limit of its own** (2026-12-11). Only the
+  whole list of tags is limited (1000). A long tag is stored and
+  stays out of `/json/tags` as today (`max-cache-item-len`).
 - **The counter of failures in a row is a column of `Station`**
   (2026-12-11), not an own table.
 - **The limits are just above the data of today** (2026-12-11): name
-  400 characters, tags 1000 in total (a single tag: see "Open
-  decisions"), language
+  400 characters, tags 1000 in total (a single tag has no limit),
+  language
   250, state 250, urls 1000 as today (`max-url-len`). All as config
   options. They apply to `/json/add` and to values from stream
   headers. Measured on fi1 on 2026-12-11 (68,078 stations): longest
@@ -1145,17 +1151,12 @@ Points 5 and 6, `CHANGELOG.md`.
 
 - The limits for the fields that are only shown (log of a step,
   server software, admin, description): proposals in HARDEN-0.
-- A homepage or favicon from a stream header that is too long:
-  ignore it (proposal) or cut it like the other fields?
-- The limit for a single tag. The decision of the limits says "40
-  per tag as today", but that was a mistake in the question: there
-  is no such limit in `/json/add`. `max-cache-item-len` (env
-  `MAX_LEN_TAG`, default 40) only keeps a tag or a language of 40
-  characters or more out of the lists `/json/tags` and
-  `/json/languages` (`src/refresh/mod.rs`). The station keeps the
-  tag. So: make 40 a real limit for `/json/add` and the headers
-  (refuse / cut), or leave a single tag free and only limit the
-  whole list to 1000?
+- Where the owner of a stream sees what the check did with his
+  headers. Proposal: a list of notes per check (header, problem,
+  limit), stored with the check and given out by `/json/checks` and
+  `/json/checksteps` as a new field. Also a note when a value was
+  cut, not only when a url was left out. Fits to CHK ("explain why a
+  station is marked as broken") and to the page for operators (BOT).
 
 ### Not part of it
 
@@ -1724,6 +1725,67 @@ ordering.
 - **Two ways to run it.** More to write down (ORG-3). But it shows that
   the chart runs on a managed cluster too. That lowers the step for
   other operators (ORG-5), and it fits the talk.
+
+### fi1: the shadow server, state of 2026-12-11
+
+fi1 runs 0.8.0 since 2026-12-10, about 14:40 UTC. It was filled by
+pull from an empty database and pulls from de1. de1 does not pull
+from it and it is not in the DNS. So this is phase 2, without phase 1.
+Everything here is from the public API of both servers.
+
+**Fine**
+
+- 68,078 stations on fi1, 68,081 on de1. A change of de1 is on fi1
+  after 2 minutes.
+- 133,729 pulled changes and 37,794 own ones, exactly one per
+  station. No ping-pong.
+- The wave of A1 as expected: 12,709 states renamed, 8,703 removed,
+  558 added. Samples look right (`Bavaria` to `Bayern`, `Sydney NSW`
+  to `New South Wales`, removed are mostly names of countries in the
+  field state: `Germany` 950, `Brazil` 849).
+- `lastcheckok` is the same as on de1 for all but 40 stations.
+- 3.5 % of the requests end with 4xx, nearly all are `/json/url` for
+  stations that do not exist (de1 answers 404 too). One 415 and two
+  413 from the old forms of requests (B1).
+
+**Found, and what was decided (2026-12-11)**
+
+- **Votes are missing**: 964 stations with votes on fi1, 52,052 on
+  de1. `pull_stations` (`src/pull/mod.rs`) asks for `/json/stations`
+  without `limit` and gets 1,000 stations from de1. **Decided: no
+  fix, it waits for V**, which removes this sync. Until then
+  `topvote` and `order=votes` are wrong on a server that was filled
+  by pull. To remember before phase 3.
+- **`clickcount` is higher than on de1** (about 1.8 times on the
+  first day). `update_stations_clickcount` counts all rows of
+  `StationClick`, so the number depends on `clicks-timeout`: 7 days
+  on fi1, 1 day on de1. **Decided: 7 days is what the maintainer
+  wants, on all servers.** He needs several days of clicks for the
+  click trend. de1 gets the setting after its upgrade. Until then the
+  two servers show different numbers.
+  - Open: is `clickcount` then the number of clicks of 7 days, or
+    shall it stay the number of the last 24 hours with its own
+    window in the SQL? The docs do not say a time today
+    (`static/docs.hbs`). Whatever it is, the docs should say it.
+- **fi1 deletes stations by itself**: broken ones after 15 days
+  (`broken_stations_timeout`), ones that never worked after 1 day.
+  de1 has 0 (off) and 20 days. **Decided: the values of fi1 are the
+  ones the maintainer wants, de1 follows with its upgrade.** Until
+  then fi1 can have fewer stations than de1.
+- **fi1 has real clients** though it is not in the DNS: about
+  170,000 requests and 10,600 clicks in the first 19 hours
+  (radiohubfm, browsers, radiologoharvester, xtreamplayer, ..).
+  Their clicks, votes and new stations stay on fi1. **Decided: that
+  is accepted for the test phase.**
+- **The category lists are cut at 100 rows** without `limit`
+  (`/json/countries` gives 100 of 234). Fixed on master, goes out
+  with 0.8.1.
+- **The check stopped on de1 and nearly on fi1**: see CHKSTUCK.
+- 3 stations were only on de1 (two RadioCmp3, one RadioPlay). Not
+  traced. Probably fi1 took a new url from the stream headers and
+  removed the duplicate.
+- de1 answered one request for `/json/stations?limit=500000` with
+  502 after 2 seconds. Not traced.
 
 ### Reaching the developers of the apps
 
