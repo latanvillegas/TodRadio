@@ -1674,6 +1674,9 @@ of phase 1 is there to find them.
 
 **C1. The second port is gone.** Routing of single urls to axum in the
 helm chart must be removed, everything goes to `listen-port`.
+Done on 2026-12-11: commit `d683d40` in `helm-charts` removes
+`service.axum` from the values and the templates. It was off on both
+servers, what they render did not change.
 
 **C2. Cache.** Old and new use different keys and formats. If both use
 the same Redis: to check that they do not disturb each other.
@@ -6819,7 +6822,8 @@ main port.
   thread measured for rouille (API) does not apply to axum.
 - The cache of rouille and the one of axum use different keys and formats.
   After the switch only `cache2:` keys are written, the old ones expire.
-- Helm chart: remove the routing of single urls to axum.
+- Helm chart: remove the routing of single urls to axum. Done on
+  2026-12-11, commit `d683d40` in `helm-charts`.
 - Docs, README, `etc/config-example.toml`, CHANGELOG.
 
 ### Before
@@ -7935,6 +7939,9 @@ answered with status 500 at first.
   `/{format}/stations` to axum in the helm chart. Paths below it
   (`/json/stations/search`, `/json/stations/byuuid/..`, `topclick`, ..) are
   different routes and must stay on rouille.
+  Outdated since 0.8.0: the server has one port and all endpoints are
+  on it, nothing has to be routed. The switch in the helm chart is
+  removed (2026-12-11).
 - **A slow client keeps a database connection and a thread for the whole
   download**, up to `api-max-parallel-streams` of them. There is no
   timeout. With many slow clients the others wait. The complete list
