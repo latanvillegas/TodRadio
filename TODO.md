@@ -2301,6 +2301,88 @@ about another formula, nothing decided):
 - A new formula changes what an existing field means. Needs a
   decision, maybe a new field next to the old one.
 
+### clicktrend: what the maintainer wants (2026-12-11)
+
+Said by the maintainer. The first two are the rule, the third is
+thinking and no decision:
+
+- **`clicktrend` must always work, with any `clicks-timeout`.** With
+  24 hours and with 7 days. A feature that does not work at all is the
+  bad thing.
+- **Less clicks kept means less quality, not no quality.** How long
+  clicks are kept costs performance. The owner of a small server may
+  keep fewer clicks for that reason, and shall still get a trend.
+- He is not sure that a trend makes sense at all with a very short
+  time.
+
+Asked which way to go, he chose: only write it down, no code now. So
+both ways below are proposals. The warning at start (`clicks-timeout`
+shorter than 2 days, 2026-12-11) stays until one of them is built and
+is removed then.
+
+**Way 1: halves of the kept time**
+
+- `clicktrend` = clicks of the newer half minus clicks of the older
+  half of the time that clicks are kept.
+- Whole days when the time allows it: 7 days are 3 against 3, 2 days
+  are the formula of today. Else half of the time: 24 hours are 12
+  against 12.
+- Clicks are never deleted (`delete` off or `clicks-timeout` 0): a
+  fixed window, 2 days as today.
+- The server has less data than the window (filled by pull): the time
+  from the oldest click to now is the window.
+- The catch below 2 days: 12 hours against 12 hours is partly day
+  against night, every station swings with the clock. Help: scale the
+  older half by the clicks of all stations in both halves (or of all
+  stations of the country), so that only a station that moved
+  differently from the rest shows a trend.
+- Quality with 24 hours: a real number for stations with some hundred
+  clicks, noise for small ones, and the rhythm of a region stays in it
+  if the scale is the whole traffic. That is "less quality, not none".
+- Small: the one statement in `update_stations_clickcount`, the window
+  as a parameter (callers: cleanup and pull).
+- The size of the number grows with `clicks-timeout`, like
+  `clickcount` does (decided for `clickcount` on 2026-12-11).
+
+**Way 2: clicks per station and day in an own table**
+
+- The trend does not need single clicks, only "clicks of this station
+  on this day". One row per station and day, only for stations that
+  had a click: about 40,000 rows per day on de1.
+- With it a trend over 7 days costs nearly nothing, also on a server
+  that deletes single clicks after 24 hours (it needs them one day for
+  the rule "one click per address and station and day"). The quality
+  of the trend does not depend on `clicks-timeout` then.
+- More work: a table, a migration, the click writes the counter too,
+  and a decision what pulled clicks do. Near to the counters of the
+  proposal below, plan it together.
+- This is the answer to "keeping clicks costs performance": it takes
+  the trend out of that cost.
+
+**Formulas that were looked at** (`a` = clicks of the newer time, `b` =
+what is normal for the same length of time)
+
+| Formula | What it ranks | Weakness |
+|---|---|---|
+| `a - b` (today) | size | big stations are always on top, small ones are noise |
+| `(a - b) / b` | growth in percent | 1 to 3 clicks is +200 %, not defined for `b = 0` |
+| `(a - b) / (b + k)`, `k` about 10 | growth, damped for small stations | `k` must be picked |
+| `(a - b) / sqrt(b + 1)` | how unusual the newer time is | harder to explain |
+
+- For `b`: the time before (today), or the average of all older days
+  that are kept. The second is calmer and has less of the weekday in
+  it, and needs way 2 or a long `clicks-timeout`.
+- Opinion of Claude, not decided: the last formula with the average as
+  `b`. A count that is `b` normally moves by about `sqrt(b)` by chance,
+  so the result says how many times bigger than chance the change is.
+  From 5 to 50 gives about 18, from 5,000 to 5,100 about 1.4, from 1 to
+  3 about 1.4. And as a new field next to `clicktrend`, so that the old
+  field keeps its meaning.
+- No formula solves: pushing a new station with clicks from forged
+  addresses (`b = 0`; a minimum age of the station helps, a client
+  address that can not be forged solves it, MISC-1), and a server that
+  was filled by pull and has no older days yet.
+
 ### Assessment
 
 The sync of single clicks is not needed for what the numbers are used for.
@@ -2351,11 +2433,18 @@ What is lost:
   often it is called from outside (label `url`, see MET-0). If yes, what
   for.
 - **One interval for votes and clicks, or two?**
-- **Window of `clickcount`**: keep what the code does (`clicks-timeout`),
-  or make it the 24 hours of the docs? With local numbers the window must
+- **Window of `clickcount`**: decided on 2026-12-11 for the code of
+  today: it follows `clicks-timeout`. Open only for the local numbers
+  of this package: keep that, or make it 24 hours? With local numbers the window must
   be the same on all servers, otherwise the sum mixes windows. Proposal:
   export the counters per 24 hours and let `clickcount` be the last 24
   hours, as the docs say.
+- **`clicktrend`, which way**: halves of the kept time (way 1), own
+  counters per day (way 2), or first 1 and later 2? See "clicktrend:
+  what the maintainer wants".
+- **`clicktrend`, which formula**, and below 2 days: plain difference
+  or scaled by the traffic of all stations or of the country?
+- **Change `clicktrend` or add a new field** next to it?
 - **Transition** with servers of the old and the new version side by
   side: an old server keeps pulling single clicks, a new one only offers
   its local ones. As long as only the maintainer runs servers they can be
