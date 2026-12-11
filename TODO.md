@@ -2212,24 +2212,29 @@ The steps below are a proposal, in this order.
 
 **The data**
 
-- Proposal: restore a dump of de1 that is taken after its upgrade,
-  not fill by pull. The dump brings the votes (a server filled by
-  pull has votes for 1,000 stations only, see "fi1: the shadow
-  server") and it is fast (9 seconds for the restore in the
-  rehearsal). The own clicks, votes and changes of fi1 from the test
-  phase are lost, that was accepted for the test phase.
-- To restore: as root, and the user that is the definer of the view
-  `StationCheck` (`radio` on de1) must exist.
-- To check before: what the pull does after a restore. The position
-  of the pull is stored per name of the server in `PullServers`
-  (`src/pull/mod.rs`). A dump of de1 has no row for de1, so fi1
-  starts at the first change of de1 and gets everything again.
-  Changes it has already are skipped by their uuid
-  (`src/db/db_mysql/mod.rs`), not checked for checks and clicks, and
-  not checked what `max-duplicates` does then. A way around it would
-  be a row in `PullServers` with the newest uuids of de1 at the time
-  of the dump. Not tried, and a try against de1 pulls its whole
-  history: ask the maintainer first.
+**Decided by the maintainer (2026-12-11): fi1 is filled by the sync
+(pull from de1), from an empty database. No restore of a dump, and
+this is not to be proposed again.** The sync has to do this work,
+also for every later server.
+
+- What the sync brings: stations with their history, checks and
+  clicks. On 2026-12-10 the first fill of fi1 worked this way (see
+  "fi1: the shadow server").
+- **What the sync does not bring today: the votes.** `pull_stations`
+  (`src/pull/mod.rs`) asks the other server for `/json/stations`
+  without `limit` in every round and takes the votes from the answer
+  (`sync_votes`). The answer has `api-default-limit` stations, 1,000
+  by default. So only 1,000 stations get their votes, on the first
+  fill and in every later round, in both directions. The decision of
+  2026-12-11 was "no fix, it waits for V", with the note to remember
+  it before phase 3. In the pool it means: `topvote` and
+  `order=votes` of fi1 are wrong, and a vote given on one server
+  does not reach the other one for most stations. **Open, for the
+  maintainer:** leave it until V, or a small fix before fi1 is set
+  up again (ask with `limit`, `api-max-limit` is 100,000 by default
+  and there are about 68,000 stations, or ask in pages), as 0.8.2 on
+  both servers. Proposal (2026-12-11): the small fix, because
+  without it the sync does not do this part of its work.
 
 **Into the pool (phase 3)**
 
