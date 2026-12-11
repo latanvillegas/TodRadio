@@ -2692,10 +2692,21 @@ it needs an own option for the vote servers (small).
 2. Version: this changes what `votes` means for every client, so
    0.9.0 fits better than 0.8.2 (proposal).
 3. Helm chart: the template must write `trusted-proxies`,
-   `vote-window`, `vote-fetch-interval`, `vote-peer-timeout`. Not done
-   yet on purpose: the chart in the working copy is what de1 and fi1
-   run with. The defaults are right for both servers, so the release
-   does not depend on it.
+   `vote-window`, `vote-fetch-interval`, `vote-peer-timeout`.
+   - `trusted-proxies` is done (2026-12-11, asked by the maintainer):
+     value `api.trusted_proxies`, default 1, commit `d8f158c` in
+     `helm-charts`. Rendered with the values of de1 and fi1: one new
+     line in `config.toml`, nothing else changes. 0.8.1 ignores the
+     option (the config file is read key by key).
+   - The three vote options are not written yet. The defaults are
+     right for both servers, so the release does not depend on them.
+   - de1 and fi1 need no entry in their values: 1 is right for both.
+     de1 has a load balancer of Hetzner in front of Traefik and its
+     access log shows the addresses of the clients (2026-12-11), with
+     one entry in the header. That fits a load balancer in TCP mode.
+     If it is ever changed to HTTP mode the value becomes 2 and
+     Traefik must trust the load balancer
+     (`forwardedHeaders.trustedIPs`).
 4. Both servers need the version, see "Mixed versions".
 5. Tell the users before: `votes` of all stations goes to 0, `topvote`
    and `order=votes` start empty. Website: the text next to the vote
