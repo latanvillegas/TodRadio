@@ -2628,6 +2628,12 @@ as a safety net. Removing it and the rewrite of the history is CTRY-2.
 - Once a day a server fetches `local_votes` of the other servers and adds
   them to its own number. That sum is `votes`. Sums are never exported, so
   nothing is counted twice.
+- **V is built alone for now** (maintainer, 2026-12-11), without the
+  click numbers of CLICKS. The endpoint and the table of V-3 are made so
+  that the click numbers can be added later.
+- **The old vote numbers are set to zero at the switch** (maintainer,
+  2026-12-11). `topvote` and `order=votes` are nearly empty at first and
+  fill with the votes of the following weeks.
 
 ### V-0: Client IP for axum
 
@@ -2682,8 +2688,9 @@ are hints for popularity, not verified voting results.
 
 ### Open decision
 
-- Old vote numbers: set to zero at the switch (recommended) or save them once
-  in an own column. Not answered yet.
+- Decided by the maintainer (2026-12-11): the old
+  vote numbers are set to zero at the switch. They are not saved in an own
+  column.
 - IP hashes are kept for the whole window (today IPs are kept 24 hours). The
   maintainer accepted 90 days as configurable default, mention it in the docs.
 
