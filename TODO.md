@@ -2182,6 +2182,78 @@ servers, set `recheck-interval` of fi1 back to 4 days, remove the old
 file `iso_3166_2.csv` from `radio-database` when no server before
 0.8.0 is left, package the chart.
 
+### fi1: new install and into the pool, after the upgrade of de1
+
+**Decided by the maintainer (2026-12-11): directly after the upgrade
+of de1, fi1 is set up again from scratch and becomes part of the
+pool.** IPv6 is not optional for a server of the pool (maintainer).
+The steps below are a proposal, in this order.
+
+**The new install**
+
+1. k3s as dual-stack from the first start, it can not be switched on
+   later (docs of k3s). In `/etc/rancher/k3s/config.yaml` both
+   ranges for `cluster-cidr` and `service-cidr` (for example
+   `10.42.0.0/16,fd00:42::/56` and `10.43.0.0/16,fd00:43::/112`) and
+   `flannel-ipv6-masq: true`, so that pods reach the outside over
+   IPv6 (the check can then reach stations that have IPv6 only).
+2. The `HelmChartConfig` for Traefik with
+   `externalTrafficPolicy: Local` from the start (see "de1: before
+   its upgrade", B4 on fi1).
+3. The firewall of Hetzner in front of fi1 lets in ssh, http, https
+   and 8443 (maintainer). To check: that the rules for http and
+   https name IPv6 as source too (`::/0`).
+4. Values of fi1: `recheck_interval` is still `1day` from the test,
+   it has to go (4 days is the default of the chart).
+5. Check after the install with a client over IPv4 and one over
+   IPv6: both get an answer, and the log of the API shows their
+   public addresses. Not tested: that `externalTrafficPolicy: Local`
+   keeps the address over IPv6 too.
+
+**The data**
+
+- Proposal: restore a dump of de1 that is taken after its upgrade,
+  not fill by pull. The dump brings the votes (a server filled by
+  pull has votes for 1,000 stations only, see "fi1: the shadow
+  server") and it is fast (9 seconds for the restore in the
+  rehearsal). The own clicks, votes and changes of fi1 from the test
+  phase are lost, that was accepted for the test phase.
+- To restore: as root, and the user that is the definer of the view
+  `StationCheck` (`radio` on de1) must exist.
+- To check before: what the pull does after a restore. The position
+  of the pull is stored per name of the server in `PullServers`
+  (`src/pull/mod.rs`). A dump of de1 has no row for de1, so fi1
+  starts at the first change of de1 and gets everything again.
+  Changes it has already are skipped by their uuid
+  (`src/db/db_mysql/mod.rs`), not checked for checks and clicks, and
+  not checked what `max-duplicates` does then. A way around it would
+  be a row in `PullServers` with the newest uuids of de1 at the time
+  of the dump. Not tried, and a try against de1 pulls its whole
+  history: ask the maintainer first.
+
+**Into the pool (phase 3)**
+
+- Fine already, seen from outside on 2026-12-11: the certificate of
+  fi1 is a wildcard (`*.api.radio-browser.info`), so it is valid for
+  the shared name (C5a). On a new install it has to be issued again,
+  which needs the key for the DNS in the new cluster. The reverse
+  entries of both addresses of fi1 give `fi1.api.radio-browser.info`
+  (C5).
+- de1 gets fi1 in `mirror`, then fi1 gets into the shared name with
+  its IPv4 and its IPv6 address, with a short TTL. A2, A4 and A5 are
+  gone, both servers run the same version.
+- **Open, for the maintainer:**
+  - Size: by the DNS fi1 gets about half of the requests. de1 runs
+    12 copies of the API, fi1 ran 2 on one host. Read the number of
+    requests per second of de1 before, and decide the size of fi1.
+  - Do both servers check the stations (see "Open decisions": two
+    checks in 4 days for the owner of a station)?
+  - The order of 2026-12-07 was: first the zone as a file (POOL-1),
+    then ACMEZONE, then the pool. Does it still hold, or does fi1 go
+    into the pool before?
+  - STREAMLIMIT is not built. With de1 on 0.8.1 all clients are on
+    the list streams anyway, so it is no question of phase 3 anymore.
+
 ### Reaching the developers of the apps
 
 The maintainer can not ask them to test (see above). Three things help.
