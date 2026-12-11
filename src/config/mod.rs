@@ -322,6 +322,10 @@ fn build_config_from_options(options: &config::ConfigOptions) -> Result<Config, 
         max_url_len: options.max_url_len,
         cache_max_size: options.cache_max_size,
         api_max_parallel_streams: options.api_max_parallel_streams,
+        trusted_proxies: options.trusted_proxies,
+        vote_window: parse_duration(&options.vote_window)?,
+        vote_fetch_interval: parse_duration(&options.vote_fetch_interval)?,
+        vote_peer_timeout: parse_duration(&options.vote_peer_timeout)?,
         list_files_dir: options.list_files_dir.clone(),
         list_files_interval: parse_duration(&options.list_files_interval)?,
         list_files_formats: options.list_files_formats.clone(),
@@ -394,6 +398,7 @@ fn load_config_from_file(config_file_path: &str, config: &mut Config) -> anyhow:
     update_config_number_usize(&toml_config, "max-url-len", &mut config.max_url_len)?;
     update_config_number_usize(&toml_config, "cache-max-size", &mut config.cache_max_size)?;
     update_config_number_usize(&toml_config, "api-max-parallel-streams", &mut config.api_max_parallel_streams)?;
+    update_config_number_usize(&toml_config, "trusted-proxies", &mut config.trusted_proxies)?;
     update_config_string(&toml_config, "list-files-dir", &mut config.list_files_dir)?;
     update_config_duration(&toml_config, "list-files-interval", &mut config.list_files_interval)?;
     update_config_string(&toml_config, "list-files-formats", &mut config.list_files_formats)?;
@@ -428,6 +433,9 @@ fn load_config_from_file(config_file_path: &str, config: &mut Config) -> anyhow:
     update_config_duration(&toml_config, "pause", &mut config.pause)?;
     update_config_duration(&toml_config, "tcp-timeout", &mut config.tcp_timeout)?;
     update_config_duration(&toml_config, "click-valid-timeout", &mut config.click_valid_timeout)?;
+    update_config_duration(&toml_config, "vote-window", &mut config.vote_window)?;
+    update_config_duration(&toml_config, "vote-fetch-interval", &mut config.vote_fetch_interval)?;
+    update_config_duration(&toml_config, "vote-peer-timeout", &mut config.vote_peer_timeout)?;
     update_config_duration(&toml_config, "broken-stations-never-working-timeout", &mut config.broken_stations_never_working_timeout)?;
     update_config_duration(&toml_config, "broken-stations-timeout", &mut config.broken_stations_timeout)?;
     update_config_duration(&toml_config, "checks-timeout", &mut config.checks_timeout)?;

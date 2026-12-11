@@ -101,6 +101,11 @@ pub struct Station {
     pub geo_long: Option<f64>,
     pub geo_distance: Option<f64>,
     pub has_extended_info: Option<bool>,
+    /// The votes that this server took itself. `votes` is this number plus
+    /// the same number of every other server. Last field: a new column of
+    /// the csv output is added at the end.
+    #[serde(default)]
+    pub local_votes: i32,
 }
 
 impl Station {
@@ -180,6 +185,7 @@ impl Station {
             }
             let station_votes_str = format!("{}", entry.votes);
             xml.attr_esc("votes", &station_votes_str)?;
+            xml.attr_esc("local_votes", &entry.local_votes.to_string())?;
             xml.attr_esc("lastchangetime", &entry.lastchangetime)?;
             if let Some(lastchangetime_iso8601) = &entry.lastchangetime_iso8601 {
                 xml.attr_esc(
@@ -538,6 +544,7 @@ impl From<&StationHistoryCurrent> for Station {
             geo_long: item.geo_long,
             geo_distance: None,
             has_extended_info: None,
+            local_votes: 0,
         }
     }
 }
@@ -582,6 +589,7 @@ impl From<DbStationItem> for Station {
             geo_long: item.geo_long,
             geo_distance: item.geo_distance,
             has_extended_info: item.has_extended_info,
+            local_votes: item.local_votes,
         }
     }
 }
@@ -651,6 +659,7 @@ impl From<StationV0> for Station {
             geo_long: None,
             geo_distance: None,
             has_extended_info: None,
+            local_votes: 0,
         }
     }
 }

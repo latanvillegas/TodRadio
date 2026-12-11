@@ -1,7 +1,6 @@
 use super::AppState;
 use crate::api::data::ResultMessage;
 use crate::db::DbConnection;
-use crate::db::DbConnectionWrite;
 use axum::{
     body::Body,
     extract::{ConnectInfo, Path, State},
@@ -16,8 +15,8 @@ pub async fn endpoint_vote(
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
 ) -> Response<Body> {
-    // the same address as for every other endpoint and as in rouille
-    let remote_ip = super::other::client_ip(&headers, &addr);
+    // the same address as for every other endpoint
+    let remote_ip = super::other::client_ip(&headers, &addr, appstate.config.trusted_proxies);
 
     let station = appstate
         .db_readonly
@@ -25,7 +24,12 @@ pub async fn endpoint_vote(
         .ok()
         .and_then(|mut list| if list.is_empty() { None } else { Some(list.remove(0)) });
 
-    let result = appstate.db_readwrite.vote_for_station(&remote_ip, station);
+    let result = crate::api::voter::vote(
+        &appstate.db_readwrite,
+        remote_ip,
+        station,
+        appstate.config.vote_window.as_secs(),
+    );
 
     match format.as_str() {
         "json" => {

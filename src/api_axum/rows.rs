@@ -1,4 +1,4 @@
-//! The lists that other servers pull (changes, checks, clicks), sent as a
+//! The lists that other servers pull (changes, checks, clicks, local numbers), sent as a
 //! stream like the lists of stations: a thread reads the rows from the
 //! database one by one and writes them into the answer, so a request for
 //! 10000 rows needs as little memory as one for 10.
@@ -10,7 +10,7 @@ use super::AppState;
 use super::other::read_parameters;
 use super::stations::{ChunkWriter, ListSink, stream_response};
 use crate::DbConnection;
-use crate::api::data::{StationCheck, StationClick, StationHistoryCurrent};
+use crate::api::data::{StationCheck, StationClick, StationHistoryCurrent, StationLocal};
 use anyhow::Result;
 use axum::{
     body::Body,
@@ -41,6 +41,12 @@ impl Row for StationCheck {
 impl Row for StationClick {
     fn xml_write<W: Write>(self, xml: &mut xml_writer::XmlWriter<W>) -> std::io::Result<()> {
         StationClick::xml_write_click(xml, self)
+    }
+}
+
+impl Row for StationLocal {
+    fn xml_write<W: Write>(self, xml: &mut xml_writer::XmlWriter<W>) -> std::io::Result<()> {
+        StationLocal::xml_write_local(xml, self)
     }
 }
 
@@ -119,6 +125,8 @@ enum RowList {
     Checks(Option<String>),
     /// `/{format}/clicks[/{stationuuid}]`
     Clicks(Option<String>),
+    /// `/{format}/stations/local`
+    Local,
 }
 
 fn decode(part: &str) -> String {
@@ -134,6 +142,7 @@ fn parse_path(path: &str) -> Option<(String, RowList)> {
     let list = match &parts[2..] {
         ["stations", "changed"] => RowList::Changes(None),
         ["stations", "changed", uuid] => RowList::Changes(Some(decode(uuid))),
+        ["stations", "local"] => RowList::Local,
         ["checks"] => RowList::Checks(None),
         ["checks", uuid] => RowList::Checks(Some(decode(uuid))),
         ["clicks"] => RowList::Clicks(None),
@@ -143,7 +152,8 @@ fn parse_path(path: &str) -> Option<(String, RowList)> {
     Some((format, list))
 }
 
-/// Changes, checks and clicks, with or without the uuid of a station
+/// Changes, checks and clicks, with or without the uuid of a station, and
+/// the numbers this server counted itself
 pub async fn endpoint_rows(State(appstate): State<AppState>, req: Request<Body>) -> Response<Body> {
     let method = req.method().clone();
     if method != Method::GET && method != Method::POST {
@@ -197,6 +207,11 @@ pub async fn endpoint_rows(State(appstate): State<AppState>, req: Request<Body>)
                     Ok(true)
                 })?
             }
+            // always the complete list, `limit` and `offset` do not apply
+            RowList::Local => connection.stream_local_numbers(&mut |item| {
+                writer.item(item)?;
+                Ok(true)
+            })?,
         }
         writer.finish()?;
         Ok(())
@@ -274,12 +289,36 @@ mod tests {
     }
 
     #[test]
+    fn local_numbers_in_all_formats() {
+        let write = |format: &str| {
+            let mut writer = RowWriter::new(format, Buffer(vec![])).unwrap().unwrap();
+            writer.item(StationLocal::new("a".to_string(), 3)).unwrap();
+            writer.item(StationLocal::new("b".to_string(), 1)).unwrap();
+            String::from_utf8(writer.finish().unwrap().0).unwrap()
+        };
+        let json = write("json");
+        assert_eq!(
+            json,
+            r#"[{"stationuuid":"a","local_votes":3},{"stationuuid":"b","local_votes":1}]"#
+        );
+        // what is written can be read by the server that fetches it
+        let list: Vec<StationLocal> = serde_json::from_str(&json).unwrap();
+        assert_eq!(list[1], StationLocal::new("b".to_string(), 1));
+        assert_eq!(write("csv"), "stationuuid,local_votes\na,3\nb,1\n");
+        let xml = write("xml");
+        assert!(xml.contains(r#"<station stationuuid="a" local_votes="3""#), "{}", xml);
+        // a list of stations of an older server is not this list
+        assert!(serde_json::from_str::<Vec<StationLocal>>(r#"[{"stationuuid":"a","votes":3}]"#).is_err());
+    }
+
+    #[test]
     fn path_is_parsed() {
         let kind = |path: &str| {
             parse_path(path).map(|(format, list)| match list {
                 RowList::Changes(station) => (format, "changes", station),
                 RowList::Checks(station) => (format, "checks", station),
                 RowList::Clicks(station) => (format, "clicks", station),
+                RowList::Local => (format, "local", None),
             })
         };
         let some = |f: &str, k: &'static str, s: Option<&str>| {
@@ -290,6 +329,8 @@ mod tests {
         assert_eq!(kind("/csv/clicks/a%20b"), some("csv", "clicks", Some("a b")));
         assert_eq!(kind("/json/stations/changed"), some("json", "changes", None));
         assert_eq!(kind("/json/stations/changed/x"), some("json", "changes", Some("x")));
+        assert_eq!(kind("/json/stations/local"), some("json", "local", None));
+        assert_eq!(kind("/json/stations/local/x"), None);
         assert_eq!(kind("/json/stations/topvote"), None);
         assert_eq!(kind("/json/checks/a/b"), None);
         assert_eq!(kind("/"), None);

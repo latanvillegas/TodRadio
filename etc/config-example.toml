@@ -25,6 +25,17 @@
 #ip-blacklist-message = "You were blacklisted"
 ## IPs that are blacklisted
 #ip-blacklist = ["127.0.0.1","10.0.0.1"]
+## Number of proxies in front of this server that are trusted (reverse
+## proxy, ingress, load balancer that writes the header). The address of a
+## client is used for votes, clicks, the blacklist and the access log. Every
+## proxy appends the address it got the request from to the header
+## X-Forwarded-For, so the address of the client is the entry that the
+## outermost of these proxies wrote: with 1 the last entry, with 2 the one
+## before. Entries further left can be invented by the client and are
+## ignored. 0: no proxy, the header is ignored and the address of the
+## connection is used. Set it to 0 if clients connect to this server
+## directly, otherwise a client can choose its own address.
+#trusted-proxies = 1
 
 ## Cache support
 ## =============
@@ -178,6 +189,22 @@ no-migrations = false
 #cleanup-interval = "1hour"
 ## The same ip cannot do clicks for the same stream in this timespan
 #click-valid-timeout = "1day"
+## A vote counts for this timespan. A client that votes again for the same
+## station within it gets the message that it has voted already, but the
+## vote is renewed and counts for another timespan from then on.
+## Stored per vote: the station, the time and a hash of the address of the
+## client with a salt that only this server has. 0 = votes never expire
+#vote-window = "90days"
+## Votes are not copied between servers. Every server counts its own votes
+## (local_votes of a station) and offers them at /json/stations/local. The
+## number of the other servers is fetched from every pull server at this
+## interval and added: votes = local_votes + the local_votes of the others.
+## All servers of a group must pull from each other, a number is never
+## passed on. 0 = never fetch
+#vote-fetch-interval = "1day"
+## The numbers of a server that could not be fetched again for this
+## timespan are removed. Longer than vote-fetch-interval. 0 = never
+#vote-peer-timeout = "7days"
 ## Broken streams are removed after this timespan, if they have never worked. 0 = disabled
 #broken-stations-never-working-timeout = "3days"
 ## Broken streams are removed after this timespan. 0 = disabled

@@ -15,8 +15,7 @@ use crate::api::data::StationCheckV0;
 use crate::api::data::Status;
 use crate::api::data::StationClick;
 use crate::api::data::StationClickV0;
-use crate::api::data::Station;
-use crate::api::data::StationV0;
+use crate::api::data::StationLocal;
 use crate::db::DbConnection;
 use crate::db::DbConnectionWrite;
 use crate::db::models::StationCheckItemNew;
@@ -62,6 +61,46 @@ pub fn pull_worker<C>(client: &Client, pool: C, mirrors: &Vec<String>, chunk_siz
         }
     }
     Ok(())
+}
+
+/// Fetch the numbers that every other server counted itself and store them
+/// per server (TODO.md, V-3). Votes are not copied between servers: every
+/// server adds its own number and the numbers of the others, see
+/// `update_stations_votes`.
+///
+/// A server that does not answer, or does not know the list yet (older
+/// version), keeps the numbers that were fetched last, until they expire.
+/// Returns the number of servers that answered.
+pub fn fetch_local_numbers<C>(client: &Client, pool: &C, servers: &[String]) -> usize where C: DbConnectionWrite {
+    let mut answered = 0;
+    for server in servers.iter() {
+        match fetch_local_numbers_of_server(client, pool, server) {
+            Ok(count) => {
+                answered += 1;
+                info!("Local numbers of '{}' OK (stations: {})", server, count);
+            },
+            Err(err) => {
+                error!("Error fetching local numbers from '{}': {}", server, err);
+            }
+        }
+    }
+    answered
+}
+
+fn fetch_local_numbers_of_server<C>(client: &Client, pool: &C, server: &str) -> Result<usize> where C: DbConnectionWrite {
+    let path = format!("{}/json/stations/local", server);
+    trace!("{}", path);
+    let list: Vec<StationLocal> = add_default_request_headers(client.get(&path)).send()?.error_for_status()?.json()?;
+    // an entry that can not be a station is left out, the rest is taken
+    let list: Vec<StationLocal> = list.into_iter().filter(|item| {
+        let ok = item.stationuuid.len() == 36 && item.stationuuid.is_ascii();
+        if !ok {
+            warn!("Local numbers of '{}': ignored entry with stationuuid '{}'", server, item.stationuuid.chars().take(50).collect::<String>());
+        }
+        ok
+    }).collect();
+    pool.set_peer_numbers(server, &list)?;
+    Ok(list.len())
 }
 
 fn get_remote_version(client: &Client, server: &str) -> Result<u32> {
@@ -157,26 +196,6 @@ fn pull_clicks(client: &Client, server: &str, api_version: u32, lastid: Option<S
         },
         1 => {
             let list: Vec<StationClick> = result.json()?;
-            Ok(list)
-        },
-        _ => {
-            Err(pull_error::PullError::UnknownApiVersion(api_version))?
-        }
-    }
-}
-
-fn pull_stations(client: &Client, server: &str, api_version: u32) -> Result<Vec<Station>> {
-    let path = format!("{}/json/stations",server);
-    trace!("{}", path);
-    let result = add_default_request_headers(client.get(&path)).send()?;
-    match api_version {
-        0 => {
-            let mut list: Vec<StationV0> = result.json()?;
-            let list_current: Vec<Station> = list.drain(..).map(|x| x.into()).collect();
-            Ok(list_current)
-        },
-        1 => {
-            let list: Vec<Station> = result.json()?;
             Ok(list)
         },
         _ => {
@@ -333,16 +352,6 @@ fn pull_server<C>(client: &Client, connection_new: C, server: &str, chunk_size_c
         connection_new.update_stations_clickcount()?;
     } else {
         trace!("Skipping click sync as it is disabled");
-    }
-
-    {
-        // this section is bad, because it
-        // makes the incremental import before meaningless :(
-        // but we need it to keep votes in sync
-        // we could make votes more like clicks, then we could also
-        // make votes incremental
-        let list_stations = pull_stations(client, server, api_version)?;
-        connection_new.sync_votes(list_stations)?;
     }
 
     info!("Pull from '{}' OK (Added station changes: {}, Added station checks: {}, Added station clicks: {}, Added missing stations: {})", server, station_change_count, station_check_count, station_click_count, station_missing_count);

@@ -212,6 +212,8 @@ docker network rm rbnet
 
 Radiobrowser does not yet support connecting with https to it directly. You have to add a reverse proxy like Apache or Nginx.
 
+The server takes the address of a client from the header `X-Forwarded-For` that the proxy writes. The option `trusted-proxies` says how many proxies are in front of it (default 1, the reverse proxy). If there is a second one, for example a load balancer that writes the header too, set it to 2. If clients connect to the server directly, set it to 0.
+
 #### Apache config
 
 ```bash

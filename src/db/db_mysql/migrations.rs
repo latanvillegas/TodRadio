@@ -593,5 +593,65 @@ r#"ALTER TABLE Station MODIFY COLUMN Subcountry VARCHAR(50) CHARACTER SET utf8mb
 r#"ALTER TABLE StationHistory MODIFY COLUMN Subcountry VARCHAR(250) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL;"#,
 r#"ALTER TABLE StationHistory MODIFY COLUMN Subcountry VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NULL;"#);
 
+    // Votes with a time window (TODO.md, V-1): one row per station and voter.
+    // The voter is a salted hash of the address, the address is not stored.
+    migrations.add_migration("20261211_220000_Create_StationVote",
+r#"CREATE TABLE StationVote (
+    StationUuid CHAR(36) NOT NULL,
+    VoterHash BINARY(32) NOT NULL,
+    VoteTime DATETIME NOT NULL,
+    PRIMARY KEY (StationUuid, VoterHash),
+    KEY IN_StationVote_VoteTime (VoteTime),
+    CONSTRAINT FK_StationVote_Station FOREIGN KEY (StationUuid) REFERENCES Station(StationUuid) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;"#,
+r#"DROP TABLE StationVote;"#);
+
+    // Values that this server made for itself and that must never leave it,
+    // the first one is the salt of the voter hash.
+    migrations.add_migration("20261211_220001_Create_ServerSecret",
+r#"CREATE TABLE ServerSecret (
+    Name VARCHAR(50) NOT NULL,
+    Value VARBINARY(64) NOT NULL,
+    PRIMARY KEY (Name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;"#,
+r#"DROP TABLE ServerSecret;"#);
+
+    migrations.add_migration("20261211_220002_Drop_IPVoteCheck",
+r#"DROP TABLE IPVoteCheck;"#,
+r#"CREATE TABLE IPVoteCheck (
+    CheckID INT NOT NULL AUTO_INCREMENT,
+    IP VARCHAR(50) NOT NULL,
+    StationID INT NOT NULL,
+    VoteTimestamp DATETIME NOT NULL,
+    PRIMARY KEY (CheckID)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;"#);
+
+    // Votes that this server took itself and that still count (TODO.md, V-2)
+    migrations.add_migration("20261211_220003_Add_Station_LocalVotes",
+r#"ALTER TABLE Station ADD COLUMN LocalVotes INT NOT NULL DEFAULT 0;"#,
+r#"ALTER TABLE Station DROP COLUMN LocalVotes;"#);
+
+    // `Votes` gets a new meaning: the number of voters within the window.
+    // The old numbers did only ever grow and are not kept (decided by the
+    // maintainer, 2026-12-11). There is no way back to them.
+    migrations.add_migration("20261211_220004_Reset_Station_Votes",
+r#"UPDATE Station SET Votes=0;"#,
+r#"UPDATE Station SET Votes=Votes WHERE 1=0;"#);
+
+    // The numbers that the other servers counted themselves, as they were
+    // fetched last (TODO.md, V-3). A column per number: the local click
+    // numbers are meant to get theirs here too (CLICKS). No foreign key,
+    // another server can know a station before this one does.
+    migrations.add_migration("20261211_220005_Create_StationPeerNumbers",
+r#"CREATE TABLE StationPeerNumbers (
+    Server VARCHAR(255) NOT NULL,
+    StationUuid CHAR(36) NOT NULL,
+    LocalVotes INT UNSIGNED NOT NULL DEFAULT 0,
+    FetchedAt DATETIME NOT NULL,
+    PRIMARY KEY (Server, StationUuid),
+    KEY IN_StationPeerNumbers_StationUuid (StationUuid)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;"#,
+r#"DROP TABLE StationPeerNumbers;"#);
+
     Ok(migrations)
 }

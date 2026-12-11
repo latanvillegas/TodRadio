@@ -39,7 +39,9 @@ pub async fn access_log(State(state): State<AppState>, req: Request<Body>, next:
     let remote_ip = req
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
-        .map(|ConnectInfo(addr)| super::other::client_ip(h, addr))
+        .map(|ConnectInfo(addr)| {
+            super::other::client_ip(h, addr, state.config.trusted_proxies).to_string()
+        })
         .unwrap_or_else(|| "-".to_string());
 
     let res = next.run(req).await;
