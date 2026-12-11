@@ -131,6 +131,7 @@ scripts/real-stream-test.sh
 | Id | Title | State |
 |---|---|---|
 | ADDFLOOD | About 15,700 stations were added by one automatic source in 29 hours (2026-12-01/02): what to do with them, and limits for `/json/add` | limits decided, what happens with the import is open, not started |
+| CHKSTUCK | A station that can not be written blocks the check of all stations (de1 since 2026-12-04, fi1 next) | found on 2026-12-11, stations are deleted by hand, changes in the code are proposals, not started |
 | ROLLOUT | Release what is implemented: a new server next to the old one, then replace it | plan of the maintainer, problem cases collected, not started |
 | CS | Change source and sync fix | done and tested, not merged |
 | NORM | Normalize stations when they are added | done |
@@ -218,6 +219,12 @@ come after 0.8.0. Before it come only things that need no new code:
 the deletion of the stations that do not work (decided), the quick
 brake in Traefik (ADDFLOOD-3a), and best also the decision about the
 rest of the import, as long as there is one database only.
+
+CHKSTUCK-0 (delete the test stations by hand) is done at once, it
+needs no code. CHKSTUCK-1 (a station is always marked as checked, the
+log of the steps is cut) is small and should be in the next release
+(0.8.1), before the old server is replaced. CHKSTUCK-2 needs a new
+version of `av-stream-info-rust`.
 
 BEARER-1 to BEARER-4 (field, filter, lookup, owner header) need nothing
 else. BEARER-5 (votes) comes after TAGV, it uses the same machinery.
@@ -637,6 +644,222 @@ See above.
   others).
 - Duplicates with the same url. That is solved since November.
 - An alarm. The panel in Grafana is enough for now.
+
+---
+
+## CHKSTUCK: A station that can not be written blocks the check
+
+Found on 2026-12-11 on de1 (0.7.51) and fi1 (0.8.0), from the log of
+the worker and the public API. Under "Decided" is only what the
+maintainer said himself. Everything else is a proposal.
+
+### Problem
+
+- Since 2026-12-04 the check of de1 does nearly nothing: 48,132
+  stations were checked on 12-02, 727 on 12-03, and 57 to 587 per day
+  since then. About 63,000 stations have no check since 12-01/02.
+- The reason are 4 stations with the url
+  `https://httpbin.org/anything/...`. That url answers with the
+  request as JSON. The check reads the JSON as a playlist and follows
+  every line as a new url, which answers with JSON again, down to
+  `max-depth` (5). One check makes some hundred requests and takes
+  about 3 minutes. The log is full of "found self reference in
+  playlist".
+- The log of all these steps is written as one text into
+  `StationCheckStep.Error` (`TEXT`, 64 KB). It is longer, the insert
+  fails with `Data too long for column 'Error'`.
+- `write_station_result` in `src/check/check.rs` writes in this
+  order: the check (`insert_checks`), the steps
+  (`insert_station_check_steps`), the station
+  (`update_station_with_check_data`). The second fails, so the third
+  never runs and `LastLocalCheckTime` stays `NULL`.
+- `dbcheck` takes the stations that were never checked first
+  (`get_unchecked_stations`), and only if there are none the ones
+  that are due (`get_stations_to_check`). So every round is the same
+  4 stations ("4 of 4 stations failed to be written"), about every 3
+  minutes, forever. New stations are still checked, because they are
+  in the same round. Nothing else is.
+- Every round leaves a row in `StationCheckHistory` for each of the 4
+  stations (the first insert works). The other servers pull these.
+- fi1 has the same code. After the fill all its stations counted as
+  never checked, it worked through them at random. When only the 4
+  are left, it stops like de1 (expected for 2026-12-11, about 09:45
+  UTC).
+
+### What was found
+
+- 13 stations with a name that starts with `ARTEX`, added between
+  2026-12-03 and 2026-12-10. 11 point to `httpbin.org`, 2 to
+  `http://127.0.0.1:9/`. The names and urls say what was tested:
+  - `response-headers?...icy-name=...`: can stream headers overwrite
+    the data of a station.
+  - `redirect-to?url=...` and `127.0.0.1`: does the check follow to
+    any address, also inside of the network of the server.
+  - `anything/...LEAKKEY...`, `...CONTENTMARKER`: does the content of
+    an answer show up in the API. `/json/checksteps` is empty for
+    these stations, because the insert fails.
+  - 10 of the 11 have 171 to 216 votes on de1. So the limit of one
+    vote per address was passed. Probably over `X-Forwarded-For`
+    (MISC-1, V-0), not tested.
+- It looks like somebody who tests the check, not like an attack on
+  the service. The stop of the check is a side effect of the bug
+  above.
+- The uuids of the 4 that block: `9921c13a-ee5c-49b3-9f65-e49be5097559`,
+  `68b9cf15-320f-45c2-8871-d59530695289`,
+  `e1266076-5827-4948-ac46-4e0865322233`,
+  `a6bb10f1-9bca-4c0f-b111-a6b00796b92d`.
+
+### Decided
+
+- The 13 stations are deleted by hand on both servers (2026-12-11).
+- The changes in the code get an own work package (this one).
+
+### What exists
+
+- `dbcheck`, `dbcheck_internal`, `flatten_check_result` and
+  `write_station_result` in `src/check/check.rs`. One station that
+  fails does not stop the others of the same round already (0.7.51
+  has this too).
+- `flatten_check_result` makes one step per check, with the whole log
+  of the library joined by line breaks as `error`.
+- The check itself is `av_stream_info_rust::check` (crate
+  `av-stream-info-rust` 0.13.2, by the maintainer). It gets
+  `max-depth` and `retries`. It has no limit for the number of
+  requests of one check and no limit for the number of entries of a
+  playlist. To check in the crate.
+- `get_unchecked_stations` and `get_stations_to_check` in
+  `src/db/db_mysql/mod.rs`, both `ORDER BY RAND()`.
+- `recheck-stations` and `recheck-interval` in the config.
+
+### Proposed details (suggested, confirm when implementing)
+
+**1. A station is always marked as checked**
+
+- `update_station_with_check_data` must run also when the steps can
+  not be written. Order: check, station, then the steps. An error of
+  the steps is logged and counted, nothing more.
+- If the check itself can not be written (`insert_checks` fails), the
+  station still gets `LastLocalCheckTime`, with the result "broken".
+  Otherwise the same loop comes back with another error.
+- Rule behind it: whatever a stream answers, the station leaves the
+  queue for one `recheck-interval`.
+
+**2. The log of the steps has a length**
+
+- Cut `error` before the insert. New option
+  `check-step-log-max-size`, default 16 KB. Cut at a character
+  border and end with a mark (`... (cut)`), so it can be seen.
+- Url of a step: `StationCheckStep.Url` is `TEXT` too, cut the same
+  way.
+- No migration needed.
+
+**3. One check has a limit for requests** (in `av-stream-info-rust`)
+
+- A total number of requests per check, for example 20, as a
+  parameter next to `max_depth`. When it is reached the check ends as
+  broken with the reason in the log. New option `check-max-requests`.
+- A playlist is only followed if it looks like one: the content type
+  or the first bytes (`#EXTM3U`, `[playlist]`, xml of asx / xspf). A
+  JSON answer is not a playlist. This removes the case at the root,
+  the limit of requests stays as the safety net.
+- A limit for the size of an answer that is read as a playlist, if
+  the crate has none.
+
+**4. Never checked stations do not have the right of way alone**
+
+- Today a full queue of never checked stations (after a fill by pull:
+  all of them) keeps the due ones waiting. That is fine. But the
+  round should not depend on one list: take the never checked ones
+  first and fill the rest of the round with due ones.
+- With point 1 this is not needed for the bug. It makes the check
+  more even after a fill.
+
+**5. See it**
+
+- Metrics: `check_write_errors` (counter, label `step`: `check`,
+  `steps`, `station`), `check_duration_seconds` per station
+  (histogram), `checks_done` (counter). An alert in Grafana if
+  `checks_done` stays near 0 for some hours. With these the stop of
+  12-04 would have been seen on the first day. Fits to MET-1 and
+  JOBS.
+- A warning in the log if the same station is in the round for the
+  third time in a row.
+
+**6. Addresses the check does not go to**
+
+- The check follows redirects and playlist entries to any address,
+  also `127.0.0.1` and the addresses of the cluster. What comes back
+  is partly visible in the API (`url_resolved`, `/json/checksteps`,
+  headers that overwrite station data).
+- Proposal: the check refuses loopback, link local and private
+  ranges (IPv4 and IPv6), for the first url and for every further
+  one, after the name is resolved. On by default, option
+  `check-allow-private-addresses` for tests and for servers in a
+  private network.
+- `/json/add` refuses such urls at once (fits to `add-blocked-hosts`
+  of ADDFLOOD-5). `httpbin.org` and similar echo services can go
+  into that list.
+
+### CHKSTUCK-0: Clean up by hand (no code)
+
+- Delete the 13 stations on de1, then on fi1 (the maintainer has the
+  SQL). First de1, so that it writes no new checks that fi1 pulls.
+- Afterwards look at `stations_todo` of fi1 and at the number of
+  checks per day of de1 (`/json/checks`).
+- de1 needs about 1.5 days for one round of all stations. Many
+  stations get their first result after 9 days then: expect more
+  broken stations than usual, and changes by stream headers that
+  waited.
+
+### CHKSTUCK-1: Mark as checked, cut the log
+
+Points 1 and 2. Small, only this repository. Test: a station whose
+steps can not be written (log longer than the limit, and a forced
+error of the insert) is not in the next round.
+
+### CHKSTUCK-2: Limit of requests and playlist detection
+
+Point 3, in `av-stream-info-rust`, then the new version and the
+options here. Test with a local server that answers like
+`httpbin.org/anything` (extend `scripts/test-helper-server.py`): the
+check ends after the limit and takes seconds, not minutes.
+
+### CHKSTUCK-3: Fill the round
+
+Point 4.
+
+### CHKSTUCK-4: Metrics and warning
+
+Point 5, panels in `deployment/grafana-dashboard.json`.
+
+### CHKSTUCK-5: Private addresses
+
+Point 6. Needs the decision below.
+
+### CHKSTUCK-6: Docs
+
+`CHANGELOG.md`, `etc/config-example.toml`, `static/docs.hbs`.
+
+### Open decisions
+
+- CHKSTUCK-1 as 0.8.1 at once, together with the fix of the category
+  lists (proposal), or wait for CHKSTUCK-2?
+- The numbers: 16 KB for the log, 20 requests per check.
+- Shall a JSON answer never be a playlist, or only the limit of
+  requests?
+- Private addresses: refuse them in the check, in `/json/add`, or
+  both? Is there a server that needs them?
+- Who added the stations: look in the logs of the API for
+  `/json/add` with `ARTEX` (address, User-Agent), and write to the
+  sender if there is a contact? It may be a security researcher who
+  would report what he found.
+
+### Not part of it
+
+- Limits for `/json/add` (ADDFLOOD).
+- Votes and the client address (V-0, MISC-1). The votes of the test
+  stations are a reason to do V-0 soon.
+- Which headers of a stream may overwrite station data (PREC).
 
 ---
 
