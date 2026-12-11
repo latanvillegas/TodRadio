@@ -24,7 +24,10 @@ pub trait DbConnectionWrite {
     fn set_pull_server_lastcheckid(&self, server: &str, lastcheckid: &str) -> Result<()>;
     fn set_pull_server_lastclickid(&self, server: &str, lastclickuuid: &str) -> Result<()>;
 
-    fn vote_for_station(&self, ip: &str, station: Option<DbStationItem>) -> Result<String>;
+    /// The salt of the voter hash. Made once and stored in the database.
+    fn get_vote_salt(&self) -> Result<Vec<u8>>;
+    /// `voter` is the hash from `crate::api::voter::voter_hash`. A vote counts for `window_seconds`, 0 = forever.
+    fn vote_for_station(&self, voter: &[u8; 32], station: Option<DbStationItem>, window_seconds: u64) -> Result<String>;
     fn increase_clicks(&self, ip: &str, station: &DbStationItem, seconds: u64) -> Result<bool>;
 
     fn add_station_opt(&self, name: Option<String>, url: Option<String>, homepage: Option<String>, favicon: Option<String>,

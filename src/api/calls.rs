@@ -292,7 +292,7 @@ pub fn do_api_calls<DBRead,DBWrite>(
             "codecs" => Ok((true,encode_extra(connection_readonly.get_1_n("Codec", Some(String::from(parameter)), all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format, "codec")?)),
             "tags" => Ok((true,encode_extra(connection_readonly.get_extra("TagCache", "TagName", Some(String::from(parameter)), all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format, "tag")?)),
             "states" => Ok((true,encode_states(connection_readonly.get_states(None, Some(String::from(parameter)), all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format)?)),
-            "vote" => Ok((false,encode_message(connection_readwrite.vote_for_station(&crate::api::voter::voter_network(remote_ip).to_string(), get_only_first_item(connection_readonly.get_station_by_uuid(parameter)?)), format)?)),
+            "vote" => Ok((false,encode_message(crate::api::voter::vote(connection_readwrite, remote_ip, get_only_first_item(connection_readonly.get_station_by_uuid(parameter)?), config.vote_window.as_secs()), format)?)),
             "url" => Ok((false,encode_station_url(connection_readwrite, get_only_first_item(connection_readonly.get_station_by_uuid(parameter)?), &remote_ip.to_string(), format, config.click_valid_timeout.as_secs(),registry)?)),
             "stations" => {
                 match parameter {

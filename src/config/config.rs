@@ -242,6 +242,10 @@ pub struct ConfigOptions {
     #[arg(long, env = "CLICK_VALID_TIMEOUT", default_value = "1day")]
     pub click_valid_timeout: String,
 
+    /// A vote counts for this timespan. Voting again renews the vote. 0 = votes never expire
+    #[arg(long, env = "VOTE_WINDOW", default_value = "90days")]
+    pub vote_window: String,
+
     /// Broken streams are removed after this timespan, if they have never worked. Disabled by default
     #[arg(long, env = "BROKEN_STATIONS_NEVER_WORKING_TIMEOUT", default_value = "0secs")]
     pub broken_stations_never_working_timeout: String,
@@ -507,6 +511,7 @@ pub struct Config {
     pub cache_max_size: usize,
     pub api_max_parallel_streams: usize,
     pub trusted_proxies: usize,
+    pub vote_window: Duration,
     pub list_files_dir: String,
     pub list_files_interval: Duration,
     pub list_files_formats: String,

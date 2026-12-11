@@ -44,7 +44,12 @@ use super::models::DbStationItemEditor;
 #[derive(Clone)]
 pub struct MysqlConnection {
     pool: mysql::Pool,
+    /// The salt of the voter hash, read from the database once
+    vote_salt: std::sync::Arc<std::sync::OnceLock<Vec<u8>>>,
 }
+
+/// Name of the salt of the voter hash in the table `ServerSecret`
+const SECRET_VOTE_SALT: &str = "vote-salt";
 
 impl MysqlConnection {
     const COLUMNS: &'static str =
@@ -83,7 +88,10 @@ impl MysqlConnection {
     pub fn new(connection_str: &str) -> Result<Self> {
         let opts = Opts::from_url(connection_str)?;
         let pool = mysql::Pool::new(opts)?;
-        Ok(MysqlConnection { pool })
+        Ok(MysqlConnection {
+            pool,
+            vote_salt: Default::default(),
+        })
     }
 
     pub fn migrations_needed(&self) -> Result<bool> {
@@ -657,57 +665,71 @@ impl DbConnectionWrite for MysqlConnection {
         Ok(())
     }
 
-    fn vote_for_station(&self, ip: &str, station: Option<DbStationItem>) -> anyhow::Result<String> {
-        match station {
-            Some(station) => {
-                let mut conn = self.pool.get_conn()?;
-                // delete ipcheck entries after 1 day minutes
-                let query_1_delete = format!(
-                    r#"DELETE FROM IPVoteCheck WHERE TIME_TO_SEC(TIMEDIFF(UTC_TIMESTAMP,VoteTimestamp))>24*60*60"#
-                );
-                conn.exec_drop(query_1_delete, ())?;
+    fn get_vote_salt(&self) -> Result<Vec<u8>> {
+        if let Some(salt) = self.vote_salt.get() {
+            return Ok(salt.clone());
+        }
+        let mut conn = self.pool.get_conn()?;
+        // Two random uuids are 32 bytes with 244 random bits. If another
+        // process was faster, its salt stays and is the one that is read.
+        let mut new_salt: Vec<u8> = Vec::with_capacity(32);
+        new_salt.extend_from_slice(Uuid::new_v4().as_bytes());
+        new_salt.extend_from_slice(Uuid::new_v4().as_bytes());
+        conn.exec_drop(
+            "INSERT IGNORE INTO ServerSecret(Name,Value) VALUES(:name,:value)",
+            params! {"name" => SECRET_VOTE_SALT, "value" => new_salt},
+        )?;
+        let salt: Option<Vec<u8>> = conn.exec_first(
+            "SELECT Value FROM ServerSecret WHERE Name=:name",
+            params! {"name" => SECRET_VOTE_SALT},
+        )?;
+        let salt = salt.ok_or_else(|| DbError::VoteError("could not read the vote salt".to_string()))?;
+        Ok(self.vote_salt.get_or_init(|| salt).clone())
+    }
 
-                // was there a vote from the ip in the last 1 day?
-                let query_2_vote_check =
-                    "SELECT StationID FROM IPVoteCheck WHERE StationID=:id AND IP=:ip";
-                let result_2_vote_check =
-                    conn.exec_iter(query_2_vote_check, params!(ip, "id" => station.id))?;
-                for resultsingle in result_2_vote_check {
-                    if let Ok(_) = resultsingle {
-                        // do not allow vote
-                        return Err(DbError::VoteError(
-                            "you are voting for the same station too often".to_string(),
-                        ))?;
-                    }
-                }
-
-                // add vote entry
-                let query_3_insert_votecheck = "INSERT INTO IPVoteCheck(IP,StationID,VoteTimestamp) VALUES(:ip,:id,UTC_TIMESTAMP())";
-                let result_3_insert_votecheck = conn
-                    .exec_iter(query_3_insert_votecheck, params!(ip,"id" => station.id))?
-                    .affected_rows();
-                if result_3_insert_votecheck == 0 {
-                    return Err(DbError::VoteError(
-                        "could not insert vote check".to_string(),
-                    ))?;
-                }
-
-                // vote for station
-                let query_4_update_votes = "UPDATE Station SET Votes=Votes+1 WHERE StationID=:id";
-                let result_4_update_votes = conn
-                    .exec_iter(query_4_update_votes, params!("id" => station.id))?
-                    .affected_rows();
-                if result_4_update_votes == 1 {
-                    Ok("voted for station successfully".to_string())
-                } else {
-                    return Err(DbError::VoteError(
-                        "could not find station with matching id".to_string(),
-                    ))?;
-                }
+    fn vote_for_station(&self, voter: &[u8; 32], station: Option<DbStationItem>, window_seconds: u64) -> anyhow::Result<String> {
+        let station = match station {
+            Some(station) => station,
+            None => {
+                return Err(DbError::VoteError(
+                    "could not find station with matching id".to_string(),
+                ))?;
             }
-            _ => return Err(DbError::VoteError(
+        };
+        let mut conn = self.pool.get_conn()?;
+
+        // is there a vote of this voter for the station that still counts?
+        let counts: Option<i64> = conn.exec_first(
+            "SELECT (:seconds=0 OR VoteTime>DATE_SUB(UTC_TIMESTAMP(), INTERVAL :seconds SECOND)) FROM StationVote WHERE StationUuid=:stationuuid AND VoterHash=:voter",
+            params! {"seconds" => window_seconds, "stationuuid" => &station.stationuuid, "voter" => &voter[..]},
+        )?;
+
+        // The vote is written in both cases: voting again does not count
+        // again, but it renews the vote, so that it stays for another window.
+        conn.exec_drop(
+            "INSERT INTO StationVote(StationUuid,VoterHash,VoteTime) VALUES(:stationuuid,:voter,UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE VoteTime=UTC_TIMESTAMP()",
+            params! {"stationuuid" => &station.stationuuid, "voter" => &voter[..]},
+        )?;
+
+        if counts == Some(1) {
+            return Err(DbError::VoteError(
+                "you are voting for the same station too often".to_string(),
+            ))?;
+        }
+
+        // a new vote is visible at once
+        let updated = conn
+            .exec_iter(
+                "UPDATE Station SET Votes=IFNULL(Votes,0)+1 WHERE StationUuid=:stationuuid",
+                params! {"stationuuid" => &station.stationuuid},
+            )?
+            .affected_rows();
+        if updated == 1 {
+            Ok("voted for station successfully".to_string())
+        } else {
+            Err(DbError::VoteError(
                 "could not find station with matching id".to_string(),
-            ))?,
+            ))?
         }
     }
 

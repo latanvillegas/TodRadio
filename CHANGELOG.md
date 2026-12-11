@@ -9,7 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 * CONFIG: `trusted-proxies` (`TRUSTED_PROXIES`), the number of proxies in front of the server that write the header `X-Forwarded-For`, default 1. 0 means there is no proxy: the header is ignored and the address of the connection is the client
 
+* CONFIG: `vote-window` (`VOTE_WINDOW`), the time a vote counts, default 90 days. Shown in `/json/config` as `vote_window_seconds`
+* DATABASE: new tables `StationVote` (one row per station and voter) and `ServerSecret` (the salt of the voter hash). The table `IPVoteCheck` is removed. A server of an older version that still runs on the same database during the upgrade can not take votes anymore
+
 ### Changed
+* API: a client has one vote per station. The first vote counts, voting again for the same station within `vote-window` is answered with the same message as before ("you are voting for the same station too often") and renews the vote. Until now every client could add a vote to the same station once in 24 hours
+* API: the address of a voter is not stored anymore, only a hash of it with a salt that is made by the server and stays in its database. Until now the address was stored for 24 hours
 * API: the address of a client (votes, clicks, ip blacklist, access log) is a parsed IP address now. Until now it was the complete text of the header `X-Forwarded-For`, so a client that sent the header itself with an invented value was a new client with every request. Now only the entry that the outermost trusted proxy wrote counts (`trusted-proxies`). An entry that is not an address, or a missing header, gives the address of the connection. An entry of `ip-blacklist` must be an address in the form the server prints it in the access log
 * API: a vote belongs to the IPv4 address or, for IPv6, to the /64 network of the address. A device changes the second half of its IPv6 address by itself, so the full address was a new voter every time
 

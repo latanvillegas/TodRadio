@@ -323,6 +323,7 @@ fn build_config_from_options(options: &config::ConfigOptions) -> Result<Config, 
         cache_max_size: options.cache_max_size,
         api_max_parallel_streams: options.api_max_parallel_streams,
         trusted_proxies: options.trusted_proxies,
+        vote_window: parse_duration(&options.vote_window)?,
         list_files_dir: options.list_files_dir.clone(),
         list_files_interval: parse_duration(&options.list_files_interval)?,
         list_files_formats: options.list_files_formats.clone(),
@@ -430,6 +431,7 @@ fn load_config_from_file(config_file_path: &str, config: &mut Config) -> anyhow:
     update_config_duration(&toml_config, "pause", &mut config.pause)?;
     update_config_duration(&toml_config, "tcp-timeout", &mut config.tcp_timeout)?;
     update_config_duration(&toml_config, "click-valid-timeout", &mut config.click_valid_timeout)?;
+    update_config_duration(&toml_config, "vote-window", &mut config.vote_window)?;
     update_config_duration(&toml_config, "broken-stations-never-working-timeout", &mut config.broken_stations_never_working_timeout)?;
     update_config_duration(&toml_config, "broken-stations-timeout", &mut config.broken_stations_timeout)?;
     update_config_duration(&toml_config, "checks-timeout", &mut config.checks_timeout)?;

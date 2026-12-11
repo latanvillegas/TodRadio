@@ -189,6 +189,12 @@ no-migrations = false
 #cleanup-interval = "1hour"
 ## The same ip cannot do clicks for the same stream in this timespan
 #click-valid-timeout = "1day"
+## A vote counts for this timespan. A client that votes again for the same
+## station within it gets the message that it has voted already, but the
+## vote is renewed and counts for another timespan from then on.
+## Stored per vote: the station, the time and a hash of the address of the
+## client with a salt that only this server has. 0 = votes never expire
+#vote-window = "90days"
 ## Broken streams are removed after this timespan, if they have never worked. 0 = disabled
 #broken-stations-never-working-timeout = "3days"
 ## Broken streams are removed after this timespan. 0 = disabled
