@@ -2117,8 +2117,9 @@ loaded. The first check round writes the wave of A1, as on fi1.
   (`click-valid-timeout`), so de1 sees different addresses.
   **Confirmed by the maintainer (2026-12-11): the access log of de1
   shows different addresses.** B4 is fine for the upgrade of de1.
-- **B4 on fi1 is broken** (log of the maintainer, 2026-12-11): every
-  request has the address `10.42.0.1`, also the probes of the
+- **B4 on fi1 was broken and is fixed** (log of the maintainer,
+  2026-12-11). Before the fix every
+  request had the address `10.42.0.1`, also the probes of the
   kubelet. That is the address of the node in the pod network, so
   Traefik itself does not see the clients and writes this address
   into `X-Forwarded-For`. The backend is not the cause. What it means
@@ -2128,13 +2129,44 @@ loaded. The first check round writes the wave of A1, as on fi1.
   `ip-blacklist` can not block a single client. The clicks pulled
   from de1 are not touched. The setup of fi1 (maintainer,
   2026-12-11): one host, the basic install of k3s with the Traefik
-  that comes with it, no load balancer of Hetzner. Proposal, not
-  tried: set `externalTrafficPolicy: Local` on the Service of Traefik
-  with a `HelmChartConfig` named `traefik` in `kube-system` (a file in
-  `/var/lib/rancher/k3s/server/manifests/`, values
-  `service.spec.externalTrafficPolicy`). `Cluster`, the default, hides
-  the client. Then check the access log of fi1, with a client over
-  IPv4 and one over IPv6. Not a way out: `forwardedHeaders.insecure` in Traefik, then every
+  that comes with it, no load balancer of Hetzner.
+  **Fixed by the maintainer on 2026-12-11, about 18:25 UTC:**
+  `externalTrafficPolicy: Local` on the Service of Traefik, set with
+  a `HelmChartConfig` named `traefik` in `kube-system` (file
+  `/var/lib/rancher/k3s/server/manifests/traefik-config.yaml`,
+  `valuesContent` with `service.spec.externalTrafficPolicy: Local`).
+  `Cluster`, the default, hides the client. Checked in the log of the
+  API after a reboot of fi1: in 5 minutes 6,563 requests with a
+  public IPv4 address, 120 probes of the kubelet with `10.42.0.1`
+  (that stays, they do not pass Traefik) and 91 requests with
+  `10.42.0.125`, all from one client (RadioHubFM).
+  - To know: `10.42.0.125` is the pod `svclb-traefik` of k3s. The
+    setting counts for new connections only. A client that keeps its
+    connections open stays on the way it had when it connected:
+    before the reboot on the old way (`10.42.0.1`), after the reboot
+    some connections went through the `svclb` pod, probably made in
+    the seconds before the direct way was set. They end when the
+    client closes them or when Traefik is restarted. To check: that
+    the address is gone from the log then.
+  - The rows of `StationClick` and `IPVoteCheck` on fi1 from before
+    the fix hold `10.42.0.1`. Clicks lose the address after
+    `click-valid-timeout`, the rows of votes are deleted after a day,
+    so nothing has to be cleaned.
+  - **Found on the way: fi1 does not answer over IPv6.** The name
+    `fi1.api.radio-browser.info` has an IPv6 address in the DNS, the
+    node has this address, but a request over IPv6 from the machine
+    of the maintainer gets no connection (2026-12-11, IPv4 from the
+    same machine works). The cluster is IPv4 only (the Service of
+    Traefik has the family IPv4 only, the `svclb` pod has an IPv4
+    address only), so nothing takes port 443 on the IPv6 address.
+    Not known: whether it ever worked on fi1. Clients that try IPv6
+    first have to fall back to IPv4. Before fi1 goes into the pool
+    (phase 3) either the IPv6 address is taken out of the DNS or
+    IPv6 works. Ways (proposals): remove the AAAA entry of fi1 now.
+    For working IPv6: by the docs of k3s a cluster can be dual-stack
+    only from its first start (to check), so a new install with IPv6
+    ranges, or Traefik on the network of the host. To check: IPv6 on de1.
+  Not a way out: `forwardedHeaders.insecure` in Traefik, then every
   client can send its own `X-Forwarded-For` and the server takes the
   text as it is (`client_ip` in `src/api_axum/other.rs`, see V-0).
 - B5: de1 gets all real clients on the list streams of 0.8.x and
