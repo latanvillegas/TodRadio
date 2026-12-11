@@ -151,7 +151,7 @@ scripts/real-stream-test.sh
 | CS | Change source and sync fix | done and tested, not merged |
 | NORM | Normalize stations when they are added | done |
 | V | Votes with time window | decided, not started |
-| CLICKS | Local click numbers instead of the sync of single clicks | proposal after an idea of the maintainer, not decided, do it together with V |
+| CLICKS | Local click numbers instead of the sync of single clicks | CLICKS-0 (counters per day, `clickcount`, `clicktrend` and a new score from them) decided on 2026-12-11, own release after 0.8.1, not started. The rest is a proposal, do it together with V |
 | FAV | Favourite lists across devices | decided, not started |
 | PREC | Precedence of value sources per field instead of per station | decided, details are proposals, not started |
 | TAGV | Tag votes: tags of stations maintained by users | model decided, details are proposals, not started |
@@ -234,6 +234,9 @@ come after 0.8.0. Before it come only things that need no new code:
 the deletion of the stations that do not work (decided), the quick
 brake in Traefik (ADDFLOOD-3a), and best also the decision about the
 rest of the import, as long as there is one database only.
+
+CLICKS-0 (counters of clicks per day) is the release after 0.8.1 and
+is tried on fi1 first.
 
 HARDEN-0 (the list of columns and ways in) needs no code and can be
 done at any time. HARDEN-1 is CHKSTUCK-1 and -2. HARDEN-4 is done
@@ -1803,6 +1806,9 @@ Everything here is from the public API of both servers.
   - **Decided: `clickcount` follows `clicks-timeout`.** The code
     stays as it is, the number covers the clicks that the server
     keeps. No own window of 24 hours.
+  - Later on the same day decided: with the counters per day
+    (CLICKS-0, own release after 0.8.1) `clickcount` gets an own
+    window of 7 days and does not follow `clicks-timeout` anymore.
   - The docs said "Clicks within the last 24 hours". Changed to
     "clicks within the time the server keeps them" (done, 2026-12-11).
   - To know: when de1 is set to 7 days, every `clickcount` grows to
@@ -2315,10 +2321,85 @@ thinking and no decision:
 - He is not sure that a trend makes sense at all with a very short
   time.
 
-Asked which way to go, he chose: only write it down, no code now. So
-both ways below are proposals. The warning at start (`clicks-timeout`
-shorter than 2 days, 2026-12-11) stays until one of them is built and
-is removed then.
+Asked which way to go, he first chose "only write it down". After way
+2 was explained he decided the points below, one by one (2026-12-11).
+
+### clicktrend: decided (2026-12-11)
+
+1. **Way 2: counters per station and day in an own table.** The numbers
+   are calculated from it and do not depend on how long single clicks
+   are kept. Way 1 (halves) is not built.
+2. **One row per station and UTC day.** No hours.
+3. **The counters are kept by an own config option, default 30 days.**
+4. **Two values:**
+   - clicks: last complete day minus the average of the 6 days
+     before. A number of clicks, an integer.
+   - score: `(a - b) / sqrt(b + 1)`, `a` = last complete day, `b` =
+     the average of the 6 days before. Says how far a change is beyond
+     chance.
+5. **`clicktrend` changes to the new clicks formula, the score is a new
+   field** with its own `order`. It is a change of an existing field,
+   decided by the maintainer. It goes into `CHANGELOG.md` and
+   `static/docs.hbs`.
+6. **With less than 7 days of counters the average is taken from the
+   days that exist.** One older day: day against day. No older day:
+   0. Always a value, coarser with a short history.
+7. **`clickcount` comes from the counters too, with an own window**: the
+   sum of the last N days, N as a config option, default 7. It
+   includes the running day. This replaces the decision of the same
+   day that `clickcount` follows `clicks-timeout`, from the release on
+   that has the counters. Until then that decision holds.
+8. **Pulled clicks count into the day of their time, like local
+   ones**, for now. Whether single clicks are synced at all stays a
+   question of this package (not final).
+9. **Own release after 0.8.1** (0.8.2 or 0.9.0), tried on fi1 first.
+   0.8.1 goes out before with the fixes.
+
+### CLICKS-0: Counters per day, `clickcount` and `clicktrend` from them
+
+The first step of this package. Decided above, the details here are
+proposals to confirm when implementing. Not started.
+
+- Table, for example `StationClickDay (StationUuid CHAR(36), Day DATE,
+  Clicks INT UNSIGNED, PRIMARY KEY (StationUuid, Day))`, with
+  `ON DELETE CASCADE` to `Station` like `StationClick`. One migration
+  per statement (ground rules).
+- Write: `increase_clicks` and `insert_clicks` (pull) add 1 to the row
+  of the station and the day of `ClickTimestamp` (`INSERT .. ON
+  DUPLICATE KEY UPDATE`), in the same transaction as the click.
+- First start: fill the table once from `StationClick`, so that a
+  server has as many days as it has single clicks.
+- Options (names are proposals): `click-counters-timeout` (default
+  "30days", the cleanup deletes older rows), `clickcount-days`
+  (default 7). Both in `/json/config`.
+- `update_stations_clickcount` reads the counters instead of
+  `StationClick`. `ClickTimestamp` of the station stays as it is.
+- "The days that exist" (point 6), proposal: the older days are the up
+  to 6 days before the last complete day, but not before the oldest
+  day in the table and not before the day the station was added. A
+  day in that range without a row is a day with 0 clicks.
+- The score has decimals. Proposal: a new column `ClickScore` as
+  `FLOAT`, the field `clickscore` in the API with 2 decimals, and
+  `order=clickscore`.
+- `clicktrend` changes once a day (complete days). `clickcount` moves
+  during the day, because it includes the running day.
+- With this the warning at start (`clicks-timeout` shorter than 2
+  days) is removed, and `clicks-timeout` is only the time single
+  clicks are kept. A small server can set it to 1 day (the minimum is
+  `click-valid-timeout`, the rule of one click per address and day
+  needs the rows that long).
+- Docs: the texts of `clickcount` and `clicktrend` in
+  `static/docs.hbs` change again, `clickscore` is new.
+- Test: unit tests for the formula with a short and a full history, a
+  script with a real database that writes clicks with times over 8
+  days and compares the three numbers, and the pull between two
+  servers (`scripts/sync-test-two-servers.sh`).
+- Open: the new field and options need names. Whether a station
+  younger than some days gets no score (pushing, see below).
+
+### clicktrend: what was looked at
+
+The two ways and the formulas, as they were before the decisions.
 
 **Way 1: halves of the kept time**
 
@@ -2433,18 +2514,14 @@ What is lost:
   often it is called from outside (label `url`, see MET-0). If yes, what
   for.
 - **One interval for votes and clicks, or two?**
-- **Window of `clickcount`**: decided on 2026-12-11 for the code of
-  today: it follows `clicks-timeout`. Open only for the local numbers
-  of this package: keep that, or make it 24 hours? With local numbers the window must
-  be the same on all servers, otherwise the sum mixes windows. Proposal:
-  export the counters per 24 hours and let `clickcount` be the last 24
-  hours, as the docs say.
-- **`clicktrend`, which way**: halves of the kept time (way 1), own
-  counters per day (way 2), or first 1 and later 2? See "clicktrend:
-  what the maintainer wants".
-- **`clicktrend`, which formula**, and below 2 days: plain difference
-  or scaled by the traffic of all stations or of the country?
-- **Change `clicktrend` or add a new field** next to it?
+- **Window of `clickcount`**: decided (2026-12-11): the sum of the
+  counters of the last N days, default 7, see "clicktrend: decided".
+  For the exchange between servers the window must be the same on all
+  of them, otherwise the sum mixes windows. With counters per day that
+  can be exchanged per day, so each server sums its own window.
+- **Pulled clicks and the counters**: they count like local ones for
+  now (decided, not final). Final with the question of this package
+  whether single clicks are synced at all.
 - **Transition** with servers of the old and the new version side by
   side: an old server keeps pulling single clicks, a new one only offers
   its local ones. As long as only the maintainer runs servers they can be
