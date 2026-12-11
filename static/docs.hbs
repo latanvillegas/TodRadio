@@ -294,13 +294,14 @@
               <tr>
                 <td>clickcount</td>
                 <td>number, integer</td>
-                <td>Clicks within the last 24 hours</td>
+                <td>Clicks within the time the server keeps them (<code>clicks_timeout_seconds</code> of the server
+                  config). The same listener is counted for the same station once a day.</td>
               </tr>
               <tr>
                 <td>clicktrend</td>
                 <td>number, integer</td>
-                <td>The difference of the clickcounts within the last 2 days. Posivite values mean an increase, negative
-                  a decrease of clicks.</td>
+                <td>Clicks of the last 24 hours minus the clicks of the 24 hours before. Positive values mean an
+                  increase, negative a decrease of clicks.</td>
               </tr>
               <tr>
                 <td>ssl_error</td>

@@ -185,6 +185,7 @@ no-migrations = false
 ## Checks are removed after this timespan. 0 = disabled
 #checks-timeout = "5days"
 ## Checks are removed after this timespan. 0 = disabled
+## Not less than 2 days, clicktrend needs the clicks of the last 48 hours
 #clicks-timeout = "5days"
 ## Unused streaming servers are removed after this timespan. 0 = disabled
 #unused-streaming-server-timeout = "1day"

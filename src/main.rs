@@ -332,6 +332,16 @@ fn mainloop() -> Result<()> {
     logger::setup_logger(config.log_level, &config.log_dir, config.log_json)
         .map_err(|e| MainError::LoggerInitError(e.to_string()))?;
     info!("Config: {:#?}", config);
+    // clicktrend compares the clicks of the last 24 hours with the 24 hours before
+    if config.delete
+        && config.clicks_timeout.as_secs() > 0
+        && config.clicks_timeout.as_secs() < 2 * 24 * 3600
+    {
+        warn!(
+            "clicks-timeout is shorter than 2 days ({} seconds). clicktrend needs the clicks of 2 days, with less it only counts the clicks of the last 24 hours and is never negative",
+            config.clicks_timeout.as_secs()
+        );
+    }
     config::load_all_extra_configs(&config)?;
 
     let config2 = config.clone();

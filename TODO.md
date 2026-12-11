@@ -1798,13 +1798,13 @@ Everything here is from the public API of both servers.
   on fi1, 1 day on de1. **Decided: 7 days is what the maintainer
   wants, on all servers.** He needs several days of clicks for the
   click trend. de1 gets the setting after its upgrade. Until then the
-  two servers show different numbers.
+  two servers show different numbers. And until then `clicktrend` of
+  de1 is the same as its `clickcount`, see CLICKS.
   - **Decided: `clickcount` follows `clicks-timeout`.** The code
     stays as it is, the number covers the clicks that the server
     keeps. No own window of 24 hours.
-  - To do with the docs (DOC): `static/docs.hbs` says "Clicks within
-    the last 24 hours". Change it to "clicks within the time the
-    server keeps them (`clicks_timeout_seconds` in `/json/config`)".
+  - The docs said "Clicks within the last 24 hours". Changed to
+    "clicks within the time the server keeps them" (done, 2026-12-11).
   - To know: when de1 is set to 7 days, every `clickcount` grows to
     about 7 times within a week. Clients that sort by it see the
     same order, clients that show the number see a jump.
@@ -2262,10 +2262,44 @@ that from all others and adds the numbers up.
 - About 260000 clicks per day (see MEM). Today there is one server, the
   sync has nothing to do.
 
-**The docs and the code disagree about `clickcount`**: `static/docs.hbs`
-says "Clicks within the last 24 hours", the code counts all stored clicks,
-which is the window `clicks-timeout` (5 days by default). What production
-has set is not known here.
+**The docs and the code disagreed about `clickcount`**: `static/docs.hbs`
+said "Clicks within the last 24 hours", the code counts all stored clicks,
+which is the window `clicks-timeout` (5 days by default). Decided on
+2026-12-11: the code stays, the docs are changed (done). de1 has 1 day,
+fi1 7 days, de1 gets 7 days after its upgrade.
+
+**`clicktrend` on de1 is not a trend** (found on 2026-12-11, public API
+of both servers, about 09:10 UTC). de1 keeps clicks for 1 day, so the
+"24 hours before" are always empty:
+
+| | de1 (clicks kept 1 day) | fi1 (7 days) |
+|---|---|---|
+| stations with clicks | 39,312 | 48,389 |
+| `clicktrend` equal to `clickcount` | 39,301 | 12,132 |
+| negative `clicktrend` | 0 | 14,943 |
+
+- `order=clicktrend` is the same list as `order=clickcount` on de1.
+- `clicks-timeout` must be 2 days or more. 7 days on de1 repair it.
+  The server warns at start now if it is less (done, 2026-12-11).
+- fi1 was filled by pull on 2026-12-10 and only got the one day of
+  clicks that de1 keeps. Its trend is right from 2026-12-12 on. The
+  same will happen to every server that is filled by pull.
+
+**Weaknesses of the formula** (opinion of 2026-12-11, for the talk
+about another formula, nothing decided):
+
+- It is an absolute difference, so it ranks size and not change. The
+  top 4 by trend on fi1 are 4 of the biggest stations by count. From 5
+  to 50 clicks is far below from 5,000 to 5,100.
+- Most values are noise: 29,584 of 41,592 values that are not 0 on fi1
+  are 1 or 2 (plus or minus).
+- Day against day has the week in it: Saturday against Friday is a
+  trend for all stations at once.
+- It is easier to push than `clickcount`: a new station needs no
+  history, 200 clicks from 200 addresses put it near the top. And the
+  address of the client can be forged (MISC-1, V-0).
+- A new formula changes what an existing field means. Needs a
+  decision, maybe a new field next to the old one.
 
 ### Assessment
 
