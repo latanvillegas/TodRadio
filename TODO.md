@@ -2165,7 +2165,10 @@ loaded. The first check round writes the wave of A1, as on fi1.
     IPv6 works. Ways (proposals): remove the AAAA entry of fi1 now.
     For working IPv6: by the docs of k3s a cluster can be dual-stack
     only from its first start (to check), so a new install with IPv6
-    ranges, or Traefik on the network of the host. To check: IPv6 on de1.
+    ranges, or Traefik on the network of the host. de1 is fine
+    (maintainer, 2026-12-11): a load balancer of Hetzner with an IPv6
+    address is in front of it, and its log shows IPv6 addresses of
+    clients.
   Not a way out: `forwardedHeaders.insecure` in Traefik, then every
   client can send its own `X-Forwarded-For` and the server takes the
   text as it is (`client_ip` in `src/api_axum/other.rs`, see V-0).
