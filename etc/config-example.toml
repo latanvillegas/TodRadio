@@ -115,6 +115,9 @@ no-migrations = false
 #tcp-timeout = "10secs"
 ## Recursive depth for real stream link resolution
 #max-depth = 5
+## Max size in bytes of the log (and the url) of a check step, a longer one is cut.
+## Never more than 65535, the size of the database column
+#check-step-log-max-size = 16384
 ## Retries for each station check until marked as broken
 #retries = 5
 ## Hostname for the check-entries in the database, defaults to the local hostname

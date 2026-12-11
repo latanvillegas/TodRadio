@@ -169,6 +169,7 @@ pub fn dbcheck<C>(
     favicon_size_optimum: usize,
     recheck_stations: bool,
     recheck_interval_hours: u64,
+    step_log_max_size: usize,
 ) -> Result<usize>
 where
     C: DbConnection + DbConnectionWrite,
@@ -316,23 +317,28 @@ where
     // does not prevent the others from being written
     let mut inserted_all: Vec<StationCheckItemNew> = vec![];
     let mut failed: usize = 0;
-    for result in results {
-        let stationuuid = result.station.new.stationuuid.clone();
-        match write_station_result(&mut conn, result) {
-            Ok(mut inserted) => inserted_all.append(&mut inserted),
-            Err(err) => {
-                failed += 1;
-                error!(
-                    "dbcheck: failed to write check result for station {}: {:#}",
-                    stationuuid, err
-                );
-            }
+    let mut not_marked: usize = 0;
+    for mut result in results {
+        cut_steps(&mut result.steps, step_log_max_size);
+        let mut outcome = write_station_result(&mut conn, result);
+        inserted_all.append(&mut outcome.inserted);
+        if outcome.errors > 0 {
+            failed += 1;
+        }
+        if !outcome.marked {
+            not_marked += 1;
         }
     }
     if failed > 0 {
         warn!(
-            "dbcheck: {} of {} stations failed to be written",
+            "dbcheck: {} of {} stations had errors while their check result was written",
             failed, checked_count
+        );
+    }
+    if not_marked > 0 {
+        error!(
+            "dbcheck: {} of {} stations could not be marked as checked, they are in the next round again",
+            not_marked, checked_count
         );
     }
 
@@ -364,18 +370,432 @@ where
     Ok(checked_count)
 }
 
-/// Write the result of a single station check to the database.
-/// Returns the checks that were actually inserted.
-fn write_station_result<C>(conn: &mut C, result: StationOldNew) -> Result<Vec<StationCheckItemNew>>
+/// Mark at the end of a text that was cut by `cut_text`
+const CUT_MARK: &str = "... (cut)";
+/// Size of the columns `Url` and `Error` of `StationCheckStep` (TEXT) in bytes
+const STEP_TEXT_COLUMN_MAX: usize = 65535;
+
+/// Cut a text to a maximum of `max_bytes` bytes, at a character border.
+/// A text that was cut ends with `CUT_MARK`. Returns true if it was cut.
+fn cut_text(text: &mut String, max_bytes: usize) -> bool {
+    if text.len() <= max_bytes {
+        return false;
+    }
+    let mut end = max_bytes.saturating_sub(CUT_MARK.len());
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    text.truncate(end);
+    text.push_str(CUT_MARK);
+    // only if the limit is shorter than the mark, the mark is ascii
+    text.truncate(max_bytes);
+    true
+}
+
+/// Cut url and log of check steps, so that they always fit into the database.
+/// The log of a check comes from the answers of foreign servers and can have any length.
+fn cut_steps(steps: &mut [StationCheckStepItemNew], max_bytes: usize) {
+    let max_bytes = max_bytes.min(STEP_TEXT_COLUMN_MAX);
+    for step in steps.iter_mut() {
+        let cut_url = cut_text(&mut step.url, max_bytes);
+        let cut_log = match step.error.as_mut() {
+            Some(log) => cut_text(log, max_bytes),
+            None => false,
+        };
+        if cut_url || cut_log {
+            debug!(
+                "dbcheck: check step of station {} was cut to {} bytes",
+                step.stationuuid, max_bytes
+            );
+        }
+    }
+}
+
+/// The writes of one check result.
+/// An own trait, so that order and error handling of `write_station_result`
+/// can be tested without a database.
+trait CheckResultWriter {
+    fn write_station(&mut self, station: &DbStationItem, reason: &str) -> Result<()>;
+    /// Returns the checks that were actually inserted
+    fn write_check(&mut self, check: StationCheckItemNew) -> Result<Vec<StationCheckItemNew>>;
+    /// Update the station with the data of the checks and mark it as locally checked
+    fn write_station_check_data(&mut self, checks: &Vec<StationCheckItemNew>) -> Result<()>;
+    fn write_steps(&mut self, steps: &[StationCheckStepItemNew]) -> Result<()>;
+}
+
+impl<C> CheckResultWriter for C
 where
     C: DbConnection + DbConnectionWrite,
 {
-    if result.station.changed() {
-        debug!("changed {}", result.station.new.stationuuid);
-        conn.update_station_auto(&result.station.new, &sources_to_string(&result.sources))?;
+    fn write_station(&mut self, station: &DbStationItem, reason: &str) -> Result<()> {
+        self.update_station_auto(station, reason)
     }
-    let (_x, _y, inserted) = conn.insert_checks(vec![result.check])?;
-    conn.insert_station_check_steps(&result.steps)?;
-    conn.update_station_with_check_data(&inserted, true)?;
-    Ok(inserted)
+    fn write_check(&mut self, check: StationCheckItemNew) -> Result<Vec<StationCheckItemNew>> {
+        let (_existing, _no_station, inserted) = self.insert_checks(vec![check])?;
+        Ok(inserted)
+    }
+    fn write_station_check_data(&mut self, checks: &Vec<StationCheckItemNew>) -> Result<()> {
+        self.update_station_with_check_data(checks, true)
+    }
+    fn write_steps(&mut self, steps: &[StationCheckStepItemNew]) -> Result<()> {
+        self.insert_station_check_steps(steps)
+    }
+}
+
+struct WriteOutcome {
+    /// The checks that were actually inserted
+    inserted: Vec<StationCheckItemNew>,
+    /// Number of writes that failed
+    errors: usize,
+    /// The station was marked as locally checked, or it does not exist anymore.
+    /// If false it is in the next round again.
+    marked: bool,
+}
+
+/// Write the result of a single station check to the database.
+///
+/// Whatever a stream did answer and whichever write fails: the station is
+/// marked as checked, so that it leaves the queue of stations to check.
+/// A station that stays in the queue is checked again in every round and can
+/// block the check of all other stations.
+///
+/// Order: station, check, check data of the station (the mark), steps.
+/// - A check that can not be written is replaced by a check with the result "broken".
+/// - Check data that can not be written is replaced by the data of a broken check.
+/// - The steps are only a log. An error there is logged, nothing more.
+fn write_station_result<W>(conn: &mut W, result: StationOldNew) -> WriteOutcome
+where
+    W: CheckResultWriter,
+{
+    let stationuuid = result.station.new.stationuuid.clone();
+    let mut errors: usize = 0;
+
+    if result.station.changed() {
+        debug!("changed {}", stationuuid);
+        if let Err(err) =
+            conn.write_station(&result.station.new, &sources_to_string(&result.sources))
+        {
+            errors += 1;
+            error!(
+                "dbcheck: failed to write changes of station {}: {:#}",
+                stationuuid, err
+            );
+        }
+    }
+
+    let broken = StationCheckItemNew::broken(
+        stationuuid.clone(),
+        result
+            .check
+            .checkuuid
+            .clone()
+            .unwrap_or_else(|| Uuid::new_v4().as_hyphenated().to_string()),
+        result.check.source.clone(),
+        result.check.timing_ms,
+    );
+
+    // None: no check could be written at all
+    let inserted: Option<Vec<StationCheckItemNew>> = match conn.write_check(result.check) {
+        Ok(inserted) => Some(inserted),
+        Err(err) => {
+            errors += 1;
+            error!(
+                "dbcheck: failed to write check of station {}, it is written as broken: {:#}",
+                stationuuid, err
+            );
+            match conn.write_check(broken.clone()) {
+                Ok(inserted) => Some(inserted),
+                Err(err) => {
+                    errors += 1;
+                    error!(
+                        "dbcheck: failed to write broken check of station {}: {:#}",
+                        stationuuid, err
+                    );
+                    None
+                }
+            }
+        }
+    };
+
+    // an empty list means that the station does not exist anymore
+    let fallback = vec![broken];
+    let check_data = inserted.as_ref().unwrap_or(&fallback);
+    let marked = match conn.write_station_check_data(check_data) {
+        Ok(_) => true,
+        Err(err) => {
+            errors += 1;
+            error!(
+                "dbcheck: failed to write check data of station {}: {:#}",
+                stationuuid, err
+            );
+            if check_data.is_empty() {
+                false
+            } else {
+                match conn.write_station_check_data(&fallback) {
+                    Ok(_) => true,
+                    Err(err) => {
+                        errors += 1;
+                        error!(
+                            "dbcheck: failed to mark station {} as checked: {:#}",
+                            stationuuid, err
+                        );
+                        false
+                    }
+                }
+            }
+        }
+    };
+
+    let inserted = inserted.unwrap_or_default();
+    // steps belong to a check, without a check they can not be written
+    if !inserted.is_empty() {
+        if let Err(err) = conn.write_steps(&result.steps) {
+            errors += 1;
+            error!(
+                "dbcheck: failed to write check steps of station {}: {:#}",
+                stationuuid, err
+            );
+        }
+    }
+
+    WriteOutcome {
+        inserted,
+        errors,
+        marked,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Default)]
+    struct MockWriter {
+        calls: Vec<String>,
+        fail_station: bool,
+        /// fail the check if it is not a broken one
+        fail_working_check: bool,
+        fail_every_check: bool,
+        /// fail the check data if it is not from a broken check
+        fail_working_check_data: bool,
+        fail_every_check_data: bool,
+        fail_steps: bool,
+        station_missing: bool,
+    }
+
+    impl CheckResultWriter for MockWriter {
+        fn write_station(&mut self, _station: &DbStationItem, _reason: &str) -> Result<()> {
+            self.calls.push("station".to_string());
+            if self.fail_station {
+                anyhow::bail!("station");
+            }
+            Ok(())
+        }
+        fn write_check(&mut self, check: StationCheckItemNew) -> Result<Vec<StationCheckItemNew>> {
+            self.calls
+                .push(format!("check({})", if check.check_ok { "ok" } else { "broken" }));
+            if self.fail_every_check || (self.fail_working_check && check.check_ok) {
+                anyhow::bail!("check");
+            }
+            if self.station_missing {
+                return Ok(vec![]);
+            }
+            Ok(vec![check])
+        }
+        fn write_station_check_data(&mut self, checks: &Vec<StationCheckItemNew>) -> Result<()> {
+            let kind: Vec<&str> = checks
+                .iter()
+                .map(|c| if c.check_ok { "ok" } else { "broken" })
+                .collect();
+            self.calls.push(format!("data({})", kind.join(",")));
+            if self.fail_every_check_data
+                || (self.fail_working_check_data && checks.iter().any(|c| c.check_ok))
+            {
+                anyhow::bail!("data");
+            }
+            Ok(())
+        }
+        fn write_steps(&mut self, steps: &[StationCheckStepItemNew]) -> Result<()> {
+            self.calls.push(format!("steps({})", steps.len()));
+            if self.fail_steps {
+                anyhow::bail!("Data too long for column 'Error' at row 1");
+            }
+            Ok(())
+        }
+    }
+
+    fn result_working() -> StationOldNew {
+        let station = DbStationItem {
+            stationuuid: "s1".to_string(),
+            ..Default::default()
+        };
+        let mut check =
+            StationCheckItemNew::broken("s1".to_string(), "c1".to_string(), "test".to_string(), 5);
+        check.check_ok = true;
+        StationOldNew {
+            station: DiffCalc::new(station),
+            check,
+            steps: vec![StationCheckStepItemNew {
+                stepuuid: "st1".to_string(),
+                parent_stepuuid: None,
+                checkuuid: "c1".to_string(),
+                stationuuid: "s1".to_string(),
+                url: "http://example.com/".to_string(),
+                urltype: None,
+                error: Some("log".to_string()),
+            }],
+            sources: vec![],
+            favicon_pinned: false,
+        }
+    }
+
+    #[test]
+    fn write_all_ok() {
+        let mut w = MockWriter::default();
+        let outcome = write_station_result(&mut w, result_working());
+        assert_eq!(w.calls, vec!["check(ok)", "data(ok)", "steps(1)"]);
+        assert_eq!(outcome.errors, 0);
+        assert!(outcome.marked);
+        assert_eq!(outcome.inserted.len(), 1);
+    }
+
+    /// The case of 2026-12-04: the steps can not be written.
+    /// The station must be marked as checked before that.
+    #[test]
+    fn write_steps_fail_station_is_marked() {
+        let mut w = MockWriter {
+            fail_steps: true,
+            ..Default::default()
+        };
+        let outcome = write_station_result(&mut w, result_working());
+        assert_eq!(w.calls, vec!["check(ok)", "data(ok)", "steps(1)"]);
+        assert_eq!(outcome.errors, 1);
+        assert!(outcome.marked);
+        assert_eq!(outcome.inserted.len(), 1);
+    }
+
+    #[test]
+    fn write_check_fails_broken_is_written() {
+        let mut w = MockWriter {
+            fail_working_check: true,
+            ..Default::default()
+        };
+        let outcome = write_station_result(&mut w, result_working());
+        assert_eq!(
+            w.calls,
+            vec!["check(ok)", "check(broken)", "data(broken)", "steps(1)"]
+        );
+        assert_eq!(outcome.errors, 1);
+        assert!(outcome.marked);
+        assert!(!outcome.inserted[0].check_ok);
+        assert_eq!(outcome.inserted[0].checkuuid.as_deref(), Some("c1"));
+    }
+
+    #[test]
+    fn write_no_check_possible_station_is_marked() {
+        let mut w = MockWriter {
+            fail_every_check: true,
+            ..Default::default()
+        };
+        let outcome = write_station_result(&mut w, result_working());
+        assert_eq!(w.calls, vec!["check(ok)", "check(broken)", "data(broken)"]);
+        assert_eq!(outcome.errors, 2);
+        assert!(outcome.marked);
+        assert!(outcome.inserted.is_empty());
+    }
+
+    #[test]
+    fn write_check_data_fails_station_is_marked_with_broken() {
+        let mut w = MockWriter {
+            fail_working_check_data: true,
+            ..Default::default()
+        };
+        let outcome = write_station_result(&mut w, result_working());
+        assert_eq!(
+            w.calls,
+            vec!["check(ok)", "data(ok)", "data(broken)", "steps(1)"]
+        );
+        assert_eq!(outcome.errors, 1);
+        assert!(outcome.marked);
+    }
+
+    #[test]
+    fn write_nothing_possible_is_reported() {
+        let mut w = MockWriter {
+            fail_every_check: true,
+            fail_every_check_data: true,
+            ..Default::default()
+        };
+        let outcome = write_station_result(&mut w, result_working());
+        assert!(!outcome.marked);
+        assert!(outcome.errors >= 3);
+    }
+
+    #[test]
+    fn write_station_change_fails_check_is_written() {
+        let mut w = MockWriter {
+            fail_station: true,
+            ..Default::default()
+        };
+        let mut result = result_working();
+        result.station.new.name = "changed".to_string();
+        let outcome = write_station_result(&mut w, result);
+        assert_eq!(w.calls, vec!["station", "check(ok)", "data(ok)", "steps(1)"]);
+        assert_eq!(outcome.errors, 1);
+        assert!(outcome.marked);
+    }
+
+    #[test]
+    fn write_station_deleted_meanwhile() {
+        let mut w = MockWriter {
+            station_missing: true,
+            ..Default::default()
+        };
+        let outcome = write_station_result(&mut w, result_working());
+        assert_eq!(w.calls, vec!["check(ok)", "data()"]);
+        assert_eq!(outcome.errors, 0);
+        assert!(outcome.marked);
+    }
+
+    #[test]
+    fn cut_text_short_is_unchanged() {
+        let mut s = "abc".to_string();
+        assert!(!cut_text(&mut s, 3));
+        assert_eq!(s, "abc");
+    }
+
+    #[test]
+    fn cut_text_long_ends_with_mark() {
+        let mut s = "x".repeat(100_000);
+        assert!(cut_text(&mut s, 16384));
+        assert_eq!(s.len(), 16384);
+        assert!(s.ends_with(CUT_MARK));
+    }
+
+    #[test]
+    fn cut_text_at_character_border() {
+        // 3 bytes per character
+        let mut s = "€".repeat(100);
+        assert!(cut_text(&mut s, 50));
+        assert!(s.len() <= 50);
+        assert!(s.ends_with(CUT_MARK));
+        assert_eq!(s.trim_end_matches(CUT_MARK).chars().filter(|c| *c == '€').count(), 13);
+    }
+
+    #[test]
+    fn cut_text_limit_shorter_than_mark() {
+        let mut s = "abcdefghijklmnop".to_string();
+        assert!(cut_text(&mut s, 4));
+        assert_eq!(s.len(), 4);
+    }
+
+    #[test]
+    fn cut_steps_never_longer_than_the_column() {
+        let mut result = result_working();
+        result.steps[0].error = Some("y".repeat(200_000));
+        result.steps[0].url = "u".repeat(200_000);
+        cut_steps(&mut result.steps, 1_000_000);
+        assert_eq!(result.steps[0].error.as_ref().unwrap().len(), STEP_TEXT_COLUMN_MAX);
+        assert_eq!(result.steps[0].url.len(), STEP_TEXT_COLUMN_MAX);
+    }
 }

@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * API: field `replace_tables_hash` in config
 * WORKER: warning if an entry of the static update list is ignored because the owner sets stream headers
 * WORKER: warning if a favicon set by stream headers or static update list can not be loaded
+* CONFIG: `check-step-log-max-size` (`CHECK_STEP_LOG_MAX_SIZE`), max size in bytes of the log and the url of a check step, default 16384. A longer one is cut and ends with `... (cut)`. Never more than 65535, the size of the column
 
 ### Removed
 * API: parameters as `multipart/form-data` are not supported anymore (status 415). Use a query string, `application/x-www-form-urlencoded` or `application/json`
@@ -62,6 +63,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * DB: sources in station history renamed: INITIAL -> new, AUTO -> auto, PULL -> pull
 
 ### Fixed
+* WORKER: a station whose check result could not be written completely was never marked as checked. It was checked again in every round and did block the check of all other stations. This happened with streams that answer with a very long text, for example the request as JSON: the log of the check was longer than the column of the check steps. Now a station is always marked as checked: the check steps are written last and an error there is only logged, a check that can not be written is written as broken
+* WORKER: the log of a check step is cut to `check-step-log-max-size` before it is written
 * API (axum): the lists of countries, country codes, languages, tags, states and codecs use `api-default-limit` and `api-max-limit` again. Without the parameter `limit` they returned 100 rows only, the old web server returned up to `api-default-limit` rows (all 235 countries with the default of 1000)
 * SYNC: if several changes of one station were pulled at once, only the last one was written to the history of the pulling server
 * DOCS: default of the parameter `limit` is 1000, not 100000

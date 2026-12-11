@@ -145,7 +145,7 @@ scripts/real-stream-test.sh
 | Id | Title | State |
 |---|---|---|
 | ADDFLOOD | About 15,700 stations were added by one automatic source in 29 hours (2026-12-01/02): what to do with them, and limits for `/json/add` | limits decided, what happens with the import is open, not started |
-| CHKSTUCK | A station that can not be written blocks the check of all stations (de1 since 2026-12-04, fi1 next) | found on 2026-12-11, the stations are deleted on both servers and the check runs again (CHKSTUCK-0), decided (2026-12-11), CHKSTUCK-1 goes into 0.8.1, not started |
+| CHKSTUCK | A station that can not be written blocks the check of all stations (de1 since 2026-12-04, fi1 next) | found on 2026-12-11, the stations are deleted on both servers and the check runs again (CHKSTUCK-0), decided (2026-12-11), CHKSTUCK-1 is done on master for 0.8.1 (not released), the rest is not started |
 | HARDEN | Data from outside is checked before it goes into the database, and one bad item never stops a job | rules and the main points decided (2026-12-11), details are proposals, not started |
 | ROLLOUT | Release what is implemented: a new server next to the old one, then replace it | plan of the maintainer, problem cases collected, not started |
 | CS | Change source and sync fix | done and tested, not merged |
@@ -866,6 +866,42 @@ come back, the check stops again until CHKSTUCK-1 is released.
 Points 1 and 2. Small, only this repository. Test: a station whose
 steps can not be written (log longer than the limit, and a forced
 error of the insert) is not in the next round.
+
+**Done on 2026-12-11**, on master, for 0.8.1. Not released yet.
+
+- `write_station_result` in `src/check/check.rs`. Order: changes of
+  the station, check, check data of the station (this sets
+  `LastLocalCheckTime`), steps. No error ends it early:
+  - the changes of the station fail: logged, the check is written;
+  - the check fails: a check with the result "broken" and the same
+    uuid is written instead;
+  - the check data fails: the data of a broken check is written
+    instead (only the times and `LastCheckOk`, no codec, no url);
+  - the steps fail: logged.
+- Only if also the last of these fails (database away), the station
+  is not marked. Then the log has "dbcheck: N of M stations could not
+  be marked as checked" as error. A line to alert on.
+- The writes go through the small trait `CheckResultWriter`, so the
+  order and every error are unit tests without a database
+  (`cargo test check::`).
+- `cut_steps`: log and url of a step are cut to
+  `check-step-log-max-size` bytes (`CHECK_STEP_LOG_MAX_SIZE`, default
+  16384), at a character border, with `... (cut)` at the end. Never
+  more than 65535, whatever the config says.
+- `scripts/check-stuck-test.sh` with a real database (`DBPORT`), and
+  `/echo/..` in `scripts/test-helper-server.py` that answers like
+  `httpbin.org/anything`. 14 of 14 pass. With the code of 0.8.0 the
+  same script fails in 11 points: the station is checked 10 times in
+  a minute and never marked.
+- Seen in the test: one check of the echo station makes about 6,000
+  requests to the helper server (retries 1). That is what CHKSTUCK-2
+  has to stop, the station does not block anymore but every check of
+  it is still expensive for the other side.
+- Not done here: the counter `check_write_errors` (CHKSTUCK-4), the
+  option in `/json/config`.
+- `cargo test` has one test that fails, also without this change:
+  `rules::tests::state_replace_table_of_the_repository`. Not looked
+  at.
 
 ### CHKSTUCK-2: Limit of requests and playlist detection
 

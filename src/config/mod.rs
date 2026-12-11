@@ -258,6 +258,7 @@ fn build_config_from_options(options: &config::ConfigOptions) -> Result<Config, 
         log_level: options.log_level as usize,
         log_json: options.log_json,
         max_depth: options.max_depth,
+        check_step_log_max_size: options.check_step_log_max_size,
         mirror_pull_interval: parse_duration(&options.mirror_pull_interval)?,
         pause: parse_duration(&options.pause)?,
         prometheus_exporter_prefix: options.prometheus_exporter_prefix.clone(),
@@ -374,6 +375,7 @@ fn load_config_from_file(config_file_path: &str, config: &mut Config) -> anyhow:
     update_config_number_usize(&toml_config, "concurrency", &mut config.concurrency)?;
     update_config_number_u32(&toml_config, "stations", &mut config.check_stations)?;
     update_config_number_u8(&toml_config, "max-depth", &mut config.max_depth)?;
+    update_config_number_usize(&toml_config, "check-step-log-max-size", &mut config.check_step_log_max_size)?;
     update_config_number_u8(&toml_config, "retries", &mut config.retries)?;
     update_config_number_u64(&toml_config, "chunk-size-changes", &mut config.chunk_size_changes)?;
     update_config_number_u64(&toml_config, "chunk-size-checks", &mut config.chunk_size_checks)?;

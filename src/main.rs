@@ -195,6 +195,7 @@ where
                 config.favicon_size_optimum,
                 config.recheck_stations,
                 config.recheck_interval.as_secs() / 3600,
+                config.check_step_log_max_size,
             );
 
             match result {

@@ -1,7 +1,7 @@
 use chrono::DateTime;
 use chrono::Utc;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct DbStationItem {
     pub id: i32,
     pub changeuuid: String,

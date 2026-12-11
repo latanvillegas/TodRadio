@@ -266,6 +266,10 @@ pub struct ConfigOptions {
     #[arg(long, env = "MAX_DEPTH", default_value_t = 5)]
     pub max_depth: u8,
 
+    /// Max size in bytes of url and log of a check step, longer ones are cut
+    #[arg(long, env = "CHECK_STEP_LOG_MAX_SIZE", default_value_t = 16384)]
+    pub check_step_log_max_size: usize,
+
     /// TCP connect/read timeout
     #[arg(long, env = "TCP_TIMEOUT", default_value = "10secs")]
     pub tcp_timeout: String,
@@ -445,6 +449,7 @@ pub struct Config {
     pub log_level: usize,
     pub log_json: bool,
     pub max_depth: u8,
+    pub check_step_log_max_size: usize,
     pub mirror_pull_interval: Duration,
     pub pause: Duration,
     pub prometheus_exporter_prefix: String,

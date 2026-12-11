@@ -8,6 +8,12 @@ Serves on 127.0.0.1:<port>:
     /owner.mp3   stream whose owner sets the override headers (icy-index-metadata)
     /icon.mp3    stream for the favicon tests
 * /home/        homepage with a link to an icon, /home/icon.png the icon
+* answers that are no stream (TODO.md CHKSTUCK)
+    /echo/..     the request as JSON, like httpbin.org/anything. The check
+                 reads it as a playlist and follows every line
+    /biglog.m3u  playlist with 400 entries that do not exist, the log of its
+                 check is longer than a TEXT column (64 KB)
+    /dead/..     404
 * /old/json/..  what an old server without the field "source" answers on pull.
                 It offers one change with lowercase country codes, or the
                 changes of the json file that is given as second argument.
@@ -136,6 +142,22 @@ class Handler(BaseHTTPRequestHandler):
         query = parse_qs(url.query)
         if path in STREAMS:
             self.answer(200, "audio/mpeg", b"\xff\xfb\x90\x00" * 2048, STREAMS[path])
+        elif path.startswith("/echo/"):
+            echo = {
+                "args": {key: value[0] for key, value in query.items()},
+                "data": "",
+                "files": {},
+                "form": {},
+                "headers": dict(self.headers.items()),
+                "json": None,
+                "method": self.command,
+                "origin": self.client_address[0],
+                "url": BASE + self.path,
+            }
+            self.answer(200, "application/json", json.dumps(echo, indent=2).encode())
+        elif path == "/biglog.m3u":
+            lines = ["#EXTM3U"] + ["%s/dead/%03d/%s" % (BASE, i, "x" * 150) for i in range(400)]
+            self.answer(200, "audio/x-mpegurl", "\n".join(lines).encode())
         elif path == "/home/":
             html = b'<html><head><link rel="icon" type="image/png" sizes="128x128" href="/home/icon.png"></head><body>home</body></html>'
             self.answer(200, "text/html", html)
