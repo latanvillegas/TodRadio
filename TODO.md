@@ -933,9 +933,16 @@ it was tried out.
   cleaning of what another server sends. Only: the pull must not stop
   when an item can not be written (BATCH). Reason: pull means full
   trust, and the servers shall not drift apart.
-- **A value from a stream header that is too long is cut to the
-  limit** (2026-12-11), the same limit that `/json/add` has for the
-  field. The header is not ignored.
+- **A value that is too long is cut to the limit, in `/json/add` and
+  from a stream header alike** (2026-12-11). Same lengths for both
+  ways in. The header is not ignored, and `/json/add` does not refuse
+  the station because of a long name, tag list, language or state.
+  It stores the cut value.
+- Not said by the maintainer, proposal: urls are the exception,
+  because a cut url is another url or a dead link. The stream url
+  that is too long is refused by `/json/add` as today. A homepage or
+  favicon that is too long is refused by `/json/add` as today, and
+  ignored if it comes from a stream header. See "Open decisions".
 - **The counter of failures in a row is a column of `Station`**
   (2026-12-11), not an own table.
 - **The limits are just above the data of today** (2026-12-11): name
@@ -1032,8 +1039,9 @@ servers. Pulled data is not fitted (decided).
   at the end.
 - Text that means something (name, tags, language, state): the
   limits of "Decided", the same for `/json/add` and for values from
-  stream headers. `/json/add` refuses a value that is too long (as
-  it does for urls today), a value from a stream header is cut.
+  stream headers. Both cut a value that is too long (decided). The
+  answer of `/json/add` stays `ok: true`. Proposal: it tells in
+  `message` which fields were cut, so that the sender can see it.
 - Identity (uuid, url, change uuid): never cut. Refuse the item. A
   cut url is another url.
 - Control characters and line breaks are removed from every text
@@ -1125,6 +1133,8 @@ Points 5 and 6, `CHANGELOG.md`.
 
 - The limits for the fields that are only shown (log of a step,
   server software, admin, description): proposals in HARDEN-0.
+- Urls that are too long (stream url, homepage, favicon): refuse or
+  ignore as proposed under "Decided", or cut them too?
 
 ### Not part of it
 
