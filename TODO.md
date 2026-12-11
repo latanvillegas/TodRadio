@@ -12,6 +12,8 @@ State (2026-12-11):
 - Both servers run 0.8.1: fi1 (new server) since 2026-12-11 about
   17:00 UTC, de1 (old server) since 2026-12-11 about 19:25 UTC. See
   ROLLOUT, "fi1: the shadow server" and "de1: before its upgrade".
+- **V (votes with a time window) is built on the branch `v-votes`**,
+  tested, not merged and not released (2026-12-11). See V, "State".
 - The stream check library `av-stream-info-rust` and the Helm chart
   are own repositories of the maintainer. CHKSTUCK-2 is mostly work in
   the library. Proposal (2026-12-11): have both next to this
@@ -2595,6 +2597,115 @@ as a safety net. Removing it and the rewrite of the history is CTRY-2.
 
 ## V: Votes with time window
 
+### State (2026-12-11): built on the branch `v-votes`, not merged
+
+V-0 to V-4 are done on the branch `v-votes` (4 commits on top of
+`master`: V-0, V-1, V-2 with V-3, V-4). The maintainer merges and
+releases. What is under "Decided" below is built as it stands there,
+with these details that were decided while building. **They are
+proposals (Claude, 2026-12-11), say if one shall be different:**
+
+| What | Built as |
+|---|---|
+| Option for the proxies | `trusted-proxies`, default 1 (see "Default 1" below) |
+| Options for the votes | `vote-window` (90 days), `vote-fetch-interval` (1 day), `vote-peer-timeout` (7 days). 0 means never, for each |
+| Endpoint | `/{format}/stations/local` (json, xml, csv), fields `stationuuid` and `local_votes`. Always the complete list, `limit` and `offset` do not apply |
+| Tables | `StationVote`, `ServerSecret` (name and value, the salt is the entry `vote-salt`), `StationPeerNumbers` (one column per number, for the clicks later) |
+| Field of a station | `local_votes`, the last field, so the new csv column is the last one |
+| `/json/config` | `vote_window_seconds` |
+| Which servers are added up | the pull servers (`servers_pull`). Numbers of a server that is not in the list anymore are removed |
+
+How it behaves:
+
+- A vote is visible at once (`votes` and `local_votes` plus 1). The
+  cleanup counts again from the table, so a number can never drift.
+- The fetch runs at the start of the worker and then every
+  `vote-fetch-interval`. After a fetch the sums are calculated at
+  once.
+- Expired votes are deleted also if `delete` is off. Reason: the
+  window is what `votes` means, and how long a voter hash is kept.
+- The salt is made at the first vote (two random uuids, 32 bytes) and
+  never leaves the database. It is not in the backup: the backup is
+  the station list as JSON, no tables.
+- The same client voting on two servers counts on both, like a click
+  does. The hash of one client is different on every server (own
+  salt), so the servers could not compare voters even if they wanted.
+- Clicks still use the full address. For IPv6 that is weak in the
+  same way as it was for votes (a device changes its address by
+  itself). Proposal: use the /64 for clicks too, with CLICKS.
+
+**Default 1 for `trusted-proxies`:** until now the header
+`X-Forwarded-For` was used whenever it was there. With the default 0 a
+server behind a proxy would see all clients as one after the upgrade,
+without any error. With 1 a normal setup (one reverse proxy) keeps
+working. A server without any proxy must set 0, it is in the README
+and the example config.
+
+**To check before the release, on fi1 (maintainer):** the access log
+must show the same client addresses as with 0.8.1. If a second proxy
+appends its own address to `X-Forwarded-For` (a load balancer in http
+mode), all clients would be that proxy with the value 1, and the
+value must be 2. From the logs of 2026-12-11 it is one entry on both
+servers, so 1 is expected to be right. Not verified on de1 with this
+version.
+
+**Tests (2026-12-11):**
+
+- `cargo test`: 87 passed (80 before). New: the client address (6
+  tests), the voter network and hash, the list in all formats.
+- `scripts/vote-test.sh` (new, two servers, about 2 minutes, 55
+  checks): all passed. One vote per voter, invented header entries,
+  IPv6 /64, the sums on both servers, no number counted twice after
+  more rounds, a wrong number is corrected, a server that does not
+  answer (its numbers stay, then expire, then come back), expiry of
+  votes and a renewed vote that stays.
+- `scripts/sync-test-two-servers.sh`: 0 failed.
+- Migration on the dump of de1 of 2026-12-11 (68,137 stations,
+  52,142 of them with votes, sum 20.3 million, 18,125 rows in
+  `IPVoteCheck`): 98 to 110 migrations in 2.8 seconds, exit 0. After
+  it all `Votes` are 0, a vote works, `topvote` shows it first.
+- The count of the cleanup on that data with 15,000 votes and 3,000
+  numbers of another server: 0.24 seconds, 0.17 when nothing changes.
+
+**`scripts/axum-stations-test.sh` can not run anymore from this
+branch on.** It starts the last version with rouille on the same
+database, and that version does not start on a database with newer
+migrations. Its 618 checks were not run for V. Open decision: give
+the reference its own database (work on the script), or retire the
+comparison and keep the checks that do not need rouille.
+
+**Open decision: which servers add up their votes.** Built: the pull
+servers. de1 has no pull server today, so de1 would not count the
+votes of fi1. For the pool both servers take writes and must pull
+from each other anyway (changes, checks, clicks), then it fits. If
+de1 shall count the votes of fi1 without pulling everything from it,
+it needs an own option for the vote servers (small).
+
+**For the release (order):**
+
+1. Maintainer: look at the points above, merge `v-votes`.
+2. Version: this changes what `votes` means for every client, so
+   0.9.0 fits better than 0.8.2 (proposal).
+3. Helm chart: the template must write `trusted-proxies`,
+   `vote-window`, `vote-fetch-interval`, `vote-peer-timeout`. Not done
+   yet on purpose: the chart in the working copy is what de1 and fi1
+   run with. The defaults are right for both servers, so the release
+   does not depend on it.
+4. Both servers need the version, see "Mixed versions".
+5. Tell the users before: `votes` of all stations goes to 0, `topvote`
+   and `order=votes` start empty. Website: the text next to the vote
+   button, and what it shows for `ok: false` (own `TODO.md` there).
+
+**Mixed versions** (one server new, one old):
+
+- The new one does not count the votes of the old one (the old one
+  does not have `/json/stations/local`, the fetch logs an error).
+- An old one that pulls from a new one still takes `votes` of the
+  first 1,000 stations with `GREATEST`, so it keeps its old numbers.
+- During the upgrade of one server (old pods still running on the
+  migrated database): a vote on an old pod fails, `IPVoteCheck` is
+  gone. A few minutes.
+
 ### Problem
 
 - `votes` only ever increases. One station has more than 800000 votes with
@@ -2637,12 +2748,14 @@ as a safety net. Removing it and the rewrite of the history is CTRY-2.
 
 ### V-0: Client IP for axum
 
+Done on `v-votes`. `client_ip` in `src/api_axum/other.rs` for all
+endpoints and the access log, `voter_network` in `src/api/voter.rs`
+for the /64. (The old question about the second port is gone, the
+server has one port since 0.8.0.)
+
 One function used by all axum endpoints: configurable number of trusted
 proxies, parse to an IP address, IPv6 reduced to its /64 network. Use it in
-`src/api_axum/vote.rs`. Do not change rouille.
-
-Open question for the maintainer: which paths does the production ingress
-route to axum (it listens on `listen_port + 1`)? Not visible in this repo.
+`src/api_axum/vote.rs`.
 
 ### V-1: Votes table
 
