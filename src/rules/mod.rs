@@ -1521,7 +1521,10 @@ mod tests {
         let iso = read_map_csv_file(concat!(env!("CARGO_MANIFEST_DIR"), "/etc/iso_3166_2.csv")).unwrap();
         let table =
             read_map_csv_file(concat!(env!("CARGO_MANIFEST_DIR"), "/etc/state-replace.csv")).unwrap();
-        assert!(table.len() > 100, "{}", table.len());
+        // the table of the repository only has values that are no state in
+        // any country (cleaned for 0.8.0). Names in other languages
+        // ("Vienna" for "Wien") are not part of it anymore.
+        assert!(!table.is_empty());
         let names: std::collections::HashSet<&str> = iso.values().map(|name| name.as_str()).collect();
         let mut keys = std::collections::HashSet::new();
         for (from, to) in table.iter() {
@@ -1534,11 +1537,13 @@ mod tests {
             let state = replace_state(state, &t);
             find_subdivision(country, &state, &t).map(|(code, _)| code)
         };
-        assert_eq!(fixed("AT", "Vienna"), Some("AT-9".to_string()));
-        assert_eq!(fixed("DE", "North Rhine-Westphalia"), Some("DE-NW".to_string()));
+        // names of the ISO 3166-2 list are found without the table
+        assert_eq!(fixed("AT", "Wien"), Some("AT-9".to_string()));
         assert_eq!(fixed("DE", "Hessen, Frankfurt, HLS  192 kbits"), Some("DE-HE".to_string()));
-        assert_eq!(fixed("CH", "Geneva"), Some("CH-GE".to_string()));
-        assert_eq!(replace_state("Suisse Romande", &t), "");
+        // values of the table are removed
+        assert_eq!(replace_state("Web Radio", &t), "");
+        assert_eq!(replace_state(" unknown ", &t), "");
+        assert_eq!(fixed("DE", "Internet"), None);
     }
 
     #[test]

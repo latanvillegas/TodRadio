@@ -5,6 +5,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [0.8.1] 2026-12-11
+### Added
+* WORKER: warning at start if `clicks-timeout` is shorter than 2 days. `clicktrend` is the clicks of the last 24 hours minus the clicks of the 24 hours before, with less than 2 days of clicks it is the same as the clicks of the last 24 hours
+* CONFIG: `check-step-log-max-size` (`CHECK_STEP_LOG_MAX_SIZE`), max size in bytes of the log and the url of a check step, default 16384. A longer one is cut and ends with `... (cut)`. Never more than 65535, the size of the column
+
+### Fixed
+* WORKER: a station whose check result could not be written completely was never marked as checked. It was checked again in every round and did block the check of all other stations. This happened with streams that answer with a very long text, for example the request as JSON: the log of the check was longer than the column of the check steps. Now a station is always marked as checked: the check steps are written last and an error there is only logged, a check that can not be written is written as broken
+* WORKER: the log of a check step is cut to `check-step-log-max-size` before it is written
+* API (axum): the lists of countries, country codes, languages, tags, states and codecs use `api-default-limit` and `api-max-limit` again. Without the parameter `limit` they returned 100 rows only, the old web server returned up to `api-default-limit` rows (all 235 countries with the default of 1000)
+* DOCS: `clickcount` is the number of clicks within the time the server keeps them (`clicks-timeout`), not of the last 24 hours. `clicktrend` is described as it is calculated
+
+## [0.8.0] 2026-12-10
 ### Added
 * API (axum): every endpoint of the old web server (rouille) is available in axum now, with the same answers. Not supported in axum: `multipart/form-data` and the old form `/v2/<format>/url/<uuid>`
 * API (axum): all station lists (search, by.., top lists, byuuid, byurl) are sent as a stream with constant memory
@@ -21,7 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * CONFIG: `api-max-parallel-streams`, max number of station lists that are streamed at the same time (axum), default 16
 * WORKER: state replace table (`state-replace.csv`), corrects the free text of `state` when a station is added and with every check, like the tables for tags and languages. Source `state-replace` in station changes. Stations with a known ISO 3166-2 code are not changed
 * CONFIG: `replace-state-file` (`REPLACE_STATE_FILE`), path or url of the state replace table
-* DATA: first entries in `etc/state-replace.csv`, for all countries that have stations with a state
+* DATA: `etc/state-replace.csv` with values that are no state in any country (`unknown`, `internet`, `web radio`, ..), they are removed
 * WORKER: the state of a station is always a name of the ISO 3166-2 list. With the country code of the station the state is searched in the list: as name, as code (`CA` for a station of the US) or as part of a text (`Boston MA`, `Miami, Florida`). The station gets the code in `iso_3166_2` and the name of the list as state, when it is added and with every check. Source `state-code` in station changes
 * WORKER: a state that can not be assigned to an entry of the ISO 3166-2 list of the country is removed. Source `state-unknown`. Only for countries that have entries in the list
 * DATA: the ISO 3166-2 list has a third column `parent`. If a name exists twice in a country, the entry the other one belongs to is taken
@@ -29,8 +42,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * API: field `replace_tables_hash` in config
 * WORKER: warning if an entry of the static update list is ignored because the owner sets stream headers
 * WORKER: warning if a favicon set by stream headers or static update list can not be loaded
-* WORKER: warning at start if `clicks-timeout` is shorter than 2 days. `clicktrend` is the clicks of the last 24 hours minus the clicks of the 24 hours before, with less than 2 days of clicks it is the same as the clicks of the last 24 hours
-* CONFIG: `check-step-log-max-size` (`CHECK_STEP_LOG_MAX_SIZE`), max size in bytes of the log and the url of a check step, default 16384. A longer one is cut and ends with `... (cut)`. Never more than 65535, the size of the column
 
 ### Removed
 * API: parameters as `multipart/form-data` are not supported anymore (status 415). Use a query string, `application/x-www-form-urlencoded` or `application/json`
@@ -64,12 +75,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * DB: sources in station history renamed: INITIAL -> new, AUTO -> auto, PULL -> pull
 
 ### Fixed
-* WORKER: a station whose check result could not be written completely was never marked as checked. It was checked again in every round and did block the check of all other stations. This happened with streams that answer with a very long text, for example the request as JSON: the log of the check was longer than the column of the check steps. Now a station is always marked as checked: the check steps are written last and an error there is only logged, a check that can not be written is written as broken
-* WORKER: the log of a check step is cut to `check-step-log-max-size` before it is written
-* API (axum): the lists of countries, country codes, languages, tags, states and codecs use `api-default-limit` and `api-max-limit` again. Without the parameter `limit` they returned 100 rows only, the old web server returned up to `api-default-limit` rows (all 235 countries with the default of 1000)
 * SYNC: if several changes of one station were pulled at once, only the last one was written to the history of the pulling server
 * DOCS: default of the parameter `limit` is 1000, not 100000
-* DOCS: `clickcount` is the number of clicks within the time the server keeps them (`clicks-timeout`), not of the last 24 hours. `clicktrend` is described as it is calculated
 * SYNC: language codes of pulled changes were not stored
 * SYNC: a missing subdivision code did arrive as empty text on the pulling server, which could cause an extra change by the static update list
 * CLI: reset of the history did write `{}` as source instead of `new`
