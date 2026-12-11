@@ -1765,8 +1765,10 @@ Everything here is from the public API of both servers.
   two servers show different numbers.
   - Open: is `clickcount` then the number of clicks of 7 days, or
     shall it stay the number of the last 24 hours with its own
-    window in the SQL? The docs do not say a time today
-    (`static/docs.hbs`). Whatever it is, the docs should say it.
+    window in the SQL? The docs say "Clicks within the last 24
+    hours" (`static/docs.hbs`), which is only true with
+    `clicks-timeout` of 1 day. With 7 days either the SQL gets a
+    window of 24 hours or the docs change.
 - **fi1 deletes stations by itself**: broken ones after 15 days
   (`broken_stations_timeout`), ones that never worked after 1 day.
   de1 has 0 (off) and 20 days. **Decided: the values of fi1 are the
