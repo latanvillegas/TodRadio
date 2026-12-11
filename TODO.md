@@ -2109,8 +2109,29 @@ loaded. The first check round writes the wave of A1, as on fi1.
 
 **Not checked:**
 
-- B4: that the proxy of de1 sends `X-Forwarded-For`. If the access log
-  of fi1 shows real addresses, the same setup on de1 is fine.
+- B4 on de1, not seen in its log but very likely fine: 0.7.51 takes
+  the address for clicks and votes from `X-Forwarded-For` too (the
+  rouille part, `src/api/mod.rs`), and de1 counted 289,377 clicks in a
+  day for 68,066 stations (2026-12-11). With one address for all
+  clients a station gets one click per day at most
+  (`click-valid-timeout`), so de1 sees different addresses. To be
+  sure: look at the access log of de1 once.
+- **B4 on fi1 is broken** (log of the maintainer, 2026-12-11): every
+  request has the address `10.42.0.1`, also the probes of the
+  kubelet. That is the address of the node in the pod network, so
+  Traefik itself does not see the clients and writes this address
+  into `X-Forwarded-For`. The backend is not the cause. What it means
+  on fi1 until it is fixed: a station gets at most one own click and
+  one vote per day, from all clients together, the rows of
+  `StationClick` and `IPVoteCheck` hold this one address, and
+  `ip-blacklist` can not block a single client. The clicks pulled
+  from de1 are not touched. Where to look (proposal): the Service of
+  Traefik on fi1 against the one on de1, `externalTrafficPolicy`
+  (`Cluster` hides the client, `Local` keeps it) and, if a load
+  balancer of the hoster is in front, the PROXY protocol (see C8).
+  Not a way out: `forwardedHeaders.insecure` in Traefik, then every
+  client can send its own `X-Forwarded-For` and the server takes the
+  text as it is (`client_ip` in `src/api_axum/other.rs`, see V-0).
 - B5: de1 gets all real clients on the list streams of 0.8.x and
   STREAMLIMIT is not built. Until then Traefik is the only protection.
 - The wave of state changes was not run, only counted (see above).
