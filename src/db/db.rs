@@ -4,7 +4,7 @@ use crate::db::models::DbStreamingServerNew;
 use crate::db::models::DbStreamingServer;
 use crate::db::models::StationCheckStepItem;
 use crate::db::models::StationCheckStepItemNew;
-use crate::api::data::Station;
+use crate::api::data::StationLocal;
 use crate::db::models::StationClickItemNew;
 use crate::db::models::State;
 use crate::db::models::ExtraInfo;
@@ -57,7 +57,12 @@ pub trait DbConnectionWrite {
     fn calc_country_field(&mut self) -> Result<()>;
     fn update_station_auto(&mut self, station: &DbStationItem, reason: &str) -> Result<()>;
     fn update_stations_clickcount(&self) -> Result<()>;
-    fn sync_votes(&self, list: Vec<Station>) -> Result<()>;
+    /// Removes the votes that are older than the window and counts the rest into `LocalVotes` of the stations.
+    /// `Votes` is that number plus the local votes of the other servers in `servers`, as they were fetched last.
+    /// Numbers of other servers that are older than `peer_timeout_seconds` are removed first. 0 = never, for both times
+    fn update_stations_votes(&self, window_seconds: u64, peer_timeout_seconds: u64, servers: &[String]) -> Result<()>;
+    /// Replaces the numbers that are stored for this server by the list
+    fn set_peer_numbers(&self, server: &str, list: &[StationLocal]) -> Result<()>;
     fn insert_station_check_steps(&mut self, station_check_steps: &[StationCheckStepItemNew]) -> Result<()>;
 }
 
@@ -121,6 +126,8 @@ pub trait DbConnection {
     fn get_clicks(&self, stationuuid: Option<String>, clickuuid: Option<String>, seconds: u64, limit: u64) -> Result<Vec<StationClickItem>>;
     /// Like `get_checks`, but the rows are handed to the callback one by one
     fn stream_checks(&self, stationuuid: Option<String>, checkuuid: Option<String>, seconds: u64, include_history: bool, limit: u64, callback: &mut dyn FnMut(StationCheckItem) -> Result<bool>) -> Result<()>;
+    /// The stations with a local number that is not 0, handed to the callback one by one. Always all of them
+    fn stream_local_numbers(&self, callback: &mut dyn FnMut(StationLocal) -> Result<bool>) -> Result<()>;
     /// Like `get_clicks`, but the rows are handed to the callback one by one
     fn stream_clicks(&self, stationuuid: Option<String>, clickuuid: Option<String>, seconds: u64, limit: u64, callback: &mut dyn FnMut(StationClickItem) -> Result<bool>) -> Result<()>;
     

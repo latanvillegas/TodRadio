@@ -195,6 +195,16 @@ no-migrations = false
 ## Stored per vote: the station, the time and a hash of the address of the
 ## client with a salt that only this server has. 0 = votes never expire
 #vote-window = "90days"
+## Votes are not copied between servers. Every server counts its own votes
+## (local_votes of a station) and offers them at /json/stations/local. The
+## number of the other servers is fetched from every pull server at this
+## interval and added: votes = local_votes + the local_votes of the others.
+## All servers of a group must pull from each other, a number is never
+## passed on. 0 = never fetch
+#vote-fetch-interval = "1day"
+## The numbers of a server that could not be fetched again for this
+## timespan are removed. Longer than vote-fetch-interval. 0 = never
+#vote-peer-timeout = "7days"
 ## Broken streams are removed after this timespan, if they have never worked. 0 = disabled
 #broken-stations-never-working-timeout = "3days"
 ## Broken streams are removed after this timespan. 0 = disabled

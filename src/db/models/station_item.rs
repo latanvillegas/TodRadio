@@ -40,6 +40,7 @@ pub struct DbStationItem {
     pub geo_lat: Option<f64>,
     pub geo_long: Option<f64>,
     pub has_extended_info: Option<bool>,
+    pub local_votes: i32,
     pub geo_distance: Option<f64>,
 }
 

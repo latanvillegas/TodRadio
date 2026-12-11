@@ -16,7 +16,7 @@ use url::Url;
 use std;
 use std::collections::HashMap;
 
-use crate::api::data::Station;
+use crate::api::data::StationLocal;
 use crate::db::DbConnection;
 use crate::db::models::DbStationItem;
 use crate::db::models::ExtraInfo;
@@ -54,7 +54,7 @@ const SECRET_VOTE_SALT: &str = "vote-salt";
 impl MysqlConnection {
     const COLUMNS: &'static str =
         "StationID,ChangeUuid,StationUuid,Name,Url,Homepage,Favicon,UrlCache,
-    Tags,Country,CountryCode,Subcountry,Language,Votes,
+    Tags,Country,CountryCode,Subcountry,Language,Votes,LocalVotes,
     Creation,
     Date_Format(Creation,'%Y-%m-%d %H:%i:%s') AS CreationFormated,
     Codec,Bitrate,Hls,LastCheckOK,
@@ -720,7 +720,7 @@ impl DbConnectionWrite for MysqlConnection {
         // a new vote is visible at once
         let updated = conn
             .exec_iter(
-                "UPDATE Station SET Votes=IFNULL(Votes,0)+1 WHERE StationUuid=:stationuuid",
+                "UPDATE Station SET Votes=IFNULL(Votes,0)+1, LocalVotes=LocalVotes+1 WHERE StationUuid=:stationuuid",
                 params! {"stationuuid" => &station.stationuuid},
             )?
             .affected_rows();
@@ -962,6 +962,44 @@ impl DbConnectionWrite for MysqlConnection {
         let query = "UPDATE StationClick SET IP=NULL WHERE InsertTime < UTC_TIMESTAMP() - INTERVAL :seconds SECOND";
         let mut conn = self.pool.get_conn()?;
         conn.exec_drop(query, params!(seconds))?;
+        Ok(())
+    }
+
+    fn update_stations_votes(&self, window_seconds: u64, peer_timeout_seconds: u64, servers: &[String]) -> Result<()> {
+        trace!("update_stations_votes() 1");
+        let mut conn = self.pool.get_conn()?;
+        if window_seconds > 0 {
+            conn.exec_drop(
+                "DELETE FROM StationVote WHERE VoteTime<=DATE_SUB(UTC_TIMESTAMP(), INTERVAL :seconds SECOND)",
+                params! {"seconds" => window_seconds},
+            )?;
+        }
+        // numbers of a server that did not answer for too long
+        if peer_timeout_seconds > 0 {
+            conn.exec_drop(
+                "DELETE FROM StationPeerNumbers WHERE FetchedAt<=DATE_SUB(UTC_TIMESTAMP(), INTERVAL :seconds SECOND)",
+                params! {"seconds" => peer_timeout_seconds},
+            )?;
+        }
+        // numbers of a server that this server does not pull from anymore
+        if servers.is_empty() {
+            conn.query_drop("DELETE FROM StationPeerNumbers")?;
+        } else {
+            let placeholders = vec!["?"; servers.len()].join(",");
+            conn.exec_drop(
+                format!("DELETE FROM StationPeerNumbers WHERE Server NOT IN ({})", placeholders),
+                servers.to_vec(),
+            )?;
+        }
+        // only stations whose numbers change are written
+        conn.query_drop(
+            "UPDATE Station st
+            LEFT JOIN (SELECT StationUuid, COUNT(*) AS LocalVotes FROM StationVote GROUP BY StationUuid) v ON v.StationUuid=st.StationUuid
+            LEFT JOIN (SELECT StationUuid, CAST(LEAST(SUM(LocalVotes),1000000000) AS SIGNED) AS PeerVotes FROM StationPeerNumbers GROUP BY StationUuid) p ON p.StationUuid=st.StationUuid
+            SET st.LocalVotes=IFNULL(v.LocalVotes,0), st.Votes=IFNULL(v.LocalVotes,0)+IFNULL(p.PeerVotes,0)
+            WHERE st.LocalVotes<>IFNULL(v.LocalVotes,0) OR IFNULL(st.Votes,-1)<>IFNULL(v.LocalVotes,0)+IFNULL(p.PeerVotes,0)",
+        )?;
+        trace!("update_stations_votes() 2");
         Ok(())
     }
 
@@ -1382,43 +1420,27 @@ impl DbConnectionWrite for MysqlConnection {
 
         Ok(())
     }
-    fn sync_votes(&self, list: Vec<Station>) -> Result<()> {
-        trace!("sync_votes() 1");
+    fn set_peer_numbers(&self, server: &str, list: &[StationLocal]) -> Result<()> {
         let mut transaction = self.pool.start_transaction(TxOpts::default())?;
-        // get current list of votes in database
-        let mut stations_current: HashMap<String, i32> = HashMap::new();
-        {
-            let result = transaction.exec_iter("SELECT StationUuid,Votes FROM Station", ())?;
-            for row in result {
-                let (stationuuid, votes): (String, i32) = mysql::from_row_opt(row?)?;
-                stations_current.insert(stationuuid, votes);
-            }
-        }
-        trace!("sync_votes() 2");
-        // compare and search for changes
-        let mut rows_to_update: Vec<(String, i32)> = vec![];
-        for station in list {
-            let entry = stations_current.remove_entry(&station.stationuuid);
-            if let Some(entry) = entry {
-                let (stationuuid, votes) = entry;
-                if votes != station.votes {
-                    rows_to_update.push((stationuuid, station.votes));
-                }
-            }
-        }
-        trace!("sync_votes() 3");
-        // update changed votes
-        {
+        transaction.exec_drop(
+            "DELETE FROM StationPeerNumbers WHERE Server=:server",
+            params! {server},
+        )?;
+        for chunk in list.chunks(1000) {
+            // a uuid that is in the list twice must not stop the rest
             transaction.exec_batch(
-                "UPDATE Station SET Votes=GREATEST(Votes,:votes) WHERE StationUuid=:stationuuid;",
-                rows_to_update
-                    .iter()
-                    .map(|(stationuuid, votes)| params!(votes, stationuuid)),
+                "INSERT INTO StationPeerNumbers(Server,StationUuid,LocalVotes,FetchedAt) VALUES(:server,:stationuuid,:local_votes,UTC_TIMESTAMP())
+                 ON DUPLICATE KEY UPDATE LocalVotes=VALUES(LocalVotes)",
+                chunk.iter().map(|item| {
+                    params! {
+                        "server" => server,
+                        "stationuuid" => &item.stationuuid,
+                        "local_votes" => item.local_votes,
+                    }
+                }),
             )?;
         }
-        trace!("sync_votes() 4");
         transaction.commit()?;
-        trace!("sync_votes() 5");
         Ok(())
     }
 
@@ -2368,6 +2390,22 @@ impl DbConnection for MysqlConnection {
         let results = conn.exec_iter(query, query_params)?;
 
         MysqlConnection::sink_rows(results, callback)
+    }
+
+    fn stream_local_numbers(&self, callback: &mut dyn FnMut(StationLocal) -> Result<bool>) -> Result<()> {
+        // No limit and no offset: a server that fetches this list needs all
+        // of it, a part of it would be taken for the whole.
+        let mut conn = self.pool.get_conn()?;
+        let results = conn.query_iter(
+            "SELECT StationUuid, LocalVotes FROM Station WHERE LocalVotes>0 AND StationUuid IS NOT NULL ORDER BY StationUuid",
+        )?;
+        for row in results {
+            let (stationuuid, local_votes): (String, u32) = mysql::from_row_opt(row?)?;
+            if !callback(StationLocal::new(stationuuid, local_votes))? {
+                break;
+            }
+        }
+        Ok(())
     }
 
     fn get_extra(

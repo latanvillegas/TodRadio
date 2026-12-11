@@ -1,7 +1,6 @@
 use super::AppState;
 use crate::api::data::ResultMessage;
 use crate::db::DbConnection;
-use crate::db::DbConnectionWrite;
 use axum::{
     body::Body,
     extract::{ConnectInfo, Path, State},

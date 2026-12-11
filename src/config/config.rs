@@ -246,6 +246,14 @@ pub struct ConfigOptions {
     #[arg(long, env = "VOTE_WINDOW", default_value = "90days")]
     pub vote_window: String,
 
+    /// The local votes of the other servers (pull servers) are fetched at this interval. 0 = never
+    #[arg(long, env = "VOTE_FETCH_INTERVAL", default_value = "1day")]
+    pub vote_fetch_interval: String,
+
+    /// The local votes of another server are removed if they could not be fetched again for this timespan. 0 = never
+    #[arg(long, env = "VOTE_PEER_TIMEOUT", default_value = "7days")]
+    pub vote_peer_timeout: String,
+
     /// Broken streams are removed after this timespan, if they have never worked. Disabled by default
     #[arg(long, env = "BROKEN_STATIONS_NEVER_WORKING_TIMEOUT", default_value = "0secs")]
     pub broken_stations_never_working_timeout: String,
@@ -512,6 +520,8 @@ pub struct Config {
     pub api_max_parallel_streams: usize,
     pub trusted_proxies: usize,
     pub vote_window: Duration,
+    pub vote_fetch_interval: Duration,
+    pub vote_peer_timeout: Duration,
     pub list_files_dir: String,
     pub list_files_interval: Duration,
     pub list_files_formats: String,

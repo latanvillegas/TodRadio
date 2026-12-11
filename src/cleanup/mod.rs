@@ -26,6 +26,9 @@ pub fn do_cleanup<C>(
     max_station_history: u64,
     recheck_stations: bool,
     chunksize_duplicates: u64,
+    vote_window: u64,
+    vote_peer_timeout: u64,
+    servers_pull: &[String],
 ) -> Result<()>
 where
     C: DbConnection + DbConnectionWrite,
@@ -81,6 +84,9 @@ where
     }
 
     conn_readwrite.update_stations_clickcount()?;
+    // Votes expire also if `delete` is off: the window is what `votes`
+    // means, and the promise how long the hash of a voter is kept.
+    conn_readwrite.update_stations_votes(vote_window, vote_peer_timeout, servers_pull)?;
     conn_readwrite.remove_unused_ip_infos_from_stationclicks(click_valid_timeout)?;
     conn_readwrite.calc_country_field()?;
 
