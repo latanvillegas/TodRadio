@@ -1763,12 +1763,15 @@ Everything here is from the public API of both servers.
   wants, on all servers.** He needs several days of clicks for the
   click trend. de1 gets the setting after its upgrade. Until then the
   two servers show different numbers.
-  - Open: is `clickcount` then the number of clicks of 7 days, or
-    shall it stay the number of the last 24 hours with its own
-    window in the SQL? The docs say "Clicks within the last 24
-    hours" (`static/docs.hbs`), which is only true with
-    `clicks-timeout` of 1 day. With 7 days either the SQL gets a
-    window of 24 hours or the docs change.
+  - **Decided: `clickcount` follows `clicks-timeout`.** The code
+    stays as it is, the number covers the clicks that the server
+    keeps. No own window of 24 hours.
+  - To do with the docs (DOC): `static/docs.hbs` says "Clicks within
+    the last 24 hours". Change it to "clicks within the time the
+    server keeps them (`clicks_timeout_seconds` in `/json/config`)".
+  - To know: when de1 is set to 7 days, every `clickcount` grows to
+    about 7 times within a week. Clients that sort by it see the
+    same order, clients that show the number see a jump.
 - **fi1 deletes stations by itself**: broken ones after 15 days
   (`broken_stations_timeout`), ones that never worked after 1 day.
   de1 has 0 (off) and 20 days. **Decided: the values of fi1 are the
