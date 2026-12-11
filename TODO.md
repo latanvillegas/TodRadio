@@ -146,7 +146,7 @@ scripts/real-stream-test.sh
 |---|---|---|
 | ADDFLOOD | About 15,700 stations were added by one automatic source in 29 hours (2026-12-01/02): what to do with them, and limits for `/json/add` | limits decided, what happens with the import is open, not started |
 | LISTS | The replace lists come from a central place. A server that can not load them must not damage data | LISTS-1 (no state is removed while the state replace list is missing) done on master for 0.8.1 (2026-12-11), the rest are proposals |
-| CHKSTUCK | A station that can not be written blocks the check of all stations (de1 since 2026-12-04, fi1 next) | found on 2026-12-11, the stations are deleted on both servers and the check runs again (CHKSTUCK-0), decided (2026-12-11), CHKSTUCK-1 is done on master for 0.8.1 (not released), the rest is not started |
+| CHKSTUCK | A station that can not be written blocks the check of all stations (de1 since 2026-12-04, fi1 next) | found on 2026-12-11, the stations are deleted on both servers and the check runs again (CHKSTUCK-0), decided (2026-12-11), CHKSTUCK-1 is released with 0.8.1 (2026-12-11, runs on fi1, de1 still has 0.7.51), the rest is not started. Two more findings from the log of fi1 are written under CHKSTUCK-2 (proposals) |
 | HARDEN | Data from outside is checked before it goes into the database, and one bad item never stops a job | rules and the main points decided (2026-12-11), details are proposals, not started |
 | ROLLOUT | Release what is implemented: a new server next to the old one, then replace it | plan of the maintainer, problem cases collected, not started |
 | CS | Change source and sync fix | done and tested, not merged |
@@ -989,6 +989,50 @@ options here. Test with a local server that answers like
 `httpbin.org/anything` (extend `scripts/test-helper-server.py`): the
 check ends after the limit and takes seconds, not minutes.
 
+#### Found in the worker log of fi1 (2026-12-11, 0.8.1, proposals)
+
+fi1 ran with `recheck-interval = "1day"` for a short test, so its
+checker did full rounds. Both points are in 0.8.1 but not from 0.8.1:
+the release changed only how results are written. de1 (0.7.51) has
+rounds of the same length. Not compared line by line with 0.7.51.
+
+Why it matters: the maintainer rechecks only every 4 days because
+station owners complained about daily checks and some blocked the
+address of the server (said on 2026-12-11). Every request to a
+station that is not needed goes against that.
+
+1. **A header value that is not ASCII costs 3 requests instead of 1.**
+   - `av-stream-info-rust` 0.13.2, `src/request.rs:117`:
+     `value.to_str()?` fails for every response header value with
+     bytes outside of visible ASCII (a station name with umlauts or
+     accents). In the log: `err1 .. ToStrError`, then
+     `err2 .. ToStrError`.
+   - The second attempt is the same request with tolerant header
+     parsing and fails in the same way. The third (`new_fallback`,
+     raw read) works, no `err3` follows. The check ends fine, but the
+     station got three connections.
+   - Round 1 on fi1: 7 of 100 stations.
+   - Proposal: read the value tolerant in the library (lossy
+     conversion) instead of failing. Then one request is enough. To
+     check before: in which encoding the values come (UTF-8, Latin-1),
+     and that the metadata of the station does not change in a bad
+     way (rules of HARDEN for header values apply).
+2. **One station that does not answer sets the length of the round.**
+   - Example `https://s2.mexside.net/8314/;` in round 1: four attempts
+     of 10 seconds (`tcp-timeout`), then the whole chain again because
+     `retries` is 1. About 100 seconds and up to 8 requests for one
+     station.
+   - The other 99 stations were done after about 30 seconds. Results
+     are written when the round is complete, so the round waited.
+     Rounds took about 2 minutes (17:24:18 to 17:26:15), that is about
+     3,000 stations per hour.
+   - Proposals, not decided: a time limit per station for the whole
+     check; no second pass of the chain when no attempt got any
+     answer; fewer of the four attempts when the first error is a
+     timeout or a refused connection (the other attempts differ only
+     in how the answer is parsed). The limit of 20 requests of
+     CHKSTUCK-2 does not help here, 8 is below it.
+
 ### CHKSTUCK-3: Fill the round
 
 Point 4.
@@ -1007,7 +1051,13 @@ Point 6 (decided).
 
 ### Open decisions
 
-- None. All points were decided on 2026-12-11, see "Decided".
+- The points decided on 2026-12-11 are under "Decided".
+- New on 2026-12-11 from the log of fi1 (see CHKSTUCK-2): read header
+  values that are not ASCII tolerant in `av-stream-info-rust`, yes or
+  no, and what the station name becomes then.
+- What to do with a station that does not answer: time limit per
+  station, no second pass, fewer attempts. Which of them, and the
+  values.
 
 ### Not part of it
 
