@@ -5,11 +5,16 @@ Claude Code session) can continue without re-asking questions that are already
 decided. Everything under "Decided" was agreed with the maintainer. Everything
 under "Open decision" must be asked before implementing.
 
-State (2026-11-22):
+State (2026-12-11):
 
-- Branch `feature/change-source-sync-fix` holds everything that is marked
-  as done below (CS, NORM, FILES, the axum endpoints, ..), including
-  `TODO.md` and `scripts/`. Not merged to master.
+- Everything that is marked as done below is on `master`. 0.8.0
+  (2026-12-10) and 0.8.1 (2026-12-11) are released.
+- fi1 (new server) runs 0.8.1, de1 (old server) runs 0.7.51. See
+  ROLLOUT, "fi1: the shadow server".
+- The stream check library `av-stream-info-rust` and the Helm chart
+  are own repositories of the maintainer. CHKSTUCK-2 is mostly work in
+  the library. Proposal (2026-12-11): have both next to this
+  repository when working on it.
 - `.gitignore` and `radiobrowser-dev.toml` have local changes of the maintainer.
   Do not touch or commit them.
 
@@ -38,6 +43,14 @@ State (2026-11-22):
   agent and never pretends to be a player or a browser. Blocking that user
   agent is the service for radios that do not want to be listed at all. Never
   work around such a block (see BOT).
+- **The check sends as few requests to a station as possible.** A
+  station is rechecked every 4 days (`recheck-interval`), not more
+  often. Said by the maintainer on 2026-12-11: there were complaints
+  about a check every day and some stations blocked the address of
+  the server, so he promised 4 days. A shorter interval is only for a
+  short test. Requests that can not bring anything new (the same
+  request again, more attempts to a host that does not connect) are a
+  bug, see CHKSTUCK-2.
 - **Pull means full trust.** A server that is pulled from can change any
   station. Today all servers are run by the maintainer. Decisions must never
   depend on what another server claims, only on what this server verified.
@@ -145,7 +158,7 @@ scripts/real-stream-test.sh
 | Id | Title | State |
 |---|---|---|
 | ADDFLOOD | About 15,700 stations were added by one automatic source in 29 hours (2026-12-01/02): what to do with them, and limits for `/json/add` | limits decided, what happens with the import is open, not started |
-| LISTS | The replace lists come from a central place. A server that can not load them must not damage data | LISTS-1 (no state is removed while the state replace list is missing) done on master for 0.8.1 (2026-12-11), the rest are proposals |
+| LISTS | The replace lists come from a central place. A server that can not load them must not damage data | LISTS-1 (no state is removed while the state replace list is missing) released with 0.8.1 (2026-12-11), the rest are proposals |
 | CHKSTUCK | A station that can not be written blocks the check of all stations (de1 since 2026-12-04, fi1 next) | found on 2026-12-11, the stations are deleted on both servers and the check runs again (CHKSTUCK-0), decided (2026-12-11), CHKSTUCK-1 is released with 0.8.1 (2026-12-11, runs on fi1, de1 still has 0.7.51), the rest is not started. Two more findings from the log of fi1 are written under CHKSTUCK-2 (proposals) |
 | HARDEN | Data from outside is checked before it goes into the database, and one bad item never stops a job | rules and the main points decided (2026-12-11), details are proposals, not started |
 | ROLLOUT | Release what is implemented: a new server next to the old one, then replace it | plan of the maintainer, problem cases collected, not started |
@@ -211,7 +224,7 @@ scripts/real-stream-test.sh
 | OPENAPI | Machine readable description of the whole API (OpenAPI) | wanted by the maintainer, details are proposals, not started |
 | JOBS | State of the background jobs in the database | wanted by the maintainer, details are proposals, not started |
 | WORKER | Start the worker several times, with and without Kubernetes | way decided, details are proposals, split into two workers in discussion, not started |
-| MISC | Smaller findings | not started |
+| MISC | Smaller findings (MISC-7: the password of the database is in the log) | not started |
 | COMPOSE | Docker Compose files: current Traefik, and the other old images | decided, not started |
 | ORG | Organisation: the project should not depend on one person | small steps wanted by the maintainer, association is an idea for later |
 | TLS | HTTPS for servers of other operators: own name and shared name | discussed, waits for the new DNS check (way B), not started |
@@ -244,8 +257,8 @@ done at any time. HARDEN-1 is CHKSTUCK-1 and -2. HARDEN-4 is done
 together with BATCH.
 
 CHKSTUCK-0 (delete the test stations by hand) is done (2026-12-11). CHKSTUCK-1 (a station is always marked as checked, the
-log of the steps is cut) is small and should be in the next release
-(0.8.1), before the old server is replaced. CHKSTUCK-2 needs a new
+log of the steps is cut) is released with 0.8.1 (2026-12-11). de1
+does not have it yet, see ROLLOUT. CHKSTUCK-2 needs a new
 version of `av-stream-info-rust`.
 
 BEARER-1 to BEARER-4 (field, filter, lookup, owner header) need nothing
@@ -684,6 +697,9 @@ maintainer said himself.
 - The files in `etc/` of the repository are small defaults on
   purpose. `etc/state-replace.csv` was cleaned for 0.8.0 (`08ba560`)
   and only has values that are no state in any country.
+- `tag-replace.csv` and `delete.csv` on the central location are
+  empty on purpose, he cleaned them (2026-12-11). "loaded 0 items" in
+  the log of a server is right for these two.
 
 ### Problem
 
@@ -713,7 +729,7 @@ maintainer said himself.
 
 ### LISTS-1: Keep states while the list is missing
 
-**Done on 2026-12-11**, on master, for 0.8.1.
+**Done on 2026-12-11**, released with 0.8.1.
 
 - `ReplaceTables` has `state_replace_missing`. `from_config` sets it
   if the table was never loaded in this process. `align_state` keeps
@@ -1032,6 +1048,27 @@ station that is not needed goes against that.
      timeout or a refused connection (the other attempts differ only
      in how the answer is parsed). The limit of 20 requests of
      CHKSTUCK-2 does not help here, 8 is below it.
+   - Is it a problem? Not for the speed: with 4 days about 700
+     stations per hour must be checked (68,000 in 96 hours), the
+     check does about 3,000. It is about requests that bring nothing.
+   - Recommendation of Claude (2026-12-11, the maintainer asked
+     whether more parallel checks or a timeout of 5 seconds help):
+     1. Stop after the first attempt if nothing connected (timeout
+        while connecting, refused, name not found). 10 seconds and 1
+        request instead of 40 seconds and 4. Slow stations that
+        answer are not touched. Do this one, in the library.
+     2. Do not wait for the slowest station: a free slot takes the
+        next station at once. More `concurrency` alone does not help,
+        the round still waits. Bigger change, close to CHKSTUCK-3.
+        Only if the speed becomes a problem.
+     3. Two timeouts: a short one to connect (about 5 seconds), the
+        10 seconds stay for the answer. Not checked whether the
+        library can do that today.
+     - Not: one timeout of 5 seconds for all. The maintainer saw
+       stations that react really poorly, a working station marked
+       as broken is worse than a long round.
+     - Not: remove `retries`. The second pass protects against a
+       short problem of the own network.
 
 ### CHKSTUCK-3: Fill the round
 
@@ -1960,6 +1997,29 @@ Everything here is from the public API of both servers.
 - de1 answered one request for `/json/stations?limit=500000` with
   502 after 2 seconds. Not traced.
 
+**After the update to 0.8.1 (2026-12-11, about 17:00 UTC)**
+
+- fi1 runs 0.8.1. Seen from outside: status OK, 68,041 stations, the
+  category lists are complete (234 countries), clicks and pull work.
+- The check of fi1 works. With `recheck-interval` of 4 days it had
+  nearly nothing to do, because fi1 checked all its stations itself
+  in the first day. For a test the maintainer set it to `1day` at
+  17:23 UTC: rounds of 100 stations in about 2 minutes, the stations
+  are marked (`lastlocalchecktime`), no error while writing. **To do:
+  set it back to 4 days** (ground rules).
+- Two findings from the log of that test are under CHKSTUCK-2.
+- **How to read the checks of fi1 from outside** (a mistake was made
+  here on 2026-12-11): `/json/checks` of fi1 also shows the checks
+  that were pulled from de1. They have the name of the worker of de1
+  as `source` (then `rb-radiobrowser-api-worker-f74dd56b8-s5f8k`,
+  both servers name their pods alike) and arrive every 5 minutes.
+  They set `lastchecktime` of a station but not `lastlocalchecktime`.
+  Only checks with the name of a pod of fi1 are its own. To know
+  which pod belongs to which server, ask `/json/checks` of de1.
+- The line `STATS:` in the log of the worker showed stations that
+  were not checked as "Checks/Hour" and "Checks/Day". Renamed on
+  master after 0.8.1 (`8b30b58`).
+
 ### Reaching the developers of the apps
 
 The maintainer can not ask them to test (see above). Three things help.
@@ -2046,6 +2106,16 @@ decided: METUA.
 - How long each phase runs.
 - What to do if old devices can not read the answers sent as a stream
   (B3).
+- **How de1 gets the fix of the check (CHKSTUCK-1)**, asked on
+  2026-12-11, not answered: update de1 to 0.8.1 after fi1 ran well
+  for some days (proposal), or a 0.7.52 with only that fix. Until
+  then one station with a very long answer can stop the check of de1
+  again.
+- **Does fi1 check stations in the test phase?** Today both servers
+  check, each every 4 days, from two addresses. An owner of a station
+  sees two checks in 4 days. Is that inside of the promise (ground
+  rules), or does fi1 run without own checks or with a longer
+  interval until it replaces de1?
 
 ---
 
@@ -2499,7 +2569,14 @@ proposals to confirm when implementing. Not started.
   "30days", the cleanup deletes older rows), `clickcount-days`
   (default 7). Both in `/json/config`.
 - `update_stations_clickcount` reads the counters instead of
-  `StationClick`. `ClickTimestamp` of the station stays as it is.
+  `StationClick`.
+- `ClickTimestamp` of the station (`clicktimestamp` in the API):
+  today the same statement sets it every time to the newest row of
+  the station in `StationClick`. A station whose last click is older
+  than `clicks-timeout` gets NULL. With a short `clicks-timeout` that
+  loses the time of the last click. Proposal (Claude, 2026-12-11):
+  set it when a click is written and never calculate it again from
+  the rows, so it does not depend on `clicks-timeout`.
 - "The days that exist" (point 6), proposal: the older days are the up
   to 6 days before the last complete day, but not before the oldest
   day in the table and not before the day the station was added. A
@@ -10433,6 +10510,13 @@ database:
   - Way without code: fill a new server from a dump instead of by pull
     (ROLLOUT, A8), then the times stay.
   - Look at it again with FEED.
+- **MISC-7 The password of the database is in the log**: at start the
+  whole config is written to the log (`info!("Config: {:#?}", config)`
+  in `src/main.rs`), with `connection_string` and
+  `connection_readonly_string` as they are. Seen in the log of the
+  worker of fi1 on 2026-12-11. Proposal: hide the password part of
+  both when they are printed. Also look at `cache_url` and at
+  `/json/config`. Not started.
 
 ---
 
