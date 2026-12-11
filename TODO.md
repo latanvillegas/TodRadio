@@ -933,20 +933,26 @@ it was tried out.
   cleaning of what another server sends. Only: the pull must not stop
   when an item can not be written (BATCH). Reason: pull means full
   trust, and the servers shall not drift apart.
-- **A value that is too long is cut to the limit, in `/json/add` and
-  from a stream header alike** (2026-12-11). Same lengths for both
-  ways in. The header is not ignored, and `/json/add` does not refuse
-  the station because of a long name, tag list, language or state.
-  It stores the cut value.
-- Not said by the maintainer, proposal: urls are the exception,
-  because a cut url is another url or a dead link. The stream url
-  that is too long is refused by `/json/add` as today. A homepage or
-  favicon that is too long is refused by `/json/add` as today, and
-  ignored if it comes from a stream header. See "Open decisions".
+- **`/json/add` refuses a value that is too long, a stream header
+  is cut** (2026-12-11). Same lengths for both ways in.
+  - `/json/add` answers `ok: false` with a message that names the
+    field and the limit, as it does for urls today (`check_max_len`:
+    "name is longer than 400 chars"). Who adds a station shall be
+    told what is wrong and not get a station that was cut silently.
+  - A value from a stream header is cut to the limit. The header is
+    not ignored. Nobody reads an answer there.
+  - The rule behind it: where somebody can read the answer the value
+    is refused, where nobody can it is cut.
+  - On the same day the maintainer first said "cut in `/json/add`
+    too" and took it back. Do not open it again.
+- Not said by the maintainer, proposal: a homepage or favicon from a
+  stream header that is too long is ignored and not cut, because a
+  cut url is a dead link. See "Open decisions".
 - **The counter of failures in a row is a column of `Station`**
   (2026-12-11), not an own table.
 - **The limits are just above the data of today** (2026-12-11): name
-  400 characters, tags 1000 in total (40 per tag as today), language
+  400 characters, tags 1000 in total (a single tag: see "Open
+  decisions"), language
   250, state 250, urls 1000 as today (`max-url-len`). All as config
   options. They apply to `/json/add` and to values from stream
   headers. Measured on fi1 on 2026-12-11 (68,078 stations): longest
@@ -1039,9 +1045,15 @@ servers. Pulled data is not fitted (decided).
   at the end.
 - Text that means something (name, tags, language, state): the
   limits of "Decided", the same for `/json/add` and for values from
-  stream headers. Both cut a value that is too long (decided). The
-  answer of `/json/add` stays `ok: true`. Proposal: it tells in
-  `message` which fields were cut, so that the sender can see it.
+  stream headers. `/json/add` refuses a value that is too long and
+  says which field and which limit, a stream header is cut
+  (decided).
+- This changes what `/json/add` does today: name, tags, language and
+  state are stored in any length now, only url, homepage and favicon
+  have a limit (`max-url-len`). It is a change of an existing
+  endpoint, decided by the maintainer. It goes into `CHANGELOG.md`
+  and `static/docs.hbs` with the release that brings it, and the
+  docs get the list of limits.
 - Identity (uuid, url, change uuid): never cut. Refuse the item. A
   cut url is another url.
 - Control characters and line breaks are removed from every text
@@ -1133,8 +1145,17 @@ Points 5 and 6, `CHANGELOG.md`.
 
 - The limits for the fields that are only shown (log of a step,
   server software, admin, description): proposals in HARDEN-0.
-- Urls that are too long (stream url, homepage, favicon): refuse or
-  ignore as proposed under "Decided", or cut them too?
+- A homepage or favicon from a stream header that is too long:
+  ignore it (proposal) or cut it like the other fields?
+- The limit for a single tag. The decision of the limits says "40
+  per tag as today", but that was a mistake in the question: there
+  is no such limit in `/json/add`. `max-cache-item-len` (env
+  `MAX_LEN_TAG`, default 40) only keeps a tag or a language of 40
+  characters or more out of the lists `/json/tags` and
+  `/json/languages` (`src/refresh/mod.rs`). The station keeps the
+  tag. So: make 40 a real limit for `/json/add` and the headers
+  (refuse / cut), or leave a single tag free and only limit the
+  whole list to 1000?
 
 ### Not part of it
 
