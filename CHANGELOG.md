@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+* WORKER: the STATS line of the cleanup showed stations that were not checked as "Checks/Hour" and "Checks/Day". It now says "not checked locally in the last hour .., in the last day ..". The value "to do" was the same as "Checks/Day" and is gone
+
 ## [0.8.1] 2026-12-11
 ### Added
 * WORKER: warning at start if `clicks-timeout` is shorter than 2 days. `clicktrend` is the clicks of the last 24 hours minus the clicks of the 24 hours before, with less than 2 days of clicks it is the same as the clicks of the last 24 hours

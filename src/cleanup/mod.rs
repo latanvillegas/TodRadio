@@ -32,8 +32,8 @@ where
 {
     let delete_chunksize = 10000;
 
-    let checks_hour = conn_readwrite.get_station_count_todo(1)?;
-    let checks_day = conn_readwrite.get_station_count_todo(24)?;
+    // stations this server did not check itself in the last hour / the last day
+    let stations_todo_hour = conn_readwrite.get_station_count_todo(1)?;
     let stations_broken = conn_readwrite.get_station_count_broken()?;
     let stations_working = conn_readwrite.get_station_count_working()?;
     let stations_todo = conn_readwrite.get_station_count_todo(24)?;
@@ -85,11 +85,10 @@ where
     conn_readwrite.calc_country_field()?;
 
     info!(
-        "STATS: {} Checks/Hour, {} Checks/Day, {} Working stations, {} Broken stations, {} to do, deletable {} + {}, duplicates_deleted {}",
-        checks_hour,
-        checks_day,
+        "STATS: {} Working stations, {} Broken stations, not checked locally in the last hour {}, in the last day {}, deletable {} + {}, duplicates_deleted {}",
         stations_working,
         stations_broken,
+        stations_todo_hour,
         stations_todo,
         stations_deletable_never_worked,
         stations_deletable_were_working,
