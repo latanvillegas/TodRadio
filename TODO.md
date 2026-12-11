@@ -9,9 +9,9 @@ State (2026-12-11):
 
 - Everything that is marked as done below is on `master`. 0.8.0
   (2026-12-10) and 0.8.1 (2026-12-11) are released.
-- fi1 (new server) runs 0.8.1, de1 (old server) runs 0.7.51. See
-  ROLLOUT, "fi1: the shadow server". de1 is updated to 0.8.1 next
-  (decided 2026-12-11), see ROLLOUT, "de1: before its upgrade".
+- Both servers run 0.8.1: fi1 (new server) since 2026-12-11 about
+  17:00 UTC, de1 (old server) since 2026-12-11 about 19:25 UTC. See
+  ROLLOUT, "fi1: the shadow server" and "de1: before its upgrade".
 - The stream check library `av-stream-info-rust` and the Helm chart
   are own repositories of the maintainer. CHKSTUCK-2 is mostly work in
   the library. Proposal (2026-12-11): have both next to this
@@ -2177,10 +2177,36 @@ loaded. The first check round writes the wave of A1, as on fi1.
 - The wave of state changes was not run, only counted (see above).
 - fi1 ran 0.8.1 for one day when this was decided.
 
-**After the upgrade, to do:** compare `replace_tables_hash` of both
-servers, set `recheck-interval` of fi1 back to 4 days, remove the old
-file `iso_3166_2.csv` from `radio-database` when no server before
-0.8.0 is left, package the chart.
+**Done: de1 runs 0.8.1 since 2026-12-11, about 19:25 UTC.** The
+maintainer took a dump directly before
+(`backup-de1-20261211201900.sql`, 98 migrations, 68,137 stations,
+checked: complete) and did the helm upgrade. Seen from outside right
+after it:
+
+- `/json/stats`: 0.8.1, status OK, 68,067 stations.
+- `replace_tables_hash` is `7064c287c86c5102` on de1 and on fi1, so
+  de1 has the same lists, the new ISO 3166-2 list too.
+- `/json/config` shows the new settings: `clicks-timeout` 7 days,
+  broken stations 15 days, never working 1 day.
+- The new worker checks: 100 checks in its first minutes, and the
+  stations changed last have a state with its code from the new list
+  (`New Mexico` with `US-NM`, which the old list did not have).
+- json, xml, csv, m3u, the docs page and `/metrics` answer with 200.
+- The maintainer sees the real addresses of clients in the log of the
+  API pods (B4).
+- `/json/countries` of de1 has 239 rows, fi1 has 234: de1 still has
+  stations with the codes `au`, `bg`, `cz`, `it` in lowercase and one
+  with `EU`. Expected (A7), the first check round writes the codes in
+  uppercase. To check after 4 days: that de1 has 234 too, and what
+  happens with `EU`.
+
+**Still to do:** push the commit of the helm chart (`4fcf673`) and
+package the chart, watch the first check round of de1 (changes per
+day by source, errors in the log of the worker), remove the old file
+`iso_3166_2.csv` from `radio-database` when no server before 0.8.0
+uses it anymore (de1 and fi1 do not, servers of other operators are
+not known). `recheck_interval` of fi1 is out of its values again
+(maintainer, 2026-12-11).
 
 ### fi1: new install and into the pool, after the upgrade of de1
 
