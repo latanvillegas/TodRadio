@@ -136,6 +136,10 @@ pub struct ReplaceTables {
     state_names: HashSet<(String, String)>,
     /// country codes that have entries in the list
     state_countries: HashSet<String>,
+    /// The state replace table could not be loaded yet (file missing, url
+    /// not reachable at start). Without it names in other languages
+    /// ("Bavaria") are not known, so no state is removed as unknown.
+    state_replace_missing: bool,
 }
 
 fn clone_cache(
@@ -182,6 +186,7 @@ impl ReplaceTables {
             state_to_code: HashMap::new(),
             state_names: HashSet::new(),
             state_countries: HashSet::new(),
+            state_replace_missing: false,
         }
     }
 
@@ -273,6 +278,13 @@ impl ReplaceTables {
         self
     }
 
+    /// Tell that the state replace table was never loaded. Then no state
+    /// is removed as unknown (`align_state`).
+    pub fn with_state_replace_missing(mut self, missing: bool) -> Self {
+        self.state_replace_missing = missing;
+        self
+    }
+
     /// Load the tables that are currently active in this process
     pub fn from_config() -> Self {
         ReplaceTables::new(
@@ -281,6 +293,7 @@ impl ReplaceTables {
             clone_cache(get_cache_language_to_code(), "language to code table"),
         )
         .with_state_replace(clone_cache(get_cache_state_replace(), "state replace table"))
+        .with_state_replace_missing(get_cache_state_replace().is_none())
         .with_iso_3166_2(clone_cache(get_cache_iso_3166_2(), "iso-3166-2 list"))
         .with_iso_3166_2_parent(clone_cache(
             get_cache_iso_3166_2_parent(),
@@ -562,6 +575,8 @@ pub struct AlignedState {
 ///   the list (`find_subdivision`), the station gets code and name
 /// - a text that can not be assigned is removed. Only for countries that
 ///   have entries in the list, so a missing or short list removes nothing.
+///   And only if the state replace table was loaded at least once: a
+///   server that could not load it yet keeps the text.
 ///   A name of the list that exists twice stays without a code.
 ///
 /// * `iso_3166_2` - code of the station, already normalized
@@ -602,6 +617,20 @@ pub fn align_state(
         .state_names
         .contains(&(country.clone(), replaced.trim().to_lowercase()));
     if !replaced.is_empty() && !is_name && tables.state_countries.contains(&country) {
+        if tables.state_replace_missing {
+            // The table that knows "Bavaria" is "Bayern" is not there. The
+            // state is kept until the table is loaded.
+            if warn_once("state-replace-missing") {
+                warn!(
+                    "The state replace table is not loaded. States that are not in the ISO 3166-2 list are kept until it is loaded"
+                );
+            }
+            return AlignedState {
+                state: replaced,
+                iso_3166_2: iso_3166_2.map(|code| code.to_string()),
+                sources,
+            };
+        }
         sources.push(ChangeSource::StateUnknown);
         return AlignedState {
             state: String::new(),
@@ -1246,6 +1275,26 @@ mod tests {
         // and without the parents neither
         let plain = tables().with_iso_3166_2(map(&[("ES-CB", "Cantabria"), ("ES-S", "Cantabria")]));
         assert_eq!(find_subdivision("ES", "Cantabria", &plain), None);
+    }
+
+    /// A server that starts while the state replace table can not be
+    /// loaded must not remove states. The table knows the names in other
+    /// languages, without it they look unknown.
+    #[test]
+    fn state_is_kept_while_the_state_replace_table_is_missing() {
+        let t = us_tables().with_state_replace_missing(true);
+        let a = align_state("US", None, "Somewhere Else", &t);
+        assert_eq!(a.state, "Somewhere Else");
+        assert_eq!(a.iso_3166_2, None);
+        assert!(a.sources.is_empty());
+        // what can be found in the ISO 3166-2 list is still assigned
+        let a = align_state("US", None, "NY", &t);
+        assert_eq!((a.state.as_str(), a.iso_3166_2.as_deref()), ("New York", Some("US-NY")));
+        // with the table loaded the same state is removed
+        let t = us_tables().with_state_replace_missing(false);
+        let a = align_state("US", None, "Somewhere Else", &t);
+        assert_eq!(a.state, "");
+        assert_eq!(sources_to_string(&a.sources), "state-unknown");
     }
 
     #[test]

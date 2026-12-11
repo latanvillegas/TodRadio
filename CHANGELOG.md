@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * CONFIG: `check-step-log-max-size` (`CHECK_STEP_LOG_MAX_SIZE`), max size in bytes of the log and the url of a check step, default 16384. A longer one is cut and ends with `... (cut)`. Never more than 65535, the size of the column
 
 ### Fixed
+* WORKER: a server that could not load the state replace table yet (file missing, url not reachable at start) did remove every state that is not a name of the ISO 3166-2 list, also the ones the table would have translated (`Bavaria`). Now no state is removed as unknown until the table was loaded once. A warning in the log tells it
 * WORKER: a station whose check result could not be written completely was never marked as checked. It was checked again in every round and did block the check of all other stations. This happened with streams that answer with a very long text, for example the request as JSON: the log of the check was longer than the column of the check steps. Now a station is always marked as checked: the check steps are written last and an error there is only logged, a check that can not be written is written as broken
 * WORKER: the log of a check step is cut to `check-step-log-max-size` before it is written
 * API (axum): the lists of countries, country codes, languages, tags, states and codecs use `api-default-limit` and `api-max-limit` again. Without the parameter `limit` they returned 100 rows only, the old web server returned up to `api-default-limit` rows (all 235 countries with the default of 1000)

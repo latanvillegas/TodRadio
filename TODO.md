@@ -145,6 +145,7 @@ scripts/real-stream-test.sh
 | Id | Title | State |
 |---|---|---|
 | ADDFLOOD | About 15,700 stations were added by one automatic source in 29 hours (2026-12-01/02): what to do with them, and limits for `/json/add` | limits decided, what happens with the import is open, not started |
+| LISTS | The replace lists come from a central place. A server that can not load them must not damage data | LISTS-1 (no state is removed while the state replace list is missing) done on master for 0.8.1 (2026-12-11), the rest are proposals |
 | CHKSTUCK | A station that can not be written blocks the check of all stations (de1 since 2026-12-04, fi1 next) | found on 2026-12-11, the stations are deleted on both servers and the check runs again (CHKSTUCK-0), decided (2026-12-11), CHKSTUCK-1 is done on master for 0.8.1 (not released), the rest is not started |
 | HARDEN | Data from outside is checked before it goes into the database, and one bad item never stops a job | rules and the main points decided (2026-12-11), details are proposals, not started |
 | ROLLOUT | Release what is implemented: a new server next to the old one, then replace it | plan of the maintainer, problem cases collected, not started |
@@ -665,6 +666,81 @@ See above.
   others).
 - Duplicates with the same url. That is solved since November.
 - An alarm. The panel in Grafana is enough for now.
+
+---
+
+## LISTS: The replace lists come from a central place
+
+Talked about on 2026-12-11. Under "Decided" is only what the
+maintainer said himself.
+
+### What the maintainer said
+
+- The big lists (state replace with some thousand entries, ..) are
+  not packaged with the API. He puts them on a central location that
+  he manages, all servers load them from there by url.
+- Reason: they must be updated without a new release of the API, and
+  he does not want a list with 5,000 entries in the package.
+- The files in `etc/` of the repository are small defaults on
+  purpose. `etc/state-replace.csv` was cleaned for 0.8.0 (`08ba560`)
+  and only has values that are no state in any country.
+
+### Problem
+
+- Since 0.8.0 a state that is not found in the ISO 3166-2 list of the
+  country is removed (`align_state` in `src/rules/mod.rs`, source
+  `state-unknown`). The state replace list is what translates
+  "Bavaria" to "Bayern" before that. So the list is a part of the
+  rule now: without it the rule removes states that are right.
+- `load_all_extra_configs` (`src/config/mod.rs`): if a reload fails,
+  the old list stays. That is fine. But if the server starts and can
+  not reach the url, the list is empty until the next load that
+  works, and there is only a warning.
+- In that time every station that is checked and has a state that
+  needs the list loses its state, as a normal change that the other
+  servers pull. On fi1 about 12,000 changes had the source
+  `state-replace` (2026-12-11), that is the size of it.
+- An answer that is wrong but can be parsed (empty file after an
+  upload that failed, error page with status 200) replaces the good
+  list in the same way. Not solved, see below.
+
+### Decided
+
+- **No state is removed as unknown until the state replace list was
+  loaded once** (2026-12-11). Done, see LISTS-1.
+- The central location stays. The servers trust it, the maintainer
+  manages it. Nothing refuses a list because it got smaller.
+
+### LISTS-1: Keep states while the list is missing
+
+**Done on 2026-12-11**, on master, for 0.8.1.
+
+- `ReplaceTables` has `state_replace_missing`. `from_config` sets it
+  if the table was never loaded in this process. `align_state` keeps
+  a state then instead of removing it, and writes one warning.
+- What is found in the ISO 3166-2 list directly (name, code, part of
+  a text) is still assigned. Only the removal waits.
+- A list that was loaded and is empty counts as loaded: that is the
+  will of who manages it.
+- A server that has no state replace file at all (wrong path) never
+  removes a state. The warning in the log says so.
+- Unit test `state_is_kept_while_the_state_replace_table_is_missing`.
+  Not tried with a real server and a url that is down.
+
+### Proposals, not decided
+
+- Keep the last good download on disk and use it at start if the url
+  can not be reached. Needs a directory the server may write to.
+- Package the full list as a fallback that the central one replaces.
+  The maintainer does not want to package it (see above), so only if
+  that changes.
+- The same question for the other lists that are loaded by url: tag
+  replace, language replace, language to code, ISO 3166-2, the static
+  update list and the deletion list. What does a server do wrong
+  while one of them is empty? Not looked at. For the ISO list
+  `align_state` is safe already (a missing list removes nothing).
+- A list that arrives broken (empty file, error page). A minimum of
+  content, or a line at the end of the file that says "complete".
 
 ---
 
