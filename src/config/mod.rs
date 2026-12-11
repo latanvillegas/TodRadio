@@ -322,6 +322,7 @@ fn build_config_from_options(options: &config::ConfigOptions) -> Result<Config, 
         max_url_len: options.max_url_len,
         cache_max_size: options.cache_max_size,
         api_max_parallel_streams: options.api_max_parallel_streams,
+        trusted_proxies: options.trusted_proxies,
         list_files_dir: options.list_files_dir.clone(),
         list_files_interval: parse_duration(&options.list_files_interval)?,
         list_files_formats: options.list_files_formats.clone(),
@@ -394,6 +395,7 @@ fn load_config_from_file(config_file_path: &str, config: &mut Config) -> anyhow:
     update_config_number_usize(&toml_config, "max-url-len", &mut config.max_url_len)?;
     update_config_number_usize(&toml_config, "cache-max-size", &mut config.cache_max_size)?;
     update_config_number_usize(&toml_config, "api-max-parallel-streams", &mut config.api_max_parallel_streams)?;
+    update_config_number_usize(&toml_config, "trusted-proxies", &mut config.trusted_proxies)?;
     update_config_string(&toml_config, "list-files-dir", &mut config.list_files_dir)?;
     update_config_duration(&toml_config, "list-files-interval", &mut config.list_files_interval)?;
     update_config_string(&toml_config, "list-files-formats", &mut config.list_files_formats)?;

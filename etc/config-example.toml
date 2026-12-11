@@ -25,6 +25,17 @@
 #ip-blacklist-message = "You were blacklisted"
 ## IPs that are blacklisted
 #ip-blacklist = ["127.0.0.1","10.0.0.1"]
+## Number of proxies in front of this server that are trusted (reverse
+## proxy, ingress, load balancer that writes the header). The address of a
+## client is used for votes, clicks, the blacklist and the access log. Every
+## proxy appends the address it got the request from to the header
+## X-Forwarded-For, so the address of the client is the entry that the
+## outermost of these proxies wrote: with 1 the last entry, with 2 the one
+## before. Entries further left can be invented by the client and are
+## ignored. 0: no proxy, the header is ignored and the address of the
+## connection is used. Set it to 0 if clients connect to this server
+## directly, otherwise a client can choose its own address.
+#trusted-proxies = 1
 
 ## Cache support
 ## =============

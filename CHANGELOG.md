@@ -6,6 +6,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+* CONFIG: `trusted-proxies` (`TRUSTED_PROXIES`), the number of proxies in front of the server that write the header `X-Forwarded-For`, default 1. 0 means there is no proxy: the header is ignored and the address of the connection is the client
+
+### Changed
+* API: the address of a client (votes, clicks, ip blacklist, access log) is a parsed IP address now. Until now it was the complete text of the header `X-Forwarded-For`, so a client that sent the header itself with an invented value was a new client with every request. Now only the entry that the outermost trusted proxy wrote counts (`trusted-proxies`). An entry that is not an address, or a missing header, gives the address of the connection. An entry of `ip-blacklist` must be an address in the form the server prints it in the access log
+* API: a vote belongs to the IPv4 address or, for IPv6, to the /64 network of the address. A device changes the second half of its IPv6 address by itself, so the full address was a new voter every time
+
 ### Fixed
 * WORKER: the STATS line of the cleanup showed stations that were not checked as "Checks/Hour" and "Checks/Day". It now says "not checked locally in the last hour .., in the last day ..". The value "to do" was the same as "Checks/Day" and is gone
 

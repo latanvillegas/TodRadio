@@ -198,7 +198,7 @@ pub fn do_api_calls<DBRead,DBWrite>(
     registry: RegistryLinks,
     base_url: String,
     content_type: &str,
-    remote_ip: String,
+    remote_ip: std::net::IpAddr,
 ) -> Result<(bool, ApiResponse)> where
     DBWrite: DbConnection + DbConnectionWrite,
     DBRead: DbConnection,
@@ -292,8 +292,8 @@ pub fn do_api_calls<DBRead,DBWrite>(
             "codecs" => Ok((true,encode_extra(connection_readonly.get_1_n("Codec", Some(String::from(parameter)), all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format, "codec")?)),
             "tags" => Ok((true,encode_extra(connection_readonly.get_extra("TagCache", "TagName", Some(String::from(parameter)), all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format, "tag")?)),
             "states" => Ok((true,encode_states(connection_readonly.get_states(None, Some(String::from(parameter)), all_params.param_order, all_params.param_reverse, all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?, format)?)),
-            "vote" => Ok((false,encode_message(connection_readwrite.vote_for_station(&remote_ip, get_only_first_item(connection_readonly.get_station_by_uuid(parameter)?)), format)?)),
-            "url" => Ok((false,encode_station_url(connection_readwrite, get_only_first_item(connection_readonly.get_station_by_uuid(parameter)?), &remote_ip, format, config.click_valid_timeout.as_secs(),registry)?)),
+            "vote" => Ok((false,encode_message(connection_readwrite.vote_for_station(&crate::api::voter::voter_network(remote_ip).to_string(), get_only_first_item(connection_readonly.get_station_by_uuid(parameter)?)), format)?)),
+            "url" => Ok((false,encode_station_url(connection_readwrite, get_only_first_item(connection_readonly.get_station_by_uuid(parameter)?), &remote_ip.to_string(), format, config.click_valid_timeout.as_secs(),registry)?)),
             "stations" => {
                 match parameter {
                     "topvote" => Ok((true,Station::get_response(connection_readonly.get_stations_topvote(all_params.param_hidebroken, all_params.param_offset, all_params.param_limit)?.drain(..).map(|x| x.into()).collect(), format)?)),
@@ -337,7 +337,7 @@ pub fn do_api_calls<DBRead,DBWrite>(
             let format = command;
             let command = parameter;
             match command {
-                "url" => Ok((false,encode_station_url(connection_readwrite, get_only_first_item(connection_readonly.get_station_by_uuid(search)?), &remote_ip, format, config.click_valid_timeout.as_secs(), registry)?)),
+                "url" => Ok((false,encode_station_url(connection_readwrite, get_only_first_item(connection_readonly.get_station_by_uuid(search)?), &remote_ip.to_string(), format, config.click_valid_timeout.as_secs(), registry)?)),
                 _ => Ok((false,ApiResponse::NotFound)),
             }
         }else{

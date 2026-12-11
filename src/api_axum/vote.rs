@@ -16,8 +16,13 @@ pub async fn endpoint_vote(
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
 ) -> Response<Body> {
-    // the same address as for every other endpoint and as in rouille
-    let remote_ip = super::other::client_ip(&headers, &addr);
+    // the same address as for every other endpoint, for IPv6 its network
+    let remote_ip = crate::api::voter::voter_network(super::other::client_ip(
+        &headers,
+        &addr,
+        appstate.config.trusted_proxies,
+    ))
+    .to_string();
 
     let station = appstate
         .db_readonly

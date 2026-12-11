@@ -390,6 +390,10 @@ pub struct ConfigOptions {
     #[arg(long, env = "API_MAX_PARALLEL_STREAMS", default_value_t = 16)]
     pub api_max_parallel_streams: usize,
 
+    /// Number of proxies in front of this server that write the header X-Forwarded-For and are trusted. 0 = the header is ignored, the address of the connection is the client
+    #[arg(long, env = "TRUSTED_PROXIES", default_value_t = 1)]
+    pub trusted_proxies: usize,
+
     /// Directory for the files of the complete station list (axum). Empty: no files are written
     #[arg(long, env = "LIST_FILES_DIR", default_value = "")]
     pub list_files_dir: String,
@@ -502,6 +506,7 @@ pub struct Config {
     pub max_url_len: usize,
     pub cache_max_size: usize,
     pub api_max_parallel_streams: usize,
+    pub trusted_proxies: usize,
     pub list_files_dir: String,
     pub list_files_interval: Duration,
     pub list_files_formats: String,
