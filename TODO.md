@@ -10,7 +10,8 @@ State (2026-12-11):
 - Everything that is marked as done below is on `master`. 0.8.0
   (2026-12-10) and 0.8.1 (2026-12-11) are released.
 - fi1 (new server) runs 0.8.1, de1 (old server) runs 0.7.51. See
-  ROLLOUT, "fi1: the shadow server".
+  ROLLOUT, "fi1: the shadow server". de1 is updated to 0.8.1 next
+  (decided 2026-12-11), see ROLLOUT, "de1: before its upgrade".
 - The stream check library `av-stream-info-rust` and the Helm chart
   are own repositories of the maintainer. CHKSTUCK-2 is mostly work in
   the library. Proposal (2026-12-11): have both next to this
@@ -2020,6 +2021,106 @@ Everything here is from the public API of both servers.
   were not checked as "Checks/Hour" and "Checks/Day". Renamed on
   master after 0.8.1 (`8b30b58`).
 
+### de1: before its upgrade, checked on 2026-12-11
+
+**Decided by the maintainer (2026-12-11): de1 is updated to 0.8.1 as
+soon as possible.** No 0.7.52. This was the open decision how de1
+gets the fix of the check (CHKSTUCK-1): until the upgrade one station
+with a very long answer can stop the check of de1 again. fi1 stays a
+shadow server meanwhile, so phase 4 comes before phase 3. A2, A5 and
+A6 do not arise then: they need an old server that pulls from a new
+one.
+
+**One thing had to be changed: the ISO 3166-2 list of de1.**
+
+- The values of de1 do not set `iso_3166_2_file`. The default of the
+  helm chart was the old file `iso_3166_2.csv`: 193 entries for 20
+  countries, partly with other names than the new list (`Vienna` and
+  not `Wien`, `Tuscany` and not `Toscana`). fi1 had the new file
+  `iso_3166_2_new.csv` in its values.
+- 0.8.1 removes a state that it does not find in the list, for every
+  country that has entries in the list (`align_state` in
+  `src/rules/mod.rs`). With the old list that is up to about 17,400
+  stations of these 20 countries in the dump of 2026-12-10, 6,425 of
+  them in the US (the old list knows 13 states of the US). Counted by
+  comparing the states of the dump with the names of both lists,
+  without the state replace table, so it is an upper limit. de1 would
+  write these as changes and fi1 would pull them.
+- Done: the default of the chart is the new file now (helm chart,
+  commit `4fcf673`, not pushed, the chart is not packaged). Rendered
+  with the values of de1 and of fi1: both get `iso_3166_2_new.csv`.
+  The line in the values of fi1 is removed, it is not needed anymore.
+- The directory `test/` with the values of the servers is not in git
+  (`.gitignore` of the helm chart).
+- The old file must stay at `db.radio-browser.info` until de1 is
+  updated, 0.7.51 loads it (A4).
+- **A check after the upgrade:** `/json/config` shows
+  `replace_tables_hash`. It covers the ISO 3166-2 list too. fi1 had
+  `7064c287c86c5102` on 2026-12-11. de1 must show the same value as
+  fi1 once it has loaded its lists.
+
+**Rehearsal of the upgrade (phase 1, the small form).** Local, with
+the images `segleralex/radiobrowser-api-rust:0.7.51` and `:0.8.1` from
+Docker Hub and MariaDB 11.8. Data: `backup.sql` of 2026-12-10 (schema
+of 0.7.51 with 98 migrations, 68,001 stations, 146,247 history
+entries, about 285,000 clicks), taken as a dump of de1.
+
+- To restore the dump: as root, and the user `radio` must exist. The
+  view `StationCheck` has `radio` as definer, another user can not
+  create it. The restore takes 9 seconds.
+- **The migration** from 98 to 104 migrations runs in 3 seconds
+  without an error, started like the job of the helm chart
+  (`cli migrate` with `DATABASE_URL`).
+- **Collation (LANG):** `Language` is `utf8mb4_bin` before and after,
+  in `Station` and `StationHistory`. `Subcountry` is
+  `utf8mb4_unicode_ci` in `Station` and `utf8mb4_bin` in
+  `StationHistory`, before and after.
+- **Old pods while the new ones come.** The migration job is a
+  `pre-upgrade` hook, so pods of 0.7.51 still run when the schema is
+  new. Tried in this order: 0.7.51 runs, migration, requests to the
+  same process. `/json/stats`, a search, `/json/url`, `/json/vote` and
+  `/json/add` work. No downtime is needed.
+- A station that an old pod adds in this time gets the old value
+  `INITIAL` as `Source` in `StationHistory` (the old worker would
+  write `AUTO`). A few rows at most. They can be renamed with the
+  statement of the migration `20261121_200001`. Not checked: how 0.8.1
+  shows such a row.
+- **No way back by starting the old version.** A 0.7.51 that starts on
+  the migrated database panics with "Database downgrade would be
+  neccessary" (`simple_migrate.rs`), also with `no-migrations`. The
+  process stays but does not answer. So an old pod that restarts
+  during the rollout is gone, and the way back is the dump: take one
+  directly before the upgrade.
+- **0.8.1 on the migrated data** starts and gives the same number of
+  rows as 0.7.51 for: a search with `limit=200`, the stations of AT
+  (437), `/json/countries` (235), `/json/tags?limit=500`,
+  `/json/languages` (620), `lastchange` with `limit=50`. Only the
+  numbers of rows were compared, not the content.
+- **Redis (C2):** the keys of 0.8.1 start with `cache2:`
+  (`src/api_axum/cache.rs`), the ones of 0.7.51 do not. Old and new
+  pods can use the same Redis.
+
+**What changes on de1 with the chart, all decided above:**
+`clicks-timeout` 7 days instead of 1 (every `clickcount` grows to
+about 7 times within a week), broken stations are deleted after 15
+days and ones that never worked after 1 day (was: off and 20 days),
+`recheck-interval` 4 days instead of 5, the state replace table is
+loaded. The first check round writes the wave of A1, as on fi1.
+
+**Not checked:**
+
+- B4: that the proxy of de1 sends `X-Forwarded-For`. If the access log
+  of fi1 shows real addresses, the same setup on de1 is fine.
+- B5: de1 gets all real clients on the list streams of 0.8.x and
+  STREAMLIMIT is not built. Until then Traefik is the only protection.
+- The wave of state changes was not run, only counted (see above).
+- fi1 ran 0.8.1 for one day when this was decided.
+
+**After the upgrade, to do:** compare `replace_tables_hash` of both
+servers, set `recheck-interval` of fi1 back to 4 days, remove the old
+file `iso_3166_2.csv` from `radio-database` when no server before
+0.8.0 is left, package the chart.
+
 ### Reaching the developers of the apps
 
 The maintainer can not ask them to test (see above). Three things help.
@@ -2106,11 +2207,6 @@ decided: METUA.
 - How long each phase runs.
 - What to do if old devices can not read the answers sent as a stream
   (B3).
-- **How de1 gets the fix of the check (CHKSTUCK-1)**, asked on
-  2026-12-11, not answered: update de1 to 0.8.1 after fi1 ran well
-  for some days (proposal), or a 0.7.52 with only that fix. Until
-  then one station with a very long answer can stop the check of de1
-  again.
 - **Does fi1 check stations in the test phase?** Today both servers
   check, each every 4 days, from two addresses. An owner of a station
   sees two checks in 4 days. Is that inside of the promise (ground
