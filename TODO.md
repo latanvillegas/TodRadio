@@ -2651,8 +2651,9 @@ version.
 
 **Tests (2026-12-11):**
 
-- `cargo test`: 87 passed (80 before). New: the client address (6
-  tests), the voter network and hash, the list in all formats.
+- `cargo test`: 87 passed (80 before). New: the client address (5
+  tests, they replace 1), the voter network, the voter hash, the
+  list in all formats.
 - `scripts/vote-test.sh` (new, two servers, about 2 minutes, 55
   checks): all passed. One vote per voter, invented header entries,
   IPv6 /64, the sums on both servers, no number counted twice after
