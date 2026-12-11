@@ -2701,12 +2701,13 @@ it needs an own option for the vote servers (small).
    - The three vote options are not written yet. The defaults are
      right for both servers, so the release does not depend on them.
    - de1 and fi1 need no entry in their values: 1 is right for both.
-     de1 has a load balancer of Hetzner in front of Traefik and its
-     access log shows the addresses of the clients (2026-12-11), with
-     one entry in the header. That fits a load balancer in TCP mode.
-     If it is ever changed to HTTP mode the value becomes 2 and
-     Traefik must trust the load balancer
-     (`forwardedHeaders.trustedIPs`).
+     de1 has a load balancer of Hetzner in front of Traefik that
+     passes the address of the client with the PROXY protocol
+     (maintainer, 2026-12-11). So Traefik sees the client and writes
+     the only entry of the header, and the access log of de1 shows
+     the addresses of the clients. If the load balancer is ever
+     changed to HTTP mode the value becomes 2 and Traefik must trust
+     the load balancer (`forwardedHeaders.trustedIPs`).
 4. Both servers need the version, see "Mixed versions".
 5. Tell the users before: `votes` of all stations goes to 0, `topvote`
    and `order=votes` start empty. Website: the text next to the vote
