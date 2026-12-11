@@ -48,11 +48,13 @@ State (2026-11-22):
   (see CHKSTUCK and HARDEN).
 - **All data from outside is maybe bad.** That is everything that this
   code did not make itself: `/json/add`, the headers and the content of
-  a stream, a homepage, the status page of a streaming server, the data
-  of another server. It is checked in the code before it is inserted:
+  a stream, a homepage, the status page of a streaming server. It is
+  checked in the code before it is inserted:
   length against the column, control characters, ranges of numbers.
   Text that is only shown is cut, identity (uuid, url) is never cut
-  but refused. Never rely on the database to refuse or cut it.
+  but refused. Never rely on the database to refuse or cut it. The
+  data of another server is the exception: it is taken as it is (pull
+  means full trust), only the pull must go on if an item fails.
 - Database changes go into `src/db/db_mysql/migrations.rs` with
   `add_migration(name, up, down)`. Names are sorted, use a timestamp prefix.
   One SQL statement per migration.
@@ -143,8 +145,8 @@ scripts/real-stream-test.sh
 | Id | Title | State |
 |---|---|---|
 | ADDFLOOD | About 15,700 stations were added by one automatic source in 29 hours (2026-12-01/02): what to do with them, and limits for `/json/add` | limits decided, what happens with the import is open, not started |
-| CHKSTUCK | A station that can not be written blocks the check of all stations (de1 since 2026-12-04, fi1 next) | found on 2026-12-11, the stations are deleted on both servers and the check runs again (CHKSTUCK-0), two were added again by the sender, changes in the code are proposals, not started |
-| HARDEN | Data from outside is checked before it goes into the database, and one bad item never stops a job | rules decided (2026-12-11), details are proposals, not started |
+| CHKSTUCK | A station that can not be written blocks the check of all stations (de1 since 2026-12-04, fi1 next) | found on 2026-12-11, the stations are deleted on both servers and the check runs again (CHKSTUCK-0), decided (2026-12-11), CHKSTUCK-1 goes into 0.8.1, not started |
+| HARDEN | Data from outside is checked before it goes into the database, and one bad item never stops a job | rules and the main points decided (2026-12-11), details are proposals, not started |
 | ROLLOUT | Release what is implemented: a new server next to the old one, then replace it | plan of the maintainer, problem cases collected, not started |
 | CS | Change source and sync fix | done and tested, not merged |
 | NORM | Normalize stations when they are added | done |
@@ -729,6 +731,30 @@ maintainer said himself. Everything else is a proposal.
 
 - The 13 stations are deleted by hand on both servers (2026-12-11).
 - The changes in the code get an own work package (this one).
+- **CHKSTUCK-1 is released at once as 0.8.1** (2026-12-11), together
+  with the fix of the category lists. It does not wait for
+  CHKSTUCK-2.
+- **Defaults: 16 KB for the log of a step, 20 requests per check**
+  (2026-12-11), both as config options (`check-step-log-max-size`,
+  `check-max-requests`).
+- **Only a real playlist is followed** (2026-12-11): a playlist
+  content type, or a content that starts like m3u, pls, asx or xspf.
+  JSON, html and plain text are no playlists, the station is broken.
+  The limit of requests stays as the safety net. Known risk: stations
+  that send a bare list of urls as `text/plain` do not work anymore.
+  Count them before the release (CHKSTUCK-2).
+- **Private addresses are refused in the check and in `/json/add`**
+  (2026-12-11). The check refuses loopback, link local and private
+  ranges for the first url and for every redirect and playlist entry,
+  after the name is resolved. `/json/add` refuses a url that is such
+  an address itself. On by default, with an option to allow them for
+  tests and private setups.
+- **Nothing is done about the sender** (2026-12-11). No search in the
+  logs, no block, no mail. The fixes in the code are the answer. If
+  the four stations with `httpbin.org/anything` come back before
+  0.8.1 is out, they are deleted by hand again
+  (`delete-artex-stations.sql` was the statement, with the new
+  uuids).
 
 ### What exists
 
@@ -774,10 +800,10 @@ maintainer said himself. Everything else is a proposal.
 - A total number of requests per check, for example 20, as a
   parameter next to `max_depth`. When it is reached the check ends as
   broken with the reason in the log. New option `check-max-requests`.
-- A playlist is only followed if it looks like one: the content type
-  or the first bytes (`#EXTM3U`, `[playlist]`, xml of asx / xspf). A
-  JSON answer is not a playlist. This removes the case at the root,
-  the limit of requests stays as the safety net.
+- A playlist is only followed if it looks like one (decided): the
+  content type or the first bytes (`#EXTM3U`, `[playlist]`, xml of
+  asx / xspf). A JSON answer is not a playlist. This removes the case
+  at the root, the limit of requests stays as the safety net.
 - A limit for the size of an answer that is read as a playlist, if
   the crate has none.
 
@@ -858,7 +884,7 @@ Point 5, panels in `deployment/grafana-dashboard.json`.
 
 ### CHKSTUCK-5: Private addresses
 
-Point 6. Needs the decision below.
+Point 6 (decided).
 
 ### CHKSTUCK-6: Docs
 
@@ -866,17 +892,7 @@ Point 6. Needs the decision below.
 
 ### Open decisions
 
-- CHKSTUCK-1 as 0.8.1 at once, together with the fix of the category
-  lists (proposal), or wait for CHKSTUCK-2?
-- The numbers: 16 KB for the log, 20 requests per check.
-- Shall a JSON answer never be a playlist, or only the limit of
-  requests?
-- Private addresses: refuse them in the check, in `/json/add`, or
-  both? Is there a server that needs them?
-- Who added the stations: look in the logs of the API for
-  `/json/add` with `ARTEX` (address, User-Agent), and write to the
-  sender if there is a contact? It may be a security researcher who
-  would report what he found.
+- None. All points were decided on 2026-12-11, see "Decided".
 
 ### Not part of it
 
@@ -913,6 +929,24 @@ it was tried out.
 - **All data from outside is treated as maybe bad.** The code checks
   more before it inserts into the database (2026-12-11).
 - Both are ground rules now, see the start of this file.
+- **Pulled data is taken as it is** (2026-12-11). No cutting and no
+  cleaning of what another server sends. Only: the pull must not stop
+  when an item can not be written (BATCH). Reason: pull means full
+  trust, and the servers shall not drift apart.
+- **A value from a stream header that is too long is cut to the
+  limit** (2026-12-11), the same limit that `/json/add` has for the
+  field. The header is not ignored.
+- **The counter of failures in a row is a column of `Station`**
+  (2026-12-11), not an own table.
+- **The limits are just above the data of today** (2026-12-11): name
+  400 characters, tags 1000 in total (40 per tag as today), language
+  250, state 250, urls 1000 as today (`max-url-len`). All as config
+  options. They apply to `/json/add` and to values from stream
+  headers. Measured on fi1 on 2026-12-11 (68,078 stations): longest
+  name 399, tags 891, language 117, state 44, url 932. Over the
+  limit today are only 2 homepages (longest 1,514) and 9 favicons
+  (longest 7,795). They came in before the limit or by pull and stay
+  as they are until something writes the field again.
 
 ### What exists
 
@@ -976,6 +1010,9 @@ one in HARDEN-0, the widths are from `migrations.rs`):
 
 ### Proposed details (suggested, confirm when implementing)
 
+Points 1 and 2 are for `/json/add`, the check and the streaming
+servers. Pulled data is not fitted (decided).
+
 **1. One place where a record is made to fit**
 
 - A module (for example `src/limits.rs`) with one function per record
@@ -993,9 +1030,10 @@ one in HARDEN-0, the widths are from `migrations.rs`):
 - Text that is only shown (log of a step, server software, admin,
   description from a header): cut at a character border, with a mark
   at the end.
-- Text that means something (name, tags, language, state): the rules
-  that `/json/add` uses already. The same rules for values from
-  stream headers and from the pull, not softer ones.
+- Text that means something (name, tags, language, state): the
+  limits of "Decided", the same for `/json/add` and for values from
+  stream headers. `/json/add` refuses a value that is too long (as
+  it does for urls today), a value from a stream header is cut.
 - Identity (uuid, url, change uuid): never cut. Refuse the item. A
   cut url is another url.
 - Control characters and line breaks are removed from every text
@@ -1014,8 +1052,9 @@ one in HARDEN-0, the widths are from `migrations.rs`):
   - server check: `UpdatedAt` is set.
 - No job may read "the next items" by a rule that gives the same
   items again after a failure.
-- A counter of failures in a row per item (column or own small
-  table), and from 3 on the item waits longer each time. So a station
+- A counter of failures in a row per station (a column of `Station`,
+  decided, for example `CheckFailCount`, 0 after a success), and from
+  3 on the station waits longer each time. So a station
   that always fails costs one try per day, not one per round.
 
 **4. Limits for the work itself, not only for the data**
@@ -1071,8 +1110,8 @@ Point 1 to 3 for `StreamingServers` and `checkserver::do_check`.
 
 ### HARDEN-4: The pull
 
-Together with BATCH: the same fitting for pulled changes, checks and
-clicks, and the pull goes on after an item that is refused.
+Together with BATCH: the pull goes on after an item that can not be
+written. No fitting of pulled data (decided).
 
 ### HARDEN-5: Counter of failures and waiting
 
@@ -1084,16 +1123,8 @@ Points 5 and 6, `CHANGELOG.md`.
 
 ### Open decisions
 
-- Cut or refuse for the fields from stream headers that overwrite
-  station data: a name of 5,000 characters from a header, cut to the
-  limit of `/json/add` or ignore the header?
-- Pulled data: refuse an item that this server would not accept by
-  `/json/add`, or take it as it is because "pull means full trust"
-  (ground rules)? Proposal: fit it (cut, clean), but do not refuse
-  for rules of content. Otherwise the servers drift apart.
-- Where the counter of failures is stored: a column of `Station`, or
-  an own table (fits to JOBS).
-- The limits themselves, per field.
+- The limits for the fields that are only shown (log of a step,
+  server software, admin, description): proposals in HARDEN-0.
 
 ### Not part of it
 
