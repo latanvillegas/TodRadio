@@ -2194,6 +2194,8 @@ after it:
 - json, xml, csv, m3u, the docs page and `/metrics` answer with 200.
 - The maintainer sees the real addresses of clients in the log of the
   API pods (B4).
+- A request over IPv6 from the machine of the maintainer gets 200
+  with 0.8.1 (HTTP/2, 19:27 UTC).
 - `/json/countries` of de1 has 239 rows, fi1 has 234: de1 still has
   stations with the codes `au`, `bg`, `cz`, `it` in lowercase and one
   with `EU`. Expected (A7), the first check round writes the codes in
