@@ -179,7 +179,7 @@ scripts/real-stream-test.sh
 | STREAMGROUP | Stream groups: the streams of one station belong together | model decided, details are proposals, not started |
 | BROADCASTER | Broadcaster of a station (ORF for Ö1, Ö3, ...) with a list of broadcasters | model decided, details are proposals, not started |
 | CTRY | Remove country name column | decided, not started |
-| CHK | Explain why a station is marked as broken | proposal, not decided |
+| CHK | Explain why a station is marked as broken | reason per check and check step decided on 2026-12-11 (CHK-0 library, CHK-1 backend, website WP-018), not started; the other ideas are proposals |
 | GEO | Detect geoblocking with several checkers | decided, details of detection are proposals, not started |
 | BOT | Identifiable checker with a page for operators | decided, not started |
 | HLS | Metadata and opt out for owners of HLS streams | decided, not started |
@@ -1072,6 +1072,10 @@ station that is not needed goes against that.
        as broken is worse than a long round.
      - Not: remove `retries`. The second pass protects against a
        short problem of the own network.
+   - Decided on 2026-12-11: none of this is part of the library
+     release 0.14.0 of CHK-0. That release gives a failed request a
+     kind (name not found, refused, timeout while connecting, ...).
+     "Nothing connected" of recommendation 1 can be built on it.
 
 ### CHKSTUCK-3: Fill the round
 
@@ -5424,35 +5428,307 @@ only about 3% have an ISO 3166-2 code.
 
 ## CHK: Explain why a station is marked as broken
 
-**Proposal only.** The maintainer asked what could be improved, nothing is
-decided. Ask before implementing.
+### State (2026-12-11): point 1 decided, not started
 
-Problem: users do not understand why a station is marked as broken. The
-station only has `lastcheckok` 0/1, the real error is free text in the check
-steps (`/json/checksteps`).
+Point 1 of the ideas (a reason per check that a program can read) is
+decided and split into CHK-0 (library), CHK-1 (backend), CHK-2 (docs)
+and WP-018 of the website. Points 2 to 5 are still proposals, see
+"Ideas that are not decided" at the end. Ask before implementing them.
 
-Ideas, in suggested order:
+Order: CHK-0 -> release of the library on crates.io -> CHK-1 and
+CHK-2 -> release of the backend -> WP-018 of the website
+(`radiobrowser-web-angular/TODO.md`).
 
-1. **Machine readable reason per check**, e.g. `dns`, `connect`, `tls`,
-   `http-403`, `http-404`, `http-5xx`, `redirect`, `playlist-empty`,
-   `not-audio`, `timeout`, plus the HTTP status. Export the last reason on
-   the station (e.g. `lastcheckerror`). Not checked yet whether the library
-   `av-stream-info-rust` returns structured errors or only text.
-2. **Separate "broken" from "not reachable from our check server"**. Checks
-   run from a datacenter in Germany. Three states: working / not reachable
-   from the check servers (403, 451, or still gets clicks) / dead (DNS error
-   or 404 for several days). Always say from where it was checked.
-3. **Do not switch on the first failure**, only after several failed checks
-   in a row, and show since when it fails.
-4. **Website**: check history per station as a chain (redirect, playlist,
-   stream), a plain sentence per reason with what the owner can do, and a
-   rate limited "check again" button.
-5. **More check locations** (see GEO). The code merges checks of several sources and a
-   station is ok if at least one check is ok, but there is only one location
-   now. A pure check agent would not need to be a full API server.
+### Problem
 
-Also fix the docs: the description of the field `error` of a check step is
-a copy of the homepage description.
+Users do not understand why a station is marked as broken. The
+station only has `lastcheckok` 0/1. The check steps
+(`/json/checksteps`) are meant to say more, but for a failed check
+they hold only this (real answer of de1, 2026-12-11):
+
+```
+Checking 'http://uniradio.edu.uy:8443/uniradio' (retry 0)
+Checking 'http://uniradio.edu.uy:8443/uniradio' (retry 1)
+```
+
+No reason: not "name not found", not "HTTP 404", not "answers with a
+web page". The website prints this text on the details page and in
+"My stations".
+
+### Findings (2026-12-11)
+
+Read in `av-stream-info-rust` 0.13.2, the backend 0.8.1 and the
+website. Nothing was built or run for it, except small reads of the
+public API of de1.
+
+**Library: the reason exists and is thrown away.**
+
+- `streamcheck::check()` returns a `StreamCheckResult` per url with a
+  typed error (`src/streamcheckerror.rs`): `IllegalStatusCode(code)`,
+  `UnknownContentType(type)`, `MissingContentType`, `PlaylistEmpty`,
+  `PlayListDecodeError`, `MissingLocationHeader`, `ConnectionFailed`
+  and more.
+- `check_async()` (`src/lib.rs:87`), the function the backend calls
+  through `check()`, looks only at `Ok` results. An `Err` is dropped
+  without a log line. It returns `StreamResult { url, info, log }`,
+  and the log holds only "Checking ..", "Found playlist ..", "Adding
+  url ..".
+- The most common failures (name not found, refused, timeout, TLS)
+  are all `ConnectionFailed()` without detail. `Request::new()`
+  (`src/request.rs:31`) makes up to 4 attempts, the errors of the
+  first three go to `warn!`, the last one to `trace!`. `RequestError`
+  (`src/request_error.rs`) is only a text (`"reqwest::Error .."`),
+  it has no kind.
+- A certificate that is not valid does not fail a check: the second
+  attempt accepts it and the check is ok with `ssl_error` 1. A TLS
+  failure as reason means the handshake itself did not work.
+- Redirects are followed inside `reqwest` (its default, up to 10).
+  The url that answered in the end is not kept (`response.url()` is
+  not read). A chain "redirect -> playlist -> stream" can not be
+  shown today.
+- The library has no tests.
+- Seen on the way, not part of this package: `check_async()` waits
+  between retries with `thread::sleep` inside an async function, and
+  `for depth in 1..max_depth` makes one pass less than `max-depth`
+  says.
+
+**Backend: one step per check, text only.**
+
+- `flatten_check_result()` (`src/check/check.rs`) writes exactly one
+  row into `StationCheckStep` per check: `UrlType` `STREAM` if it
+  worked, else `Error` = the log lines joined.
+- The table already has `StepUuid`, `ParentStepUuid` and `UrlType`.
+  It was made for a tree of steps (the call `check_tree` of an older
+  library version is still there as a comment). No redesign needed.
+- A check (`StationCheckHistory`, `/json/checks`) has `ok` and no
+  reason.
+- Checks travel between servers (`src/pull/mod.rs`), check steps do
+  not: they exist only on the server that checked. The website asks
+  all servers for the steps.
+- `source` of a check is the host name of the worker pod
+  (`rb-radiobrowser-api-worker-f74dd56b8-s5f8k`), not a name an owner
+  knows. That belongs to BOT.
+- Checks and their steps are kept 5 days (`checks-timeout`). de1 had
+  52 broken stations of 68,075 on 2026-12-11.
+
+**Website.**
+
+- Details page: `<pre>{{ step.error }}</pre>` in "Stream check
+  steps", per server. "My stations" (`added-stations.service.ts`,
+  `loadErrorReason`) shows the same text as the reason.
+- The header of the details page shows the badge "broken" without a
+  reason.
+- The way to explain a code exists since WP-017
+  (`src/app/components/change-history/change-history.ts`: a table
+  code -> sentence, texts in five languages, an unknown code is shown
+  as it is).
+
+**Conclusion.** Nothing useful can be done in the website or the
+backend alone: the information does not leave the library.
+
+### Decided
+
+By the maintainer on 2026-12-11:
+
+- **The reason is on checks and on check steps.** A check
+  (`/json/checks`) gets the reason code and carries it to the other
+  servers. Every check step (`/json/checksteps`) gets its own. No new
+  field on the station (`lastcheckerror` of the first idea is not
+  built).
+- **A check step shows:** url, reason code, HTTP status, content
+  type, the url that answered after redirects, duration, and a short
+  detail text (for TLS the error of the handshake). No other response
+  headers and no body.
+- **The library release for this (0.14.0) has only the reasons and
+  the steps.** The proposals of CHKSTUCK-2 are not part of it.
+- **Website: WP-018**, written in its `TODO.md`, waits for the
+  backend release.
+
+Follows from the ground rules: recording the steps must not cause a
+single request more to a station than today.
+
+Names of fields, columns and codes below are proposals of Claude
+(2026-12-11). The maintainer can change them until the first release
+that has them.
+
+### Reason codes (proposal)
+
+A short lower case text, stable, for programs. One per failed step,
+and the one that decided the check on the check.
+
+| Code | When | Today in the library |
+|---|---|---|
+| `invalid-url` | The url can not be read, or is not http/https | `UrlParseError` |
+| `dns` | The host name was not found | `ConnectionFailed` |
+| `connect-refused` | The host refused the connection | `ConnectionFailed` |
+| `connect-timeout` | No connection within `tcp-timeout` | `ConnectionFailed` |
+| `connect` | Another failure to connect (no route, reset) | `ConnectionFailed` |
+| `tls` | The TLS handshake failed, also with an invalid certificate accepted | `ConnectionFailed` |
+| `timeout` | Connected, but no answer within `tcp-timeout` | `ConnectionFailed` |
+| `not-http` | The answer is not HTTP, also not for the raw fallback | `ConnectionFailed` |
+| `http-<status>` | Status that is not 2xx or 3xx, for example `http-404`, `http-403`, `http-503` | `IllegalStatusCode` |
+| `redirect-no-location` | A redirect without the header `Location` | `MissingLocationHeader` |
+| `too-many-redirects` | More than 10 redirects in a row | `ConnectionFailed` |
+| `no-content-type` | The answer has no header `Content-Type` | `MissingContentType` |
+| `not-a-stream` | The content type is no audio, no video and no playlist (a web page). The type is in the field of the step. | `UnknownContentType` |
+| `playlist-empty` | A playlist without an entry | `PlaylistEmpty` |
+| `playlist-decode` | A playlist that can not be read | `PlayListDecodeError`, `PlaylistReadFailed` |
+| `playlist-url` | An entry of a playlist is not a url | `UrlJoinError` |
+| `max-depth` | The chain of redirects and playlists is longer than `max-depth` | ends without an error |
+| `error` | Everything else, with the detail text | `NoResult` and others |
+
+A client must show a code it does not know as it is: new codes can
+come with every release.
+
+### CHK-0: Reasons and steps in `av-stream-info-rust` (0.14.0)
+
+In the repository `av-stream-info-rust/`, directly on `master` (rule
+of the workspace). Breaking for users of the library, therefore
+0.14.0.
+
+1. **Try first:** can "name not found", "refused" and "timeout while
+   connecting" be told apart reliably through `reqwest`
+   (`is_timeout()`, `is_connect()`, `is_redirect()`, and the chain of
+   `source()` down to `std::io::Error` and the error of the
+   resolver)? Write down what the errors look like. If one of them
+   can only be found by its text, say so in the code and in this
+   package, and let the code fall back to `connect`.
+2. `RequestError` gets a kind (an enum, the rows `dns` to
+   `too-many-redirects` of the table) next to its text. The raw
+   fallback (`fetch_with_limit`) sets it from `std::io::Error`.
+3. Of the up to 4 attempts of `Request::new()` the error of the
+   attempt that got furthest counts (an answer before a connection,
+   a connection before nothing). With equal progress the first one.
+   The number of attempts is kept.
+4. `StreamCheckError::ConnectionFailed` carries the kind and the
+   text. Every `StreamCheckError` has `code()` with the code of the
+   table.
+5. Steps: `StreamResult` gets `steps()`. One entry per url that was
+   requested, in the order of the requests, with: the url, the entry
+   it came from (playlist or redirect), the number of the retry, what
+   it was (stream, playlist with its urls, redirect with its target,
+   error with the `StreamCheckError`), HTTP status, content type, the
+   url that answered if redirects were followed (`response.url()`),
+   the duration, the number of attempts. The request for the MP4
+   header of an HLS stream is a step too.
+6. `log()` stays as it is and gets a line for every error, so a user
+   of the old field sees the reason as text.
+7. No request more than today. Redirects stay with `reqwest`.
+8. Tests (the library has none): a local server in the tests that
+   answers with 404, with a web page, without content type, with an
+   empty playlist, with a playlist that points to a stream, with a
+   redirect, with a redirect loop, that closes the connection, that
+   never answers; a port that refuses; a host name that does not
+   exist (`.invalid`). Expected: the code and the steps.
+9. `examples/cli.rs` prints the steps. `CHANGELOG.md` of the library,
+   version 0.14.0 in `Cargo.toml`. The maintainer publishes on
+   crates.io.
+
+Not part of it: the proposals of CHKSTUCK-2, the two things seen on
+the way (see "Findings").
+
+### CHK-1: Steps and reason in the backend
+
+On a branch `chk-1`, after 0.14.0 of the library is on crates.io. For
+work before that: `[patch.crates-io]` with the path, never commit it.
+
+1. `Cargo.toml`: `av-stream-info-rust` 0.14.0.
+2. Migration:
+   - `StationCheckStep`: new columns `Reason` (short text),
+     `HttpStatus`, `ContentType`, `FinalUrl`, `DurationMs`, all
+     optional. `Error` stays and holds the detail text.
+   - `StationCheckHistory`: new column `Reason`, optional.
+   - Old rows keep empty values. Measure the migration on a dump of
+     de1 like for V (throwaway MariaDB), both tables are deleted
+     after `checks-timeout` and are small.
+3. `flatten_check_result()` in `src/check/check.rs` writes one row
+   per step of the library, with `ParentStepUuid` of the step it came
+   from. `UrlType`: `STREAM`, `PLAYLIST`, `REDIRECT`, empty for an
+   error. The values come from foreign servers: cut them to the size
+   of the column with `cut_text` / `cut_steps` that are already
+   there (HARDEN).
+4. The reason of the check (`StationCheckItemNew::broken`): of the
+   last retry, the failed step that is deepest in the chain, the
+   first one of them. Example: a playlist with three entries that all
+   fail gives the reason of the first entry. A check that is ok has
+   no reason.
+5. A limit for the steps of one check, as an option (ground rule:
+   every limit is configurable). Proposal: `max-check-steps`, default
+   50, the rest is cut and the last stored step says so. With all the
+   parts an option needs (see "Ground rules").
+6. API, additive only:
+   - `/json/checksteps` (`src/api/data/station_check_step.rs`): new
+     fields `reason`, `http_status`, `content_type`, `final_url`,
+     `duration_ms`. json, xml (attributes) and csv (new columns at
+     the end).
+   - `/json/checks` (`src/api/data/station_check.rs`): new field
+     `reason`. Same three formats.
+   - Database functions: `insert_station_check_steps`,
+     `select_station_check_steps_by_stations` and the insert of a
+     check in `src/db/db_mysql/mod.rs`.
+7. Sync: `src/pull/mod.rs` takes `reason` of a pulled check
+   (`From<StationCheck> for StationCheckItemNew`), with a default for
+   servers that do not send it. A pulled reason is only shown, no
+   decision of this server depends on it (ground rule "Pull means
+   full trust").
+8. Tests: unit tests next to the ones of `write_station_result` in
+   `src/check/check.rs` (steps with parents, the reason of the check,
+   cut values, the limit).
+
+### CHK-2: Docs
+
+- `static/docs.hbs`: the new fields in "Struct check step" and
+  "Struct check", a table of the reason codes with the sentence that
+  new codes can come. Fix the description of the field `error` of a
+  check step: it is a copy of the homepage description.
+- `CHANGELOG.md` (Unreleased), `etc/config-example.toml` for the
+  option of CHK-1.5.
+
+### How to test
+
+- Library: `cargo test` in `av-stream-info-rust/`.
+- Backend: `cargo test --offline`. Then a throwaway MariaDB and
+  `scripts/test-helper-server.py`, extended by the answers of CHK-0.8:
+  add one station per kind, let the check run, and
+  `/json/checksteps` and `/json/checks` show the expected code for
+  each. A new script `scripts/check-reason-test.sh` in the style of
+  `scripts/vote-test.sh` (takes `RB_BIN`).
+- Count the requests the helper server got per station before and
+  after: the number must not grow.
+- Two servers (`scripts/sync-test-two-servers.sh` as a model): the
+  reason of a check arrives on the second server, and a pull from a
+  server without the field works.
+- Never against de1 or fi1.
+
+### Open decisions
+
+- The names: `reason` for the field, the codes of the table, the
+  option `max-check-steps` and its default.
+- Version of the backend release that gets CHK-1 (with V in 0.9.0, or
+  after it).
+- Whether failed checks per reason become a metric for Grafana
+  (belongs to MET, not built here).
+
+### Ideas that are not decided
+
+**Proposals only.** The maintainer asked what could be improved
+(before 2026-12-11). Point 1 of that list is what is decided above.
+Ask before implementing the others.
+
+2. **Separate "broken" from "not reachable from our check server"**.
+   Checks run from a datacenter in Germany. Three states: working /
+   not reachable from the check servers (403, 451, or still gets
+   clicks) / dead (DNS error or 404 for several days). Always say
+   from where it was checked. The reason codes of CHK-1 are what this
+   would decide on.
+3. **Do not switch on the first failure**, only after several failed
+   checks in a row, and show since when it fails.
+4. **Website**: a rate limited "check again" button. (The chain of
+   steps and a sentence per reason are WP-018 now.)
+5. **More check locations** (see GEO). The code merges checks of
+   several sources and a station is ok if at least one check is ok,
+   but there is only one location now. A pure check agent would not
+   need to be a full API server.
 
 ---
 
