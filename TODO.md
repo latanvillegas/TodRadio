@@ -217,7 +217,7 @@ scripts/real-stream-test.sh
 | DISKCACHE | Big answers of any endpoint in files | idea of the maintainer, assessed, not decided |
 | SCHEME | http and https as features of a station | in discussion, not decided |
 | BAK | Import of backups by CLI | decided, not started |
-| MET | More metrics for Grafana | accepted, label `url` bounded (MET-0) done, rest not started |
+| MET | More metrics for Grafana | accepted, label `url` bounded (MET-0) done; `stations_extended_info` (from MET-2, asked by the maintainer on 2026-12-12) is built on the branch `met-2-extended-info`, not merged; rest not started |
 | METUA | Metrics per client: who uses the API, by User-Agent | done, released with 0.8.0, runs on both servers; defaults and the value `browser` are proposals |
 | TRUST | Trust levels for pull servers | idea, only when needed |
 | DOC | Outdated documentation and FAQ | not started |
@@ -7598,7 +7598,37 @@ metrics at all.
 
 - checks by result (ok / failed), later by failure reason (see CHK)
 - duration of a check as histogram
-- number of stations with owner headers (`ExtendedInfo`)
+- number of stations with owner headers (`ExtendedInfo`): **built on
+  the branch `met-2-extended-info`** (commit `83a472d`, from `master`,
+  not merged). Asked by the maintainer on 2026-12-12: he wants to see
+  in Grafana over time how many streams are verified, that is, use the
+  headers of their owner.
+  - Gauge `stations_extended_info` (with the prefix
+    `radio_browser_stations_extended_info`): the number of stations
+    with `ExtendedInfo=1`, the same stations that
+    `has_extended_info=true` of the search finds. On 2026-12-12 de1
+    has 653 of them and fi1 652, all working.
+  - No query more per scrape (MET-0): the exporter reads working,
+    broken and this number with one query (`get_station_counts` in
+    `src/db/db_mysql/mod.rs`) instead of one each, so a scrape needs 7
+    queries instead of 8. `/json/stats` and the cleanup still use the
+    two old functions.
+  - `deployment/grafana-dashboard.json`: panel "Stations with headers
+    of the owner" in the row "Database", next to tags, languages and
+    countries (four panels of width 6 instead of three of width 8).
+    The dashboard in Grafana has to be imported again by the
+    maintainer. `static/docs.hbs` and `CHANGELOG.md` have the metric.
+  - Tests: `cargo test` 94 passed (no new test, the exporter has none
+    with a database). By hand with a throwaway database and a real
+    check against `scripts/test-helper-server.py`: a stream with the
+    headers of its owner, one without and one that does not answer
+    give `stations_working 2`, `stations_broken 1`,
+    `stations_extended_info 1`, the same as the database, `/json/stats`
+    and the search.
+  - It goes out with the next release from `master`, that is with V
+    (0.8.3), if the maintainer does not want it before.
+  - The history starts with the first scrape of the new version, there
+    are no numbers of the past.
 
 ### MET-3: Changes and sync
 
