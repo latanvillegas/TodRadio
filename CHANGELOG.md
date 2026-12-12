@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+* METRICS: `stations_extended_info`, the number of stations whose stream sends the headers of its owner (`has_extended_info` of a station). With it Grafana shows how many owners use the headers over time. The numbers of working and broken stations and this one are read with one query now, a scrape needs one query less than before
 * CONFIG: `trusted-proxies` (`TRUSTED_PROXIES`), the number of proxies in front of the server that write the header `X-Forwarded-For`, default 1. 0 means there is no proxy: the header is ignored and the address of the connection is the client
 
 * CONFIG: `vote-window` (`VOTE_WINDOW`), the time a vote counts, default 90 days. Shown in `/json/config` as `vote_window_seconds`

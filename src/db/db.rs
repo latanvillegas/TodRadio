@@ -1,5 +1,6 @@
 use crate::db::db_mysql::UrlDuplicates;
 use crate::db::models::DBCountry;
+use crate::db::models::StationCounts;
 use crate::db::models::DbStreamingServerNew;
 use crate::db::models::DbStreamingServer;
 use crate::db::models::StationCheckStepItem;
@@ -74,6 +75,8 @@ pub trait DbConnection {
 
     fn get_station_count_broken(&self) -> Result<u64>;
     fn get_station_count_working(&self) -> Result<u64>;
+    /// Working, broken and stations with headers of their owner, in one query
+    fn get_station_counts(&self) -> Result<StationCounts>;
     fn get_station_count_todo(&self, hours: u32) -> Result<u64>;
     fn get_deletable_never_working(&self, seconds: u64) -> Result<u64>;
     fn get_deletable_were_working(&self, seconds: u64) -> Result<u64>;
