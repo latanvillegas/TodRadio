@@ -2285,8 +2285,12 @@ also for every later server.
   without it the sync does not do this part of its work.
 - **Overtaken (2026-12-12):** V is merged and becomes 0.8.2 itself
   (see V, "State"). It removes `sync_votes` and this request, so the
-  small fix is not needed as an own release. Open: does fi1 go into
-  the pool before or after 0.8.2 is on both servers.
+  small fix is not needed as an own release.
+- **Decided by the maintainer (2026-12-12): votes are no criterion
+  for the rollout.** Wrong vote numbers on fi1 do not keep it out of
+  the pool and are not repaired, no small fix. fi1 goes into the
+  pool when it is set up again, 0.8.2 is no condition. The reason
+  is under V, "State": votes as a number can not be used today.
 - **Checked again on 2026-12-12** (the maintainer expected that the
   votes are pulled for all stations), both servers with 0.8.1, from
   the public API:
@@ -2735,10 +2739,18 @@ used today, because people game the system. A sync of votes between
 the servers makes no sense until all work packages for the
 calculation of the votes are done. He switches the sync of votes on
 again himself then, not before. So the missing votes of a server
-that was filled by pull (ROLLOUT, fi1) are nothing to repair. Asked
-and not answered yet: which packages these are, and what it means for
-the fetch of `local_votes` in 0.8.2 (`vote-fetch-interval`, 0 means
-never).
+that was filled by pull (ROLLOUT, fi1) are nothing to repair and no
+criterion for the rollout (confirmed, 2026-12-12).
+
+For 0.8.2 it means (decided by the maintainer on 2026-12-12): the
+default of `vote-fetch-interval` in the code stays 1 day, and the helm
+chart writes the option, so that he can switch the fetch of
+`local_votes` off on de1 and fi1 (`votes.fetch_interval: "0secs"` in
+the values of a server) and on again later. With the fetch off,
+`votes` of a station is the number of that server alone. The values
+of the two servers are his, they are not changed yet. Not asked yet:
+which packages "all work packages for the calculation of the votes"
+are.
 
 **For the release (order):**
 
@@ -2757,8 +2769,14 @@ never).
      `helm-charts`. Rendered with the values of de1 and fi1: one new
      line in `config.toml`, nothing else changes. 0.8.1 ignores the
      option (the config file is read key by key).
-   - The three vote options are not written yet. The defaults are
-     right for both servers, so the release does not depend on them.
+   - The three vote options are done (2026-12-12, asked by the
+     maintainer): values `votes.window`, `votes.fetch_interval`,
+     `votes.peer_timeout` with the defaults of the server, commit
+     `b8e09ee` in `helm-charts`. Rendered with the values of de1 and fi1:
+     three new lines in `config.toml` and the checksum of the config,
+     nothing else changes. `--set votes.fetch_interval=0secs` gives
+     `vote-fetch-interval = "0secs"`, which the worker reads as never
+     (`src/main.rs`). 0.8.1 ignores the options.
    - de1 and fi1 need no entry in their values: 1 is right for both.
      de1 has a load balancer of Hetzner in front of Traefik that
      passes the address of the client with the PROXY protocol
