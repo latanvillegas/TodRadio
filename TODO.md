@@ -166,7 +166,7 @@ scripts/real-stream-test.sh
 | LISTS | The replace lists come from a central place. A server that can not load them must not damage data | LISTS-1 (no state is removed while the state replace list is missing) released with 0.8.1 (2026-12-11), the rest are proposals |
 | CHKSTUCK | A station that can not be written blocks the check of all stations (de1 since 2026-12-04, fi1 next) | found on 2026-12-11, the stations are deleted on both servers and the check runs again (CHKSTUCK-0), decided (2026-12-11), CHKSTUCK-1 is released with 0.8.1 (2026-12-11, runs on both servers), the rest is not started. Two more findings from the log of fi1 are written under CHKSTUCK-2 (proposals) |
 | HARDEN | Data from outside is checked before it goes into the database, and one bad item never stops a job | rules and the main points decided (2026-12-11), details are proposals, not started |
-| ROLLOUT | Release what is implemented: a new server next to the old one, then replace it | plan of the maintainer, problem cases collected, not started |
+| ROLLOUT | Release what is implemented: a new server next to the old one, then replace it | 0.8.0 and 0.8.1 are released, fi1 ran as shadow server (phase 2), de1 is upgraded (phase 4, 2026-12-11), both run 0.8.1. Left: fi1 is set up again with IPv6 and goes into the pool (phase 3), it is still the install of the shadow server (2026-12-12) |
 | CS | Change source and sync fix | done, released with 0.8.0, runs on both servers. CS-6 (website) is done as WP-016. Left: CS-5, with CTRY |
 | NORM | Normalize stations when they are added | done |
 | V | Votes with time window | built and tested, merged into `master` on 2026-12-11, not released; `scripts/axum-stations-test.sh` without the comparison with rouille is decided and not started (see V, "State") |
@@ -247,8 +247,9 @@ the main zone is switched. ACMEZONE is best done before the second
 server is set up (ROLLOUT), so that the new cluster never gets the big
 key.
 
-The update to 0.8.0 has priority (decided on 2026-12-09). ADDFLOOD
-does not hold it up: the limits in the code (ADDFLOOD-3 and following)
+The update to 0.8.0 had priority (decided on 2026-12-09) and is done:
+both servers run 0.8.1 since 2026-12-11. ADDFLOOD
+did not hold it up: the limits in the code (ADDFLOOD-3 and following)
 come after 0.8.0. Before it come only things that need no new code:
 the deletion of the stations that do not work (decided), the quick
 brake in Traefik (ADDFLOOD-3a), and best also the decision about the
@@ -305,9 +306,11 @@ STREAMGROUP-1 and STREAMGROUP-2 (field, endpoints) need nothing else.
 STREAMGROUP-3 (votes) comes after CTRYV. STREAMGROUP-4 needs the server
 check to read the list of streams.
 
-STREAMLIMIT-1 and STREAMLIMIT-2 should be done before the new server
-gets real clients (ROLLOUT, phase 3), because the problem is new with
-the streams of 0.8.0.
+STREAMLIMIT-1 and STREAMLIMIT-2 were meant to come before the new
+server gets real clients (ROLLOUT, phase 3), because the problem is
+new with the streams of 0.8.0. Since 2026-12-11 de1 runs 0.8.1, so
+all clients use the list streams already and the package does not
+depend on phase 3 anymore.
 
 TAGV comes after V (it uses the voter hash of V-1 and the client IP of V-0)
 and shares the exchange between servers with V-3 and CLICKS.
@@ -2224,6 +2227,11 @@ not known). `recheck_interval` of fi1 is out of its values again
 
 ### fi1: new install and into the pool, after the upgrade of de1
 
+**State (maintainer, 2026-12-12): not done yet.** fi1 is still the
+install of the shadow server of 2026-12-10. From outside: both servers
+run 0.8.1, fi1 pulls from de1, de1 pulls from no server, and
+`/json/servers` lists de1 only.
+
 **Decided by the maintainer (2026-12-11): directly after the upgrade
 of de1, fi1 is set up again from scratch and becomes part of the
 pool.** IPv6 is not optional for a server of the pool (maintainer).
@@ -2275,6 +2283,29 @@ also for every later server.
   and there are about 68,000 stations, or ask in pages), as 0.8.2 on
   both servers. Proposal (2026-12-11): the small fix, because
   without it the sync does not do this part of its work.
+- **Overtaken (2026-12-12):** V is merged and becomes 0.8.2 itself
+  (see V, "State"). It removes `sync_votes` and this request, so the
+  small fix is not needed as an own release. Open: does fi1 go into
+  the pool before or after 0.8.2 is on both servers.
+- **Checked again on 2026-12-12** (the maintainer expected that the
+  votes are pulled for all stations), both servers with 0.8.1, from
+  the public API:
+  - `/json/stations` without `limit` answers with exactly 1,000
+    stations on de1 and on fi1, the first 1,000 by name (from
+    `\tBlasmusikradio mit Bernd` to `0nlineradio KARNEVAL`). The helm
+    chart does not write `api-default-limit`, so it is the default
+    of the code.
+  - In these 1,000 the votes are the same on both servers for 999
+    stations (961 have votes on each).
+  - Behind them they are missing on fi1. 200 stations each from
+    offset 1,000, 30,000 and 60,000: on de1 186, 180 and 123 of them
+    have votes, on fi1 1, 0 and 0.
+  - `topvote` of de1 starts with 833,897 votes, of fi1 with 57,007 (a
+    station of the first 1,000).
+  - It did work for all stations once: until 0.7.32 a request without
+    `limit` got 999,999 rows. Since 0.7.33 (commit `00464d7e`,
+    2025-04-16, `api-default-limit`) it gets 1,000. `pull_stations`
+    was not changed with it.
 
 **Into the pool (phase 3)**
 
@@ -2379,10 +2410,13 @@ decided: METUA.
 
 ### Open decisions
 
-- Shadow phase before the DNS entry (proposal), or into the DNS at once
-  as the maintainer first said?
-- Fill the new server from a dump (proposal) or by pull?
-- How long each phase runs.
+- ~~Shadow phase before the DNS entry (proposal), or into the DNS at once
+  as the maintainer first said?~~ Settled: fi1 ran as shadow server
+  from 2026-12-10, de1 was upgraded on 2026-12-11.
+- ~~Fill the new server from a dump (proposal) or by pull?~~ Decided
+  (2026-12-11): by pull, from an empty database, no dump.
+- How long each phase runs. Left of it: how long fi1 is watched in the
+  pool.
 - What to do if old devices can not read the answers sent as a stream
   (B3).
 - **Does fi1 check stations in the test phase?** Today both servers
