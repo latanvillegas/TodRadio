@@ -6923,8 +6923,9 @@ to 08:36 UTC, the same way as fi1:
   (the status was not recorded). Slow requests were all answered.
 
 With this the error is gone for the users, de1 is the only server in
-the DNS pool. Left to see by the maintainer: the lists in the app
-itself, and `api_calls_by_client` (point 3 below). The three commits
+the DNS pool. **Confirmed by the maintainer (2026-12-12): tried in
+RadioDroid on a phone, everything works again.** Left to see:
+`api_calls_by_client` (point 3 below). The three commits
 in `helm-charts` (the vote options, the comments, `Chart.yaml` 0.8.2)
 were not pushed when fi1 was checked (seen in the local repository).
 
