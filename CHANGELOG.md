@@ -27,6 +27,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 * WORKER: the STATS line of the cleanup showed stations that were not checked as "Checks/Hour" and "Checks/Day". It now says "not checked locally in the last hour .., in the last day ..". The value "to do" was the same as "Checks/Day" and is gone
 
+## [0.8.2] 2026-12-12
+### Fixed
+* API: the lists of countries, country codes, languages, tags, states and codecs take booleans and numbers as text in a json body again (`{"hidebroken":"true"}`, `{"limit":"10"}`). Since 0.8.0 they answered with 400, so RadioDroid could not load its lists of tags, countries and languages anymore
+* API: in the same lists a parameter that can not be read (`hidebroken=1`, `limit=abc`, `reverse=`) counts as not sent again, as in all lists of stations. Since 0.8.0 the answer was 400
+* API: in the same lists a POST request without a body and without `Content-Type` is answered with the parameters of the query string again. Since 0.8.0 the answer was 415
+
+### Added
+* TEST: `scripts/client-requests-test.sh`, the forms of requests that old clients send (RadioDroid 0.86)
+
 ## [0.8.1] 2026-12-11
 ### Added
 * WORKER: warning at start if `clicks-timeout` is shorter than 2 days. `clicktrend` is the clicks of the last 24 hours minus the clicks of the 24 hours before, with less than 2 days of clicks it is the same as the clicks of the last 24 hours

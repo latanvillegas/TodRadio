@@ -1,7 +1,7 @@
 use super::AppState;
 use crate::db::MysqlConnection;
 use crate::db::models::ExtraInfo;
-use crate::{DbConnection, api_axum::paramtype::JsonOrForm};
+use crate::{DbConnection, api_axum::paramtype::{JsonOrForm, ListParameters}};
 use anyhow::Result;
 use axum::{
     body::Body,
@@ -9,41 +9,11 @@ use axum::{
     http::{Response, StatusCode, header},
     response::IntoResponse,
 };
-use serde::Deserialize;
-
-#[derive(Deserialize, Debug)]
-pub struct ApiCountryCodeParameters {
-    pub order: Option<String>,
-    pub reverse: Option<bool>,
-    pub hidebroken: Option<bool>,
-    pub offset: Option<u64>,
-    pub limit: Option<u64>,
-}
-
-impl ApiCountryCodeParameters {
-    fn merge(&mut self, other: Self) {
-        if other.order.is_some() {
-            self.order = other.order;
-        }
-        if other.reverse.is_some() {
-            self.reverse = other.reverse;
-        }
-        if other.hidebroken.is_some() {
-            self.hidebroken = other.hidebroken;
-        }
-        if other.offset.is_some() {
-            self.offset = other.offset;
-        }
-        if other.limit.is_some() {
-            self.limit = other.limit;
-        }
-    }
-}
 
 pub async fn endpoint_get_countrycodes(
     State(appstate): State<AppState>,
     Path(format): Path<String>,
-    Query(params): Query<ApiCountryCodeParameters>,
+    Query(params): Query<ListParameters>,
 ) -> Response<Body> {
     let connection_readonly = appstate.db_readonly;
 
@@ -60,7 +30,7 @@ pub async fn endpoint_get_countrycodes(
 pub async fn endpoint_get_countrycodes_filtered(
     State(appstate): State<AppState>,
     Path((format, filter)): Path<(String, String)>,
-    Query(params): Query<ApiCountryCodeParameters>,
+    Query(params): Query<ListParameters>,
 ) -> Response<Body> {
     let connection_readonly = appstate.db_readonly;
 
@@ -77,11 +47,11 @@ pub async fn endpoint_get_countrycodes_filtered(
 pub async fn endpoint_post_countrycodes(
     State(appstate): State<AppState>,
     Path(format): Path<String>,
-    Query(mut params): Query<ApiCountryCodeParameters>,
-    jsonparams: JsonOrForm<ApiCountryCodeParameters>,
+    Query(params): Query<ListParameters>,
+    body: Option<JsonOrForm<ListParameters>>,
 ) -> Response<Body> {
     let connection_readonly = appstate.db_readonly;
-    params.merge(jsonparams.into_inner());
+    let params = params.merged(body);
     let countrycodes = match get_countrycodes(connection_readonly, &appstate.config, params, None) {
         Ok(items) => items,
         Err(err) => {
@@ -95,11 +65,11 @@ pub async fn endpoint_post_countrycodes(
 pub async fn endpoint_post_countrycodes_filtered(
     State(appstate): State<AppState>,
     Path((format, filter)): Path<(String, String)>,
-    Query(mut params): Query<ApiCountryCodeParameters>,
-    jsonparams: JsonOrForm<ApiCountryCodeParameters>,
+    Query(params): Query<ListParameters>,
+    body: Option<JsonOrForm<ListParameters>>,
 ) -> Response<Body> {
     let connection_readonly = appstate.db_readonly;
-    params.merge(jsonparams.into_inner());
+    let params = params.merged(body);
     let countrycodes = match get_countrycodes(connection_readonly, &appstate.config, params, Some(filter)) {
         Ok(items) => items,
         Err(err) => {
@@ -113,17 +83,17 @@ pub async fn endpoint_post_countrycodes_filtered(
 fn get_countrycodes(
     connection_readonly: MysqlConnection,
     config: &crate::config::Config,
-    params: ApiCountryCodeParameters,
+    params: ListParameters,
     filter: Option<String>,
 ) -> Result<Vec<ExtraInfo>> {
     connection_readonly.get_1_n(
         "CountryCode",
         filter,
-        params.order.unwrap_or(String::from("name")),
-        params.reverse.unwrap_or(false),
-        params.hidebroken.unwrap_or(false),
-        params.offset.unwrap_or(0),
-        params.limit.unwrap_or(config.api_default_limit).min(config.api_max_limit),
+        params.order(),
+        params.reverse(),
+        params.hidebroken(),
+        params.offset(),
+        params.limit(config),
     )
 }
 

@@ -1,7 +1,7 @@
 use super::AppState;
 use crate::db::MysqlConnection;
 use crate::db::models::ExtraInfo;
-use crate::{DbConnection, api_axum::paramtype::JsonOrForm};
+use crate::{DbConnection, api_axum::paramtype::{JsonOrForm, ListParameters}};
 use anyhow::Result;
 use axum::{
     body::Body,
@@ -9,41 +9,11 @@ use axum::{
     http::{Response, StatusCode, header},
     response::IntoResponse,
 };
-use serde::Deserialize;
-
-#[derive(Deserialize, Debug)]
-pub struct ApiTagParameters {
-    pub order: Option<String>,
-    pub reverse: Option<bool>,
-    pub hidebroken: Option<bool>,
-    pub offset: Option<u64>,
-    pub limit: Option<u64>,
-}
-
-impl ApiTagParameters {
-    fn merge(&mut self, other: Self) {
-        if other.order.is_some() {
-            self.order = other.order;
-        }
-        if other.reverse.is_some() {
-            self.reverse = other.reverse;
-        }
-        if other.hidebroken.is_some() {
-            self.hidebroken = other.hidebroken;
-        }
-        if other.offset.is_some() {
-            self.offset = other.offset;
-        }
-        if other.limit.is_some() {
-            self.limit = other.limit;
-        }
-    }
-}
 
 pub async fn endpoint_get_tags(
     State(appstate): State<AppState>,
     Path(format): Path<String>,
-    Query(params): Query<ApiTagParameters>,
+    Query(params): Query<ListParameters>,
 ) -> Response<Body> {
     let connection_readonly = appstate.db_readonly;
     match get_tags(connection_readonly, &appstate.config, params, None) {
@@ -58,7 +28,7 @@ pub async fn endpoint_get_tags(
 pub async fn endpoint_get_tags_filtered(
     State(appstate): State<AppState>,
     Path((format, filter)): Path<(String, String)>,
-    Query(params): Query<ApiTagParameters>,
+    Query(params): Query<ListParameters>,
 ) -> Response<Body> {
     let connection_readonly = appstate.db_readonly;
     match get_tags(connection_readonly, &appstate.config, params, Some(filter)) {
@@ -73,11 +43,11 @@ pub async fn endpoint_get_tags_filtered(
 pub async fn endpoint_post_tags(
     State(appstate): State<AppState>,
     Path(format): Path<String>,
-    Query(mut params): Query<ApiTagParameters>,
-    jsonparams: JsonOrForm<ApiTagParameters>,
+    Query(params): Query<ListParameters>,
+    body: Option<JsonOrForm<ListParameters>>,
 ) -> Response<Body> {
     let connection_readonly = appstate.db_readonly;
-    params.merge(jsonparams.into_inner());
+    let params = params.merged(body);
     match get_tags(connection_readonly, &appstate.config, params, None) {
         Ok(items) => str_to_response(&format, items),
         Err(err) => {
@@ -90,11 +60,11 @@ pub async fn endpoint_post_tags(
 pub async fn endpoint_post_tags_filtered(
     State(appstate): State<AppState>,
     Path((format, filter)): Path<(String, String)>,
-    Query(mut params): Query<ApiTagParameters>,
-    jsonparams: JsonOrForm<ApiTagParameters>,
+    Query(params): Query<ListParameters>,
+    body: Option<JsonOrForm<ListParameters>>,
 ) -> Response<Body> {
     let connection_readonly = appstate.db_readonly;
-    params.merge(jsonparams.into_inner());
+    let params = params.merged(body);
     match get_tags(connection_readonly, &appstate.config, params, Some(filter)) {
         Ok(items) => str_to_response(&format, items),
         Err(err) => {
@@ -107,18 +77,18 @@ pub async fn endpoint_post_tags_filtered(
 fn get_tags(
     connection_readonly: MysqlConnection,
     config: &crate::config::Config,
-    params: ApiTagParameters,
+    params: ListParameters,
     filter: Option<String>,
 ) -> Result<Vec<ExtraInfo>> {
     connection_readonly.get_extra(
         "TagCache",
         "TagName",
         filter,
-        params.order.unwrap_or(String::from("name")),
-        params.reverse.unwrap_or(false),
-        params.hidebroken.unwrap_or(false),
-        params.offset.unwrap_or(0),
-        params.limit.unwrap_or(config.api_default_limit).min(config.api_max_limit),
+        params.order(),
+        params.reverse(),
+        params.hidebroken(),
+        params.offset(),
+        params.limit(config),
     )
 }
 
