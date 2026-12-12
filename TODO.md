@@ -169,7 +169,7 @@ scripts/real-stream-test.sh
 | ROLLOUT | Release what is implemented: a new server next to the old one, then replace it | 0.8.0 and 0.8.1 are released, fi1 ran as shadow server (phase 2), de1 is upgraded (phase 4, 2026-12-11), both run 0.8.1. Left: fi1 is set up again with IPv6 and goes into the pool (phase 3), it is still the install of the shadow server (2026-12-12) |
 | CS | Change source and sync fix | done, released with 0.8.0, runs on both servers. CS-6 (website) is done as WP-016. Left: CS-5, with CTRY |
 | NORM | Normalize stations when they are added | done |
-| V | Votes with time window | built and tested, merged into `master` on 2026-12-11, not released; `scripts/axum-stations-test.sh` without the comparison with rouille is decided and not started (see V, "State") |
+| V | Votes with time window | built and tested, merged into `master` on 2026-12-11, not released, becomes 0.8.2; the fetch of votes between the servers stays off in production until FAV and CLICKS are done (2026-12-12); `scripts/axum-stations-test.sh` without the comparison with rouille is decided and not started (see V, "State") |
 | CLICKS | Local click numbers instead of the sync of single clicks | CLICKS-0 (counters per day, `clickcount`, `clicktrend` and a new score from them) decided on 2026-12-11, own release after 0.8.1, not started. The rest is a proposal, do it together with V |
 | FAV | Favourite lists across devices | decided, not started |
 | PREC | Precedence of value sources per field instead of per station | decided, details are proposals, not started |
@@ -2748,9 +2748,13 @@ chart writes the option, so that he can switch the fetch of
 `local_votes` off on de1 and fi1 (`votes.fetch_interval: "0secs"` in
 the values of a server) and on again later. With the fetch off,
 `votes` of a station is the number of that server alone. The values
-of the two servers are his, they are not changed yet. Not asked yet:
-which packages "all work packages for the calculation of the votes"
-are.
+of the two servers are his, they are not changed yet.
+
+The packages that have to be done before he switches the fetch on
+(decided by the maintainer on 2026-12-12): **FAV** (public favourite
+lists count into `local_votes`) and **CLICKS** (CLICKS-0 and the
+exchange of the click numbers between the servers). V in a release
+alone is not enough.
 
 **For the release (order):**
 
