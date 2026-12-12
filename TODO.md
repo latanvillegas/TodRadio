@@ -2747,8 +2747,12 @@ default of `vote-fetch-interval` in the code stays 1 day, and the helm
 chart writes the option, so that he can switch the fetch of
 `local_votes` off on de1 and fi1 (`votes.fetch_interval: "0secs"` in
 the values of a server) and on again later. With the fetch off,
-`votes` of a station is the number of that server alone. The values
-of the two servers are his, they are not changed yet.
+`votes` of a station is the number of that server alone. Entered in
+the values of de1 and fi1 on 2026-12-12 (asked by the maintainer,
+`helm-charts/test/`, not in git): `votes.fetch_interval: "0secs"`.
+Rendered: `vote-fetch-interval = "0secs"` and the checksum of the
+config, nothing else changes. It takes effect with the next
+`helm upgrade` of each server, 0.8.1 ignores it.
 
 The packages that have to be done before he switches the fetch on
 (decided by the maintainer on 2026-12-12): **FAV** (public favourite
