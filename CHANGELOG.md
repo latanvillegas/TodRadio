@@ -6,6 +6,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.3] 2026-12-12
 ### Added
 * METRICS: `stations_extended_info`, the number of stations whose stream sends the headers of its owner (`has_extended_info` of a station). With it Grafana shows how many owners use the headers over time. The numbers of working and broken stations and this one are read with one query now, a scrape needs one query less than before
 
