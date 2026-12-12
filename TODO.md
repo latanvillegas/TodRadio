@@ -193,7 +193,7 @@ scripts/real-stream-test.sh
 | MIGSTART | The start on a database of another version: the check of `no-migrations`, a failed start that does not end the process, the downgrade option in the image | found on 2026-12-12 while looking at what a deploy of `master` does, built on the branch `migstart` (2026-12-12), not merged. The way back from 0.8.3 to 0.8.2 is tested and written there |
 | CS | Change source and sync fix | done, released with 0.8.0, runs on both servers. CS-6 (website) is done as WP-016. Left: CS-5, with CTRY |
 | NORM | Normalize stations when they are added | done |
-| V | Votes with time window | built and tested, merged into `master` on 2026-12-11, not released, becomes 0.8.3 (0.8.2 is the hotfix `catparam`, see AXUM); the fetch of votes between the servers stays off in production until FAV and CLICKS are done (2026-12-12); `scripts/axum-stations-test.sh` without the comparison with rouille is decided and not started (see V, "State") |
+| V | Votes with time window | built and tested, was merged into `master` on 2026-12-11 and is taken out again on 2026-12-12 (revert `234dce6`): it lives on the branch `v-votes`, not released, its version is open again; the fetch of votes between the servers stays off in production until FAV and CLICKS are done (2026-12-12); `scripts/axum-stations-test.sh` without the comparison with rouille is decided and not started (see V, "State") |
 | CLICKS | Local click numbers instead of the sync of single clicks | CLICKS-0 (counters per day, `clickcount`, `clicktrend` and a new score from them) decided on 2026-12-11, own release after 0.8.1, not started. The rest is a proposal, do it together with V |
 | FAV | Favourite lists across devices | decided, not started |
 | PREC | Precedence of value sources per field instead of per station | decided, details are proposals, not started |
@@ -2939,7 +2939,18 @@ as a safety net. Removing it and the rewrite of the history is CTRY-2.
 
 ## V: Votes with time window
 
-### State (2026-12-11): built, merged into `master`, not released
+### State (2026-12-12): built, on the branch `v-votes`, not in `master`, not released
+
+**Taken out of `master` on 2026-12-12** (maintainer): he is not sure
+anymore whether V shall be released before FAV, and with V in
+`master` nothing else could be released without it. The merge
+`717f037` is reverted on `master` (`234dce6`). The four commits are
+picked onto the new branch `v-votes`, on top of the revert
+(`cd8111f`, `bb39697`, `f1f5207`, `68ab490`). The code of that
+branch is the same as `master` before the revert (`ace9fd2`, `git
+diff` is empty). **A normal merge of `v-votes` brings V back.**
+Text below that says "merged into `master`" or "0.8.3" was written
+before this. In MIGSTART, "0.8.3" means the release with V.
 
 V-0 to V-4 are done (the 4 commits of the branch `v-votes`: V-0, V-1,
 V-2 with V-3, V-4). The maintainer merged the branch into `master` on
