@@ -12,8 +12,9 @@ State (2026-12-11):
 - Both servers run 0.8.1: fi1 (new server) since 2026-12-11 about
   17:00 UTC, de1 (old server) since 2026-12-11 about 19:25 UTC. See
   ROLLOUT, "fi1: the shadow server" and "de1: before its upgrade".
-- **V (votes with a time window) is built on the branch `v-votes`**,
-  tested, not merged and not released (2026-12-11). See V, "State".
+- **V (votes with a time window) is built and tested and merged into
+  `master`** (2026-12-11, merge commit `717f037`), not released. See
+  V, "State".
 - The stream check library `av-stream-info-rust` and the Helm chart
   are own repositories of the maintainer. CHKSTUCK-2 is mostly work in
   the library. Proposal (2026-12-11): have both next to this
@@ -167,7 +168,7 @@ scripts/real-stream-test.sh
 | ROLLOUT | Release what is implemented: a new server next to the old one, then replace it | plan of the maintainer, problem cases collected, not started |
 | CS | Change source and sync fix | done and tested, not merged |
 | NORM | Normalize stations when they are added | done |
-| V | Votes with time window | decided, not started |
+| V | Votes with time window | built and tested, merged into `master` on 2026-12-11, not released; the details decided while building are proposals, two open decisions (see V, "State") |
 | CLICKS | Local click numbers instead of the sync of single clicks | CLICKS-0 (counters per day, `clickcount`, `clicktrend` and a new score from them) decided on 2026-12-11, own release after 0.8.1, not started. The rest is a proposal, do it together with V |
 | FAV | Favourite lists across devices | decided, not started |
 | PREC | Precedence of value sources per field instead of per station | decided, details are proposals, not started |
@@ -2604,11 +2605,12 @@ as a safety net. Removing it and the rewrite of the history is CTRY-2.
 
 ## V: Votes with time window
 
-### State (2026-12-11): built on the branch `v-votes`, not merged
+### State (2026-12-11): built, merged into `master`, not released
 
-V-0 to V-4 are done on the branch `v-votes` (4 commits on top of
-`master`: V-0, V-1, V-2 with V-3, V-4). The maintainer merges and
-releases. What is under "Decided" below is built as it stands there,
+V-0 to V-4 are done (the 4 commits of the branch `v-votes`: V-0, V-1,
+V-2 with V-3, V-4). The maintainer merged the branch into `master` on
+2026-12-11 (merge commit `717f037`). He releases. What is under
+"Decided" below is built as it stands there,
 with these details that were decided while building. **They are
 proposals (Claude, 2026-12-11), say if one shall be different:**
 
@@ -2675,8 +2677,8 @@ version.
 - The count of the cleanup on that data with 15,000 votes and 3,000
   numbers of another server: 0.24 seconds, 0.17 when nothing changes.
 
-**`scripts/axum-stations-test.sh` can not run anymore from this
-branch on.** It starts the last version with rouille on the same
+**`scripts/axum-stations-test.sh` can not run anymore since V is on
+`master`.** It starts the last version with rouille on the same
 database, and that version does not start on a database with newer
 migrations. Its 618 checks were not run for V. Open decision: give
 the reference its own database (work on the script), or retire the
@@ -2691,7 +2693,9 @@ it needs an own option for the vote servers (small).
 
 **For the release (order):**
 
-1. Maintainer: look at the points above, merge `v-votes`.
+1. Merge `v-votes`: done by the maintainer (2026-12-11, `717f037`).
+   The points above (the proposals in the table, the two open
+   decisions, the check on fi1) are not answered yet.
 2. Version: this changes what `votes` means for every client, so
    0.9.0 fits better than 0.8.2 (proposal).
 3. Helm chart: the template must write `trusted-proxies`,
@@ -2768,7 +2772,7 @@ it needs an own option for the vote servers (small).
 
 ### V-0: Client IP for axum
 
-Done on `v-votes`. `client_ip` in `src/api_axum/other.rs` for all
+Done. `client_ip` in `src/api_axum/other.rs` for all
 endpoints and the access log, `voter_network` in `src/api/voter.rs`
 for the /64. (The old question about the second port is gone, the
 server has one port since 0.8.0.)
