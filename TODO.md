@@ -15,6 +15,10 @@ State (2026-12-11):
 - **V (votes with a time window) is built and tested and merged into
   `master`** (2026-12-11, merge commit `717f037`), not released. See
   V, "State".
+- **A hotfix waits on the branch `catparam`** (2026-12-12, from the
+  tag `0.8.1`, not merged): since 0.8.0 RadioDroid can not load its
+  lists of tags, countries and languages. It becomes 0.8.2, V becomes
+  0.8.3. See AXUM, "Found in production".
 - The stream check library `av-stream-info-rust` and the Helm chart
   are own repositories of the maintainer. CHKSTUCK-2 is mostly work in
   the library. Proposal (2026-12-11): have both next to this
@@ -152,6 +156,14 @@ the database, see LANG (both databases, about 4 minutes):
 scripts/language-length-test.sh
 ```
 
+The forms of requests that old clients send (RadioDroid 0.86), one
+database, about 1 minute, 188 checks. On the branch `catparam` until it
+is merged, see AXUM, "Found in production":
+
+```bash
+scripts/client-requests-test.sh
+```
+
 Test with real streams (needs internet access, one database, about 4 minutes):
 
 ```bash
@@ -169,7 +181,7 @@ scripts/real-stream-test.sh
 | ROLLOUT | Release what is implemented: a new server next to the old one, then replace it | 0.8.0 and 0.8.1 are released, fi1 ran as shadow server (phase 2), de1 is upgraded (phase 4, 2026-12-11), both run 0.8.1. Left: fi1 is set up again with IPv6 and goes into the pool (phase 3), it is still the install of the shadow server (2026-12-12) |
 | CS | Change source and sync fix | done, released with 0.8.0, runs on both servers. CS-6 (website) is done as WP-016. Left: CS-5, with CTRY |
 | NORM | Normalize stations when they are added | done |
-| V | Votes with time window | built and tested, merged into `master` on 2026-12-11, not released, becomes 0.8.2; the fetch of votes between the servers stays off in production until FAV and CLICKS are done (2026-12-12); `scripts/axum-stations-test.sh` without the comparison with rouille is decided and not started (see V, "State") |
+| V | Votes with time window | built and tested, merged into `master` on 2026-12-11, not released, becomes 0.8.3 (0.8.2 is the hotfix `catparam`, see AXUM); the fetch of votes between the servers stays off in production until FAV and CLICKS are done (2026-12-12); `scripts/axum-stations-test.sh` without the comparison with rouille is decided and not started (see V, "State") |
 | CLICKS | Local click numbers instead of the sync of single clicks | CLICKS-0 (counters per day, `clickcount`, `clicktrend` and a new score from them) decided on 2026-12-11, own release after 0.8.1, not started. The rest is a proposal, do it together with V |
 | FAV | Favourite lists across devices | decided, not started |
 | PREC | Precedence of value sources per field instead of per station | decided, details are proposals, not started |
@@ -188,7 +200,7 @@ scripts/real-stream-test.sh
 | PG | PostgreSQL and SQLite as database backends | decided except the driver, not started |
 | MEM | Read only instances that hold everything in memory | dropped by the maintainer for now, see FILES |
 | FILES | Pre generated files for big lists | done for the complete station list, off by default |
-| AXUM | Port all endpoints of rouille to axum | done, axum is the only web server |
+| AXUM | Port all endpoints of rouille to axum | done, axum is the only web server. Found in production on 2026-12-12: the lists of categories refuse text values in a json body, RadioDroid can not load tags, countries and languages. Fixed on the branch `catparam` (from the tag `0.8.1`), becomes 0.8.2, not merged and not released |
 | NOROUILLE | Remove rouille, axum becomes the main endpoint | done, released with 0.8.0, runs on both servers |
 | STREAMLIMIT | Time limits for list streams, so that slow clients can not take all places | wanted by the maintainer, details are proposals, not started |
 | DISKCACHE | Big answers of any endpoint in files | idea of the maintainer, assessed, not decided |
@@ -2283,13 +2295,13 @@ also for every later server.
   and there are about 68,000 stations, or ask in pages), as 0.8.2 on
   both servers. Proposal (2026-12-11): the small fix, because
   without it the sync does not do this part of its work.
-- **Overtaken (2026-12-12):** V is merged and becomes 0.8.2 itself
-  (see V, "State"). It removes `sync_votes` and this request, so the
+- **Overtaken (2026-12-12):** V is merged and becomes a release itself
+  (0.8.3, see V, "State"). It removes `sync_votes` and this request, so the
   small fix is not needed as an own release.
 - **Decided by the maintainer (2026-12-12): votes are no criterion
   for the rollout.** Wrong vote numbers on fi1 do not keep it out of
   the pool and are not repaired, no small fix. fi1 goes into the
-  pool when it is set up again, 0.8.2 is no condition. The reason
+  pool when it is set up again, the release with V is no condition. The reason
   is under V, "State": votes as a number can not be used today.
 - **Checked again on 2026-12-12** (the maintainer expected that the
   votes are pulled for all stations), both servers with 0.8.1, from
@@ -2742,7 +2754,7 @@ again himself then, not before. So the missing votes of a server
 that was filled by pull (ROLLOUT, fi1) are nothing to repair and no
 criterion for the rollout (confirmed, 2026-12-12).
 
-For 0.8.2 it means (decided by the maintainer on 2026-12-12): the
+For the release with V it means (decided by the maintainer on 2026-12-12): the
 default of `vote-fetch-interval` in the code stays 1 day, and the helm
 chart writes the option, so that he can switch the fetch of
 `local_votes` off on de1 and fi1 (`votes.fetch_interval: "0secs"` in
@@ -2767,9 +2779,11 @@ alone is not enough.
    are decided (2026-12-12), `scripts/axum-stations-test.sh` too
    (the comparison with rouille is retired). The check on fi1 is
    still to do.
-2. Version: 0.8.2 (decided by the maintainer on 2026-12-12; the
-   proposal was 0.9.0, because `votes` changes its meaning for every
-   client).
+2. Version: 0.8.3. The maintainer decided on 2026-12-12 for the next
+   patch number and against the proposal 0.9.0 (`votes` changes its
+   meaning for every client). That was 0.8.2 until the hotfix
+   `catparam` came on the same day: the hotfix goes out first as 0.8.2
+   (see AXUM, "Found in production"), V follows as 0.8.3.
 3. Helm chart: the template must write `trusted-proxies`,
    `vote-window`, `vote-fetch-interval`, `vote-peer-timeout`.
    - `trusted-proxies` is done (2026-12-11, asked by the maintainer):
@@ -6792,6 +6806,84 @@ ignored the body and answered 200. Kept, 415 is what the standard says.
 
 **Done (2026-11-22).** The sections "Decided", "Steps" and "Before" below
 are the plan as it was, "Done: rouille is removed" is what happened.
+
+### Found in production (2026-12-12): the lists of categories refuse text values
+
+Reported by the maintainer: since the upgrade of de1 (0.8.1,
+2026-12-11) RadioDroid can not load its lists of tags, countries and
+languages anymore, the rest of the app works.
+
+**Cause.** RadioDroid 0.86 sends the parameters of every list as a json
+body with text values, `{"hidebroken":"true"}`
+(`FragmentBase.java`, `Utils.downloadFeed`). rouille read every value
+as text and parsed it afterwards, a value that it could not read
+counted as not sent (`get_bool`, `get_number`). The handlers of the six
+lists of categories (`tags`, `countries`, `countrycodes`, `languages`,
+`states`, `codecs`) are the first ones that were written for axum and
+still had strictly typed parameters (`hidebroken: Option<bool>`,
+`limit: Option<u64>`). The lists of stations use `LooseValue` and were
+not affected.
+
+**Measured on de1 and fi1 (0.8.1, public API):** `POST /json/tags`,
+`/json/countrycodes` and `/json/languages` with the body of the app
+answer `400 Failed to deserialize the JSON body into the target type:
+hidebroken: invalid type: string "true", expected a boolean`. The app
+then tries every server, gets 400 from all and shows nothing. The same
+body to `/json/stations/topvote/3` answers 200. In the same six lists
+also: `?hidebroken=1`, `?hidebroken=abc`, `?reverse=`, `?limit=abc`,
+`?limit=-1` and json `{"limit":"1"}` answer 400 (rouille: the
+default), and a POST without body and without `Content-Type` answers
+415 (rouille: the query string counts).
+
+**Why the tests did not find it.** `scripts/axum-stations-test.sh`
+compared the lists of categories only by GET and by POST with a form
+body and real numbers, never with a json body and never with text
+values. No test sent what a real client sends.
+
+**Fix (branch `catparam`, commit `1e2aeee`, from the tag `0.8.1`, not
+merged).** Decided by the maintainer on 2026-12-12: an own hotfix
+before V, he releases it as 0.8.2, V becomes 0.8.3.
+
+- One struct `ListParameters` for the six lists
+  (`src/api_axum/paramtype.rs`), every field is a `LooseValue`. A
+  value that can not be read counts as not sent, the body counts
+  before the query string, the limit is still cut at `api-max-limit`.
+- The POST handlers take the body as `Option<JsonOrForm<..>>`: without
+  `Content-Type` the query string counts.
+- Unchanged, because decided (ROLLOUT B1): another content type is
+  answered with 415, a json body that is no json with 400.
+- `static/docs.hbs` needs no change, it names no types of parameters.
+- Nothing is changed in RadioDroid: an app on a phone does not follow
+  a change of the API.
+
+**Tests.**
+
+- `cargo test`: 87 passed (80 in 0.8.1, 7 new in `paramtype.rs`).
+- `scripts/client-requests-test.sh` (new): the requests of RadioDroid
+  0.86 as it sends them (the three lists, the lists of stations of its
+  tabs, the search lists, `byuuid` with `uuids`), and for the six
+  lists in json, xml and csv every form of the parameters compared
+  with the answer of the GET request. 188 checks: all pass with the
+  fix, 118 fail with the binary of 0.8.1.
+- Merge into `master` tried without changing anything
+  (`git merge-tree`): one conflict, in `CHANGELOG.md` (both write
+  under "Unreleased"). The merged state was not built.
+
+**For the release (maintainer):**
+
+1. Version 0.8.2 in `Cargo.toml` and `CHANGELOG.md` on `catparam`,
+   tag, release. Try it on fi1 first.
+2. Merge `catparam` into `master` and solve `CHANGELOG.md`.
+3. To see it in production: `api_calls_by_client` with
+   `client="radiodroid2"` (METUA). Its share of `status="4xx"` must go
+   down after the upgrade of a server.
+4. Helm chart: no change needed for 0.8.2.
+
+**Proposal (2026-12-12):** keep `scripts/client-requests-test.sh` as
+the place for the requests of real clients. When the comparison with
+rouille is taken out of `scripts/axum-stations-test.sh` (decided, see
+V, "State"), move the checks that stay there into it. More clients
+can be added from the list of User-Agents of METUA.
 
 ### Done: rouille is removed
 
