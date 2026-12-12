@@ -129,8 +129,9 @@ scripts/sync-test-two-servers.sh
 It prints PASS or FAIL per check and takes about 5 minutes.
 
 All endpoints against the last version with rouille, the cache and the
-list files (one database, about 4 minutes, 618 checks). Needs a binary of
-that version as reference, built once:
+list files (one database, about 4 minutes, 618 checks). **Can not run
+since V is on `master`, the comparison with rouille is retired, see V,
+"State".** Needs a binary of that version as reference, built once:
 
 ```bash
 git worktree add /tmp/rb-reference 35d2592
@@ -168,7 +169,7 @@ scripts/real-stream-test.sh
 | ROLLOUT | Release what is implemented: a new server next to the old one, then replace it | plan of the maintainer, problem cases collected, not started |
 | CS | Change source and sync fix | done and tested, not merged |
 | NORM | Normalize stations when they are added | done |
-| V | Votes with time window | built and tested, merged into `master` on 2026-12-11, not released; the details decided while building are proposals, two open decisions (see V, "State") |
+| V | Votes with time window | built and tested, merged into `master` on 2026-12-11, not released; `scripts/axum-stations-test.sh` without the comparison with rouille is decided and not started (see V, "State") |
 | CLICKS | Local click numbers instead of the sync of single clicks | CLICKS-0 (counters per day, `clickcount`, `clicktrend` and a new score from them) decided on 2026-12-11, own release after 0.8.1, not started. The rest is a proposal, do it together with V |
 | FAV | Favourite lists across devices | decided, not started |
 | PREC | Precedence of value sources per field instead of per station | decided, details are proposals, not started |
@@ -2611,8 +2612,8 @@ V-0 to V-4 are done (the 4 commits of the branch `v-votes`: V-0, V-1,
 V-2 with V-3, V-4). The maintainer merged the branch into `master` on
 2026-12-11 (merge commit `717f037`). He releases. What is under
 "Decided" below is built as it stands there,
-with these details that were decided while building. **They are
-proposals (Claude, 2026-12-11), say if one shall be different:**
+with these details that were decided while building. **Decided by
+the maintainer on 2026-12-12: they stay as built.**
 
 | What | Built as |
 |---|---|
@@ -2680,24 +2681,29 @@ version.
 **`scripts/axum-stations-test.sh` can not run anymore since V is on
 `master`.** It starts the last version with rouille on the same
 database, and that version does not start on a database with newer
-migrations. Its 618 checks were not run for V. Open decision: give
-the reference its own database (work on the script), or retire the
-comparison and keep the checks that do not need rouille.
+migrations. Its 618 checks were not run for V. **Decided by the
+maintainer on 2026-12-12: the comparison with rouille is retired.**
+The checks that need no reference are kept, the rest is removed from
+the script, and "How to build and test" is changed with it. Not
+started.
 
-**Open decision: which servers add up their votes.** Built: the pull
-servers. de1 has no pull server today, so de1 would not count the
-votes of fi1. For the pool both servers take writes and must pull
-from each other anyway (changes, checks, clicks), then it fits. If
-de1 shall count the votes of fi1 without pulling everything from it,
-it needs an own option for the vote servers (small).
+**Which servers add up their votes: the pull servers, as built**
+(decided by the maintainer on 2026-12-12). de1 has no pull server
+today, so de1 does not count the votes of fi1 until it pulls from
+fi1. For the pool both servers take writes and must pull from each
+other anyway (changes, checks, clicks), then it fits. No own option
+for the vote servers.
 
 **For the release (order):**
 
 1. Merge `v-votes`: done by the maintainer (2026-12-11, `717f037`).
-   The points above (the proposals in the table, the two open
-   decisions, the check on fi1) are not answered yet.
-2. Version: this changes what `votes` means for every client, so
-   0.9.0 fits better than 0.8.2 (proposal).
+   The details in the table and the servers that add up their votes
+   are decided (2026-12-12), `scripts/axum-stations-test.sh` too
+   (the comparison with rouille is retired). The check on fi1 is
+   still to do.
+2. Version: 0.8.2 (decided by the maintainer on 2026-12-12; the
+   proposal was 0.9.0, because `votes` changes its meaning for every
+   client).
 3. Helm chart: the template must write `trusted-proxies`,
    `vote-window`, `vote-fetch-interval`, `vote-peer-timeout`.
    - `trusted-proxies` is done (2026-12-11, asked by the maintainer):
