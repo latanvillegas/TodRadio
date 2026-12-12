@@ -307,6 +307,7 @@ pub struct RegistryLinks {
 
     pub stations_broken: IntGauge,
     pub stations_working: IntGauge,
+    pub stations_extended_info: IntGauge,
     pub stations_todo: IntGauge,
     pub stations_deletable_never_worked: IntGauge,
     pub stations_deletable_were_working: IntGauge,
@@ -347,6 +348,10 @@ pub fn create_registry(prefix: &str, client_limits: ClientLimits) -> Result<Regi
         "stations_working",
         "Count of stations that are working/usable",
     )?;
+    let stations_extended_info = IntGauge::new(
+        "stations_extended_info",
+        "Count of stations that send the headers of their owner (has_extended_info)",
+    )?;
     let stations_todo = IntGauge::new(
         "stations_todo",
         "Count of stations that are in the queue for checking",
@@ -375,6 +380,7 @@ pub fn create_registry(prefix: &str, client_limits: ClientLimits) -> Result<Regi
     registry.register(Box::new(list_file_hits.clone()))?;
     registry.register(Box::new(stations_broken.clone()))?;
     registry.register(Box::new(stations_working.clone()))?;
+    registry.register(Box::new(stations_extended_info.clone()))?;
     registry.register(Box::new(stations_todo.clone()))?;
     registry.register(Box::new(stations_deletable_never_worked.clone()))?;
     registry.register(Box::new(stations_deletable_were_working.clone()))?;
@@ -396,6 +402,7 @@ pub fn create_registry(prefix: &str, client_limits: ClientLimits) -> Result<Regi
         list_file_hits,
         stations_broken,
         stations_working,
+        stations_extended_info,
         stations_todo,
         stations_deletable_never_worked,
         stations_deletable_were_working,
@@ -431,8 +438,8 @@ pub fn render_internal<A>(
 where
     A: DbConnection,
 {
-    let stations_broken = connection_new.get_station_count_broken()?;
-    let stations_working = connection_new.get_station_count_working()?;
+    // one query for the three numbers, see MET-0 in TODO.md
+    let station_counts = connection_new.get_station_counts()?;
     let stations_todo = connection_new.get_station_count_todo(24)?;
     let stations_deletable_never_worked =
         connection_new.get_deletable_never_working(broken_stations_never_working_timeout)?;
@@ -443,8 +450,11 @@ where
     let tags_count = connection_new.get_tag_count()?;
     let language_count = connection_new.get_language_count()?;
 
-    registry.stations_broken.set(stations_broken.try_into()?);
-    registry.stations_working.set(stations_working.try_into()?);
+    registry.stations_broken.set(station_counts.broken.try_into()?);
+    registry.stations_working.set(station_counts.working.try_into()?);
+    registry
+        .stations_extended_info
+        .set(station_counts.extended_info.try_into()?);
     registry.stations_todo.set(stations_todo.try_into()?);
     registry
         .stations_deletable_never_worked

@@ -6,6 +6,7 @@ use crate::db::db::DbConnectionWrite;
 use crate::db::StationQuery;
 use crate::db::db_error::DbError;
 use crate::db::models::DBCountry;
+use crate::db::models::StationCounts;
 use crate::db::models::DbStreamingServer;
 use crate::db::models::DbStreamingServerNew;
 use mysql::Opts;
@@ -1636,6 +1637,24 @@ impl DbConnection for MysqlConnection {
 
     fn get_station_count_working(&self) -> Result<u64> {
         self.get_single_column_number("SELECT COUNT(*) AS Items FROM Station WHERE LastCheckOK=1")
+    }
+
+    fn get_station_counts(&self) -> Result<StationCounts> {
+        // the same conditions as get_station_count_working and get_station_count_broken
+        let row: Option<Row> = self.pool.get_conn()?.query_first(
+            "SELECT COUNT(CASE WHEN LastCheckOK=1 THEN 1 END) AS Working,
+            COUNT(CASE WHEN LastCheckOK=0 OR LastCheckOK IS NULL THEN 1 END) AS Broken,
+            COUNT(CASE WHEN ExtendedInfo=1 THEN 1 END) AS ExtendedInfo
+            FROM Station",
+        )?;
+        match row {
+            Some(mut row) => Ok(StationCounts {
+                working: row.take_opt("Working").unwrap_or(Ok(0))?,
+                broken: row.take_opt("Broken").unwrap_or(Ok(0))?,
+                extended_info: row.take_opt("ExtendedInfo").unwrap_or(Ok(0))?,
+            }),
+            None => Ok(StationCounts::default()),
+        }
     }
 
     fn get_tag_count(&self) -> Result<u64> {
