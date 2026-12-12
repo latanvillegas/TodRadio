@@ -190,6 +190,7 @@ scripts/real-stream-test.sh
 | CHKSTUCK | A station that can not be written blocks the check of all stations (de1 since 2026-12-04, fi1 next) | found on 2026-12-11, the stations are deleted on both servers and the check runs again (CHKSTUCK-0), decided (2026-12-11), CHKSTUCK-1 is released with 0.8.1 (2026-12-11, runs on both servers), the rest is not started. Two more findings from the log of fi1 and eight from the code of `playlist-decoder` and `av-stream-info-rust` (2026-12-12) are written under CHKSTUCK-2 (proposals) |
 | HARDEN | Data from outside is checked before it goes into the database, and one bad item never stops a job | rules and the main points decided (2026-12-11), details are proposals, not started |
 | ROLLOUT | Release what is implemented: a new server next to the old one, then replace it | 0.8.0 and 0.8.1 are released, fi1 ran as shadow server (phase 2), de1 is upgraded (phase 4, 2026-12-11), both run 0.8.1. Left: fi1 is set up again with IPv6 and goes into the pool (phase 3), it is still the install of the shadow server (2026-12-12) |
+| MIGSTART | The start on a database of another version: the check of `no-migrations`, a failed start that does not end the process, the downgrade option in the image | found on 2026-12-12 while looking at what a deploy of `master` does, built on the branch `migstart` (2026-12-12), not merged. The way back from 0.8.3 to 0.8.2 is tested and written there |
 | CS | Change source and sync fix | done, released with 0.8.0, runs on both servers. CS-6 (website) is done as WP-016. Left: CS-5, with CTRY |
 | NORM | Normalize stations when they are added | done |
 | V | Votes with time window | built and tested, merged into `master` on 2026-12-11, not released, becomes 0.8.3 (0.8.2 is the hotfix `catparam`, see AXUM); the fetch of votes between the servers stays off in production until FAV and CLICKS are done (2026-12-12); `scripts/axum-stations-test.sh` without the comparison with rouille is decided and not started (see V, "State") |
@@ -2231,6 +2232,13 @@ entries, about 285,000 clicks), taken as a dump of de1.
   write `AUTO`). A few rows at most. They can be renamed with the
   statement of the migration `20261121_200001`. Not checked: how 0.8.1
   shows such a row.
+- **Corrected on 2026-12-12, see MIGSTART: the next point is wrong
+  for `no-migrations`.** Tried again with the images 0.7.51 and
+  0.8.1 on a database migrated by `master`: with `no-migrations =
+  true` (what the helm chart writes) both start and answer. Only
+  without `no-migrations` the start panics, and then the process
+  stays. So an old pod that restarts during a rollout comes back,
+  and the old version can be started on the migrated database.
 - **No way back by starting the old version.** A 0.7.51 that starts on
   the migrated database panics with "Database downgrade would be
   neccessary" (`simple_migrate.rs`), also with `no-migrations`. The
@@ -2562,6 +2570,158 @@ decided: METUA.
   day on average. Is that fine (ground rules), or does fi1 run
   without own checks or with a longer interval until it replaces
   de1?
+
+---
+
+## MIGSTART: The start on a database of another version
+
+### State (2026-12-12): built on the branch `migstart`, not merged
+
+Found on 2026-12-12 while the maintainer and I looked at what a
+deploy of `master` (the release 0.8.3) does. He asked for the three
+fixes after he saw them as a diff. One commit on the branch
+`migstart` (`63c371f`, from `master`). He merges.
+
+**None of the three faults is in the migrations themselves.** The
+6 migrations of V run up and down without an error. Nothing here
+has to be done before 0.8.3 can be deployed. The faults are about
+the way back and about a start that fails.
+
+### What was tried
+
+With throwaway MariaDB 11, the binary of `master` and the images
+`segleralex/radiobrowser-api-rust:0.8.1` and `:0.7.51`. 0.8.2 was
+not tried itself (no image here). It has the same migrations and
+the same check as 0.8.1 (read at the tag).
+
+| Case | Result |
+|---|---|
+| `cli migrate` of `master` on an empty database | 110 migrations, exit 0 |
+| 0.8.1 and 0.7.51 with `no-migrations = true` on that database | start, `/json/stats` answers 200, `/json/add` works |
+| A vote on that 0.8.1 | `ok: false`, the message is the SQL error (`Table 'radio.IPVoteCheck' doesn't exist`) |
+| 0.8.1 without `no-migrations` on that database | panic "Database downgrade would be neccessary", the process stays and answers nothing |
+| `master` with `no-migrations` on the tables of 0.8.1 (104) | panic "Migrations are needed", the process stays and answers nothing |
+| `cli migrate` of 0.8.1 on the database of `master` | exit 101 |
+| The same with `ALLOW_DATABASE_DOWNGRADE=true` or `-a` | ignored, exit 101 again |
+| The same with an own config file with `allow-database-downgrade = true` | the 6 down migrations run, 104 migrations, exit 0 |
+| A vote on 0.8.1 after that | works, `IPVoteCheck` is the same table as before (`SHOW CREATE TABLE`) |
+| `cli migrate` of `master` on it again | 110 migrations, exit 0 |
+
+### The three faults and what is built
+
+**1. The check for a newer database never found anything.**
+`migrations_needed` (`src/db/db_mysql/simple_migrate.rs`) had two
+loops. The second one, for migrations of the database that the
+binary does not know, compared `applied.name == applied.name`: the
+inner loop variable had the name of the outer one. Since the commit
+`a7741a6` (2025-06-07, first release 0.7.34). So with
+`no-migrations` an older version starts on a newer database.
+
+Built: `migration_state()` returns two lists, `missing` and
+`unknown` (`compare_migrations`, 4 unit tests). With
+`no-migrations`:
+
+- Missing migrations stop the start as before. The message names
+  them.
+- Unknown migrations do not stop the start. The server writes an
+  error to the log with their names and runs. Reason: old pods run
+  on the new tables during every rollout (the migration job is a
+  `pre-upgrade` hook), and the gentle way back below needs it. The
+  price: an old version can half work on new tables for a long
+  time, as the votes do here.
+- It is `error!` and not `warn!` because the server logs only
+  errors without `-v` (`src/logger.rs`, level 0), a warning was not
+  seen in the first try.
+- **The other way, to refuse the start, was my question to the
+  maintainer on 2026-12-12. He did not answer it in words: he saw
+  the diff with "start and log" and asked to build it.** To refuse
+  is one line (`bail!` instead of `error!` in `mainloopitem`).
+
+**2. A start that fails did not end the process.** The server runs
+in a thread, the main thread waits for `SIGHUP`. A panic or an
+error ended the thread only. Kubernetes saw a running pod. The
+`startupProbe` of the chart catches it for the API after 150
+seconds, the worker has no probe.
+
+Built: `ExitWithThread` in `src/main.rs`, a value in the thread of
+the server whose `Drop` ends the process with exit code 1. It works
+for every end of that thread, so also for: a port that is in use, a
+migration that fails at the start, a panic in the loop of
+`cli clean-up-worker`. The panics in `simple_migrate.rs` are still
+panics, the process ends after them now.
+
+**3. The downgrade could not be switched on in the image.**
+`etc/config-example.toml` is the config file of the Docker image
+(`Dockerfile`). It set `allow-database-downgrade = false` and
+`no-migrations = false`, the only two settings in it that were not
+comments (since the same commit `a7741a6`). A value of the config
+file wins over the environment and the command line.
+
+Built: both lines are comments.
+
+**Tests (2026-12-12):** `cargo test` 98 passed (94 before). By
+hand with a throwaway database and the binary of the branch:
+
+| Case | Result |
+|---|---|
+| Empty database, `no-migrations` | exit 1, the message names the 110 migrations |
+| Complete database, `no-migrations` | runs, 200 |
+| Database with one unknown migration, `no-migrations`, `cli api` and `cli clean-up-worker` | runs, the error with the name is in the log |
+| The same database without `no-migrations` | the panic as before, then exit 1 after 1 second |
+| Database that misses one migration, `no-migrations` | exit 1, the message names it |
+| Downgrade with `ALLOW_DATABASE_DOWNGRADE=true` and with `-a`, the example config | the down migration runs |
+| A second process on a port that is in use | exit 1, the first one keeps running |
+
+There is no script for these cases. Proposal (2026-12-12):
+`scripts/migration-start-test.sh` with them, one database.
+
+### The way back from 0.8.3 to 0.8.2
+
+**The fixes change nothing here**: the way back goes to 0.8.2, and
+0.8.2 has the faults 1 and 3. They work from the version on that
+has them. Tried with 0.8.1 in the place of 0.8.2 (see above):
+
+1. `helm rollback`. The migration job does not run (it is a hook
+   for install and upgrade). 0.8.2 starts on the migrated database
+   and reads as always. A vote answers `ok: false` with the SQL
+   error.
+2. A job or pod with the image 0.8.2, `cli migrate`, and an own
+   config file at `/etc/radiobrowser/config.toml` with `database`
+   and `allow-database-downgrade = true`. The variable and `-a` do
+   nothing in that image. It runs the 6 down migrations (2026-12-12:
+   in less than a second on an empty database). After it votes work
+   again.
+
+To know with it:
+
+- The vote numbers stay 0. `20261211_220004_Reset_Station_Votes`
+  has no way back.
+- The other order (downgrade first) is worse: the pods of 0.8.3
+  select the column `LocalVotes` in every list of stations
+  (`COLUMNS` in `src/db/db_mysql/mod.rs`), so they fail until the
+  rollback is through. Read from the code, not tried.
+- `helm upgrade` to the old chart instead of `helm rollback` runs
+  the migration job of the old version. It ends with exit 101 and
+  is started again up to 50 times (`backoffLimit`).
+- Between 1 and 2 the old worker of fi1 pulls from de1 with the old
+  `sync_votes` (`GREATEST`), see V, "Mixed versions".
+
+### Not done, proposals (2026-12-12)
+
+- **A migration and its row in `__migrations` are not one step.**
+  `apply_migration` runs the statement and then inserts the row, in
+  a transaction, but MariaDB commits at every DDL statement. If the
+  process ends between the two, the next run applies the migration
+  again and fails ("Table already exists"), with every start. Seen
+  in the test by accident: a row deleted by hand, the table still
+  there, `cli migrate` stays at 109. The repair is the row by hand.
+  Not changed.
+- `ignore-migration-errors` writes the row also if the statement
+  failed.
+- The worker of the helm chart has no probe. With fault 2 fixed it
+  is not needed for a start that fails.
+- `helm-charts`, `values.yaml`: the comment of `logging.level` says
+  "0(WARN)", in the code 0 is errors only and 1 is warnings.
 
 ---
 
@@ -2943,6 +3103,19 @@ alone is not enough.
 - During the upgrade of one server (old pods still running on the
   migrated database): a vote on an old pod fails, `IPVoteCheck` is
   gone. A few minutes.
+
+**The way back from 0.8.3** (tested on 2026-12-12): see MIGSTART,
+"The way back from 0.8.3 to 0.8.2". The vote numbers stay 0.
+
+**Found on 2026-12-12, open:** `topvote` does not start empty, other
+than the changelog says ("start empty"). The query is `ORDER BY
+Votes DESC LIMIT n` without a filter (`sink_stations_topvote`), so
+with all votes 0 it returns n stations in the order the database
+gives them, also in the tab of RadioDroid
+(`json/stations/topvote/100`). Asked to the maintainer on
+2026-12-12, not answered yet: leave it (the list fills within days,
+the dump of de1 had 18,125 votes of one day), or return only
+stations with `votes > 0`. Until then the changelog text is wrong.
 
 ### Problem
 
