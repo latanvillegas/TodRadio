@@ -145,8 +145,8 @@ impl<'a> Migrations<'a> {
         // unapply all migrations, that are not in wanted
         for applied in migrations_applied.iter().rev() {
             let mut found = false;
-            for applied in self.migrations_wanted.iter() {
-                if applied.name == applied.name {
+            for wanted in self.migrations_wanted.iter() {
+                if applied.name == wanted.name {
                     found = true;
                 }
             }
@@ -193,7 +193,8 @@ impl<'a> Migrations<'a> {
                 if allow_database_downgrade {
                     self.unapply_migration(&mut conn, &wanted, ignore_errors)?;
                 } else {
-                    panic!("Database downgrade would be neccessary! Please confirm if you really want to do that.")
+                    error!("Database downgrade would be neccessary! Please confirm if you really want to do that.");
+                    std::process::exit(1);
                 }
             }
         }

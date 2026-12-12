@@ -297,7 +297,8 @@ fn mainloopitem(
     trace!("mainloopitem()");
     if config.no_migrations {
         if connection_readwrite.migrations_needed()? {
-            panic!("Migrations are needed but not allowed by parameter!");
+            error!("Migrations are needed but not allowed by parameter!");
+            std::process::exit(1);
         } else {
             debug!("Migrations are not allowed but not needed.");
         }
