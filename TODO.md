@@ -6877,7 +6877,14 @@ before V, he releases it as 0.8.2, V becomes 0.8.3.
 3. To see it in production: `api_calls_by_client` with
    `client="radiodroid2"` (METUA). Its share of `status="4xx"` must go
    down after the upgrade of a server.
-4. Helm chart: no change needed for 0.8.2.
+4. Helm chart: the image tag is the `appVersion` of the chart (the
+   values of de1 and fi1 set no `image.tag`). So `version` and
+   `appVersion` in `Chart.yaml` become 0.8.2 once the image exists,
+   or the upgrade gets `--set image.tag=0.8.2`. Nothing else changes:
+   0.8.2 has no migration, and it ignores the options for votes and
+   proxies that the chart writes already. Way back: the tag 0.8.1.
+   (Corrected on 2026-12-12, the first text said that the chart needs
+   no change.)
 
 **Proposal (2026-12-12):** keep `scripts/client-requests-test.sh` as
 the place for the requests of real clients. When the comparison with
