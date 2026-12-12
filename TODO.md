@@ -2730,6 +2730,16 @@ fi1. For the pool both servers take writes and must pull from each
 other anyway (changes, checks, clicks), then it fits. No own option
 for the vote servers.
 
+**Said by the maintainer (2026-12-12):** votes as a number can not be
+used today, because people game the system. A sync of votes between
+the servers makes no sense until all work packages for the
+calculation of the votes are done. He switches the sync of votes on
+again himself then, not before. So the missing votes of a server
+that was filled by pull (ROLLOUT, fi1) are nothing to repair. Asked
+and not answered yet: which packages these are, and what it means for
+the fetch of `local_votes` in 0.8.2 (`vote-fetch-interval`, 0 means
+never).
+
 **For the release (order):**
 
 1. Merge `v-votes`: done by the maintainer (2026-12-11, `717f037`).
