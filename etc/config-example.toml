@@ -77,9 +77,9 @@
 #ignore-migration-errors = false
 ## Allow database to downgrade if you start an older version
 ## of the radio browser binary
-allow-database-downgrade = false
+#allow-database-downgrade = false
 ## Disallow migrations
-no-migrations = false
+#no-migrations = false
 
 ## Prometheus exporter
 ## ===================

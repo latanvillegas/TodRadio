@@ -27,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 * WORKER: the STATS line of the cleanup showed stations that were not checked as "Checks/Hour" and "Checks/Day". It now says "not checked locally in the last hour .., in the last day ..". The value "to do" was the same as "Checks/Day" and is gone
+* CONFIG: with `no-migrations` a version that is older than the database started on it, the check compared a value with itself (since 0.7.34). Now it does not start, as with a database that misses migrations
+* SERVER: a start that is refused because of the migrations (`no-migrations`, or a downgrade that is not allowed) ends the process with exit code 1. Until now the process stayed and answered nothing
+* CONFIG: `allow-database-downgrade` and `no-migrations` are comments in `etc/config-example.toml`, the config file of the Docker image. Set there, they could not be changed by the environment or the command line
 
 ## [0.8.2] 2026-12-12
 ### Fixed
