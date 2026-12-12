@@ -6,6 +6,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.2] 2026-12-12
 ### Fixed
 * API: the lists of countries, country codes, languages, tags, states and codecs take booleans and numbers as text in a json body again (`{"hidebroken":"true"}`, `{"limit":"10"}`). Since 0.8.0 they answered with 400, so RadioDroid could not load its lists of tags, countries and languages anymore
 * API: in the same lists a parameter that can not be read (`hidebroken=1`, `limit=abc`, `reverse=`) counts as not sent again, as in all lists of stations. Since 0.8.0 the answer was 400
