@@ -22,62 +22,21 @@ use axum::{
 };
 use std::collections::HashMap;
 use std::io::Read;
-use std::net::{IpAddr, SocketAddr};
+use std::net::SocketAddr;
 
 /// Max size of a request body with parameters
 const MAX_REQUEST_BODY: usize = 2 * 1024 * 1024;
 
-/// Address of the client, for every endpoint and for the access log.
-///
-/// Every proxy on the way appends the address it got the request from to
-/// the header `X-Forwarded-For`. A client can send the header itself, so
-/// only the entries written by our own proxies say something: with
-/// `trusted_proxies` proxies in front of this server these are the last
-/// `trusted_proxies` entries, and the first of them is the client.
-///
-/// - `trusted_proxies` 0: the header is ignored, the client is the address
-///   of the connection.
-/// - Fewer entries than proxies (a request that came in behind the first
-///   proxy): the first entry, it was written by a trusted proxy too.
-/// - No header, or an entry that is not an address: the address of the
-///   connection.
-///
-/// An IPv4 address in the form of IPv6 (`::ffff:1.2.3.4`) is returned as
-/// IPv4, so that one client has one address.
-pub fn client_ip(headers: &HeaderMap, addr: &SocketAddr, trusted_proxies: usize) -> IpAddr {
-    let connection = addr.ip().to_canonical();
-    if trusted_proxies == 0 {
-        return connection;
-    }
-    let entries: Vec<&str> = headers
-        .get_all("X-Forwarded-For")
-        .iter()
-        .filter_map(|value| value.to_str().ok())
-        .flat_map(|value| value.split(','))
-        .map(|entry| entry.trim())
-        .filter(|entry| !entry.is_empty())
-        .collect();
-    if entries.is_empty() {
-        return connection;
-    }
-    let index = entries.len() - trusted_proxies.min(entries.len());
-    parse_forwarded_address(entries[index]).unwrap_or(connection)
-}
-
-/// One entry of `X-Forwarded-For`: an address, alone or with a port
-/// (`1.2.3.4:5678`, `[2001:db8::1]:5678`) or in brackets (`[2001:db8::1]`).
-fn parse_forwarded_address(entry: &str) -> Option<IpAddr> {
-    if let Ok(ip) = entry.parse::<IpAddr>() {
-        return Some(ip.to_canonical());
-    }
-    if let Ok(socket) = entry.parse::<SocketAddr>() {
-        return Some(socket.ip().to_canonical());
-    }
-    entry
-        .strip_prefix('[')
-        .and_then(|rest| rest.strip_suffix(']'))
-        .and_then(|inner| inner.parse::<IpAddr>().ok())
-        .map(|ip| ip.to_canonical())
+/// Address of the client, the same way rouille determines it: the text of
+/// the header `X-Forwarded-For` as it is, otherwise the address of the
+/// connection. To be replaced by a function that knows the number of
+/// trusted proxies (TODO.md, V-0).
+pub fn client_ip(headers: &HeaderMap, addr: &SocketAddr) -> String {
+    headers
+        .get("X-Forwarded-For")
+        .and_then(|value| value.to_str().ok())
+        .map(|value| value.to_string())
+        .unwrap_or_else(|| addr.ip().to_string())
 }
 
 /// `OPTIONS` is answered at once with 204 and the same headers as rouille.
@@ -110,7 +69,7 @@ pub async fn front(
     req: Request<Body>,
     next: Next,
 ) -> Response {
-    let remote_ip = client_ip(req.headers(), &addr, state.config.trusted_proxies).to_string();
+    let remote_ip = client_ip(req.headers(), &addr);
     if state.config.api_ip_blacklist.contains(&remote_ip) {
         trace!("Rejected blacklisted IP request from: {}", remote_ip);
         return (
@@ -262,7 +221,7 @@ pub async fn endpoint_other(
         .and_then(|value| value.to_str().ok())
         .map(|host| format!("http://{}", host))
         .unwrap_or_else(|| appstate.config.server_url.clone());
-    let remote_ip = client_ip(&headers, &addr, appstate.config.trusted_proxies);
+    let remote_ip = client_ip(&headers, &addr);
 
     let (all_params, content_type) = match read_parameters(req, &appstate.config).await {
         Ok(parameters) => parameters,
@@ -381,72 +340,12 @@ mod tests {
         assert!(content_type_for_path("/m3u/url/x").1.is_some());
     }
 
-    fn forwarded(values: &[&'static str]) -> HeaderMap {
+    #[test]
+    fn client_address() {
+        let addr: SocketAddr = "10.0.0.1:5000".parse().unwrap();
         let mut headers = HeaderMap::new();
-        for value in values {
-            headers.append("X-Forwarded-For", HeaderValue::from_static(value));
-        }
-        headers
+        assert_eq!(client_ip(&headers, &addr), "10.0.0.1");
+        headers.insert("X-Forwarded-For", HeaderValue::from_static("1.2.3.4, 5.6.7.8"));
+        assert_eq!(client_ip(&headers, &addr), "1.2.3.4, 5.6.7.8");
     }
-
-    fn ip(text: &str) -> IpAddr {
-        text.parse().unwrap()
-    }
-
-    #[test]
-    fn client_address_without_header_is_the_connection() {
-        let addr: SocketAddr = "10.0.0.1:5000".parse().unwrap();
-        assert_eq!(client_ip(&HeaderMap::new(), &addr, 1), ip("10.0.0.1"));
-        assert_eq!(client_ip(&forwarded(&[""]), &addr, 1), ip("10.0.0.1"));
-        assert_eq!(client_ip(&forwarded(&[" , "]), &addr, 1), ip("10.0.0.1"));
-    }
-
-    #[test]
-    fn client_address_ignores_the_header_without_proxies() {
-        let addr: SocketAddr = "10.0.0.1:5000".parse().unwrap();
-        assert_eq!(client_ip(&forwarded(&["1.2.3.4"]), &addr, 0), ip("10.0.0.1"));
-    }
-
-    #[test]
-    fn client_address_is_the_entry_of_the_first_trusted_proxy() {
-        let addr: SocketAddr = "10.0.0.1:5000".parse().unwrap();
-        // one proxy: only its own entry counts, what the client sent does not
-        let headers = forwarded(&["9.9.9.9, 1.2.3.4"]);
-        assert_eq!(client_ip(&headers, &addr, 1), ip("1.2.3.4"));
-        // two proxies: the entry of the outer one
-        let headers = forwarded(&["9.9.9.9, 1.2.3.4, 10.0.0.7"]);
-        assert_eq!(client_ip(&headers, &addr, 2), ip("1.2.3.4"));
-        // fewer entries than proxies: the first one
-        assert_eq!(client_ip(&forwarded(&["1.2.3.4"]), &addr, 3), ip("1.2.3.4"));
-        // the header sent in several lines is one list
-        let headers = forwarded(&["9.9.9.9", "1.2.3.4", "10.0.0.7"]);
-        assert_eq!(client_ip(&headers, &addr, 2), ip("1.2.3.4"));
-    }
-
-    #[test]
-    fn client_address_invented_values_do_not_make_new_clients() {
-        let addr: SocketAddr = "10.0.0.1:5000".parse().unwrap();
-        for invented in ["7.7.7.7", "8.8.8.8, 6.6.6.6", "unknown", "x"] {
-            let mut headers = forwarded(&[invented]);
-            headers.append("X-Forwarded-For", HeaderValue::from_static("1.2.3.4"));
-            assert_eq!(client_ip(&headers, &addr, 1), ip("1.2.3.4"));
-        }
-    }
-
-    #[test]
-    fn client_address_forms_of_an_entry() {
-        let addr: SocketAddr = "10.0.0.1:5000".parse().unwrap();
-        assert_eq!(client_ip(&forwarded(&["1.2.3.4:5678"]), &addr, 1), ip("1.2.3.4"));
-        assert_eq!(client_ip(&forwarded(&["2001:db8::1"]), &addr, 1), ip("2001:db8::1"));
-        assert_eq!(client_ip(&forwarded(&["[2001:db8::1]"]), &addr, 1), ip("2001:db8::1"));
-        assert_eq!(client_ip(&forwarded(&["[2001:db8::1]:443"]), &addr, 1), ip("2001:db8::1"));
-        assert_eq!(client_ip(&forwarded(&["::ffff:1.2.3.4"]), &addr, 1), ip("1.2.3.4"));
-        // not an address: the connection
-        assert_eq!(client_ip(&forwarded(&["unknown"]), &addr, 1), ip("10.0.0.1"));
-        assert_eq!(client_ip(&forwarded(&["1.2.3.4, _hidden"]), &addr, 1), ip("10.0.0.1"));
-        // the connection itself in the form of IPv6
-        let mapped: SocketAddr = "[::ffff:10.0.0.1]:5000".parse().unwrap();
-        assert_eq!(client_ip(&HeaderMap::new(), &mapped, 1), ip("10.0.0.1"));
-    }
-
 }

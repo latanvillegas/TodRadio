@@ -216,7 +216,6 @@ fn get_router(appstate: AppState) -> Router {
         // the lists that other servers pull, as streams
         .route("/{format}/stations/changed", any(rows::endpoint_rows))
         .route("/{format}/stations/changed/{uuid}", any(rows::endpoint_rows))
-        .route("/{format}/stations/local", any(rows::endpoint_rows))
         .route("/{format}/checks", any(rows::endpoint_rows))
         .route("/{format}/checks/{uuid}", any(rows::endpoint_rows))
         .route("/{format}/clicks", any(rows::endpoint_rows))

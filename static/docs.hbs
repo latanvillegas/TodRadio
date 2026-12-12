@@ -45,7 +45,6 @@
             <li><a class="dropdown-item" href="#Server_stats">Server stats</a></li>
             <li><a class="dropdown-item" href="#Server_mirrors">Server mirrors</a></li>
             <li><a class="dropdown-item" href="#Server_config">Server config</a></li>
-            <li><a class="dropdown-item" href="#Station_local_numbers">Local numbers of stations</a></li>
             <li><a class="dropdown-item" href="#Server_prometheus">Prometheus monitoring</a></li>
           </ul>
         </li>
@@ -217,11 +216,8 @@
               <tr>
                 <td>votes</td>
                 <td>number, integer</td>
-                <td>Number of clients that voted for this station within the last time window (<code>vote_window_seconds</code>
-                  of the <a href="#Server_config">server config</a>, 90 days by default), on all servers together. A vote that
-                  is not renewed within the window is not counted anymore, so the number can go down. It is a hint how
-                  popular a station is, not the result of a verified election. (Until version 0.8.1 the number did only ever
-                  increase. All votes were set to 0 with the change.)</td>
+                <td>Number of votes for this station. This number is by server and only ever increases. It will never be
+                  reset to 0.</td>
               </tr>
               <tr>
                 <td>lastchangetime</td>
@@ -332,14 +328,6 @@
                 <td>bool, optional</td>
                 <td>Is true, if the stream owner does provide extended information as HTTP headers which override the information in the database.</td>
               </tr>
-              <tr>
-                <td>local_votes</td>
-                <td>number, integer</td>
-                <td>The part of <code>votes</code> that this server took itself. Every server counts its own votes and
-                  adds the <code>local_votes</code> of the other servers, see
-                  <a href="#Station_local_numbers">local numbers of stations</a>. This number is different on every
-                  server, <code>votes</code> is the same on all of them after the next exchange.</td>
-              </tr>
             </tbody>
           </table>
           <div class="h5">Example JSON:</div>
@@ -381,8 +369,7 @@
     "geo_lat": 1.1,
     "geo_long": -2.2,
     "geo_distance": 1234.56789,
-    "has_extended_info": false,
-    "local_votes": 0
+    "has_extended_info": false
   }
                 </pre>
           </div>
@@ -405,7 +392,6 @@
     language=&quot;german,english&quot;
     languagecodes=&quot;ger,eng&quot;
     votes=&quot;0&quot;
-    local_votes=&quot;0&quot;
     lastchangetime=&quot;2019-12-12 18:37:02&quot;
     lastchangetime_iso8601=&quot;2019-12-12T18:37:02Z&quot;
     codec=&quot;MP3&quot;
@@ -2738,14 +2724,9 @@ stepuuid,parent_stepuuid,checkuuid,stationuuid,url,urltype,error,creation_iso860
 
     <div class="jumbotron mt-2 shadow p-3 mb-5" id="Vote_for_station">
       <h1 class="display-4">Vote for station</h1>
-      <p class="lead">Vote for a station. A client has one vote per station. The vote counts for the time window of the
-        server (<code>vote_window_seconds</code> of the <a href="#Server_config">server config</a>, 90 days by default).
-        Voting again for the same station within the window does not count again, the answer is
-        <code>"ok": false</code> with the message "you are voting for the same station too often". But it renews the
-        vote: it counts for another window from then on. Supported output formats: JSON, XML</p>
-      <p>A client is an IPv4 address or the /64 network of an IPv6 address. The server does not store the address of
-        a voter, only a hash of it that is made with a secret of the server. The hash is deleted when the vote is not
-        counted anymore.</p>
+      <p class="lead">Increase the vote count for the station by one. Can only be done by the same IP address for one
+        station every 10 minutes. If it works, the changed station will be returned as result, supported output formats:
+        JSON, XML</p>
       <hr class="my-4">
       <div class="h5">Syntax:</div>
       <div class="syntax">
@@ -2978,46 +2959,6 @@ stepuuid,parent_stepuuid,checkuuid,stationuuid,url,urltype,error,creation_iso860
       </ul>
     </div>
 
-    <div class="jumbotron mt-2 shadow p-3 mb-5" id="Station_local_numbers">
-      <h1 class="display-4">Local numbers of stations</h1>
-      <p class="lead">What this server counted itself: the uuid and the <code>local_votes</code> of every station that
-        has at least one local vote. Supported output formats: JSON, XML, CSV</p>
-      <p>This list is for other servers. Votes are not copied from server to server: every server offers its own
-        number here, fetches this list from the other servers regularly and adds the numbers to its own. That sum is
-        <code>votes</code> of a station. A sum is never offered here, so no vote is counted twice. The numbers of a
-        server that does not answer for some time are not counted anymore.</p>
-      <p>The list is always complete, <code>limit</code> and <code>offset</code> do not apply. A client that wants
-        to show votes should use <code>votes</code> of the station lists.</p>
-      <hr class="my-4">
-      <div class="h5">Syntax:</div>
-      <div class="syntax">
-        <ul class="list-unstyled ml-4">
-          <li>{{ API_SERVER }}/json/stations/local</li>
-          <li>{{ API_SERVER }}/xml/stations/local</li>
-          <li>{{ API_SERVER }}/csv/stations/local</li>
-        </ul>
-      </div>
-      <div class="h5">Result JSON:</div>
-      <div class="well well-sm bg-light border border-secondary rounded">
-        <pre class="mt-4">[
-  {
-    "stationuuid": "960e57c5-0601-11e8-ae97-52543be04c81",
-    "local_votes": 12
-  }
-]</pre>
-      </div>
-      <div class="h5 mt-2">Result XML:</div>
-      <div class="well well-sm bg-light border border-secondary rounded">
-        <pre class="mt-4">&lt;result&gt;
-  &lt;station stationuuid=&quot;960e57c5-0601-11e8-ae97-52543be04c81&quot; local_votes=&quot;12&quot;/&gt;
-&lt;/result&gt;</pre>
-      </div>
-      <div class="h5 mt-2">Example:</div>
-      <ul class="list-unstyled ml-4">
-        <li><a href="{{ API_SERVER }}/json/stations/local" target="_blank">{{ API_SERVER }}/json/stations/local</a></li>
-      </ul>
-    </div>
-
     <div class="jumbotron mt-2 shadow p-3 mb-5" id="Server_config">
       <h1 class="display-4">Server config</h1>
       <p class="lead ">The current active server config,
@@ -3045,7 +2986,6 @@ stepuuid,parent_stepuuid,checkuuid,stationuuid,url,urltype,error,creation_iso860
     "checks_timeout_seconds": 2592000,
     "click_valid_timeout_seconds": 86400,
     "clicks_timeout_seconds": 2592000,
-    "vote_window_seconds": 7776000,
     "mirror_pull_interval_seconds": 300,
     "update_caches_interval_seconds": 300,
     "server_name": "gaia",
@@ -3079,7 +3019,6 @@ stepuuid,parent_stepuuid,checkuuid,stationuuid,url,urltype,error,creation_iso860
   &lt;checks_timeout_seconds&gt;2592000&lt;/checks_timeout_seconds&gt;
   &lt;click_valid_timeout_seconds&gt;86400&lt;/click_valid_timeout_seconds&gt;
   &lt;clicks_timeout_seconds&gt;2592000&lt;/clicks_timeout_seconds&gt;
-  &lt;vote_window_seconds&gt;7776000&lt;/vote_window_seconds&gt;
   &lt;mirror_pull_interval_seconds&gt;300&lt;/mirror_pull_interval_seconds&gt;
   &lt;update_caches_interval_seconds&gt;300&lt;/update_caches_interval_seconds&gt;
   &lt;server_name&gt;gaia&lt;/server_name&gt;

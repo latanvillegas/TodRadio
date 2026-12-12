@@ -8,22 +8,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 * METRICS: `stations_extended_info`, the number of stations whose stream sends the headers of its owner (`has_extended_info` of a station). With it Grafana shows how many owners use the headers over time. The numbers of working and broken stations and this one are read with one query now, a scrape needs one query less than before
-* CONFIG: `trusted-proxies` (`TRUSTED_PROXIES`), the number of proxies in front of the server that write the header `X-Forwarded-For`, default 1. 0 means there is no proxy: the header is ignored and the address of the connection is the client
-
-* CONFIG: `vote-window` (`VOTE_WINDOW`), the time a vote counts, default 90 days. Shown in `/json/config` as `vote_window_seconds`
-* CONFIG: `vote-fetch-interval` (`VOTE_FETCH_INTERVAL`), how often the local votes of the other servers are fetched, default 1 day, and `vote-peer-timeout` (`VOTE_PEER_TIMEOUT`), after which time the numbers of a server that does not answer are removed, default 7 days
-* API: field `local_votes` of a station, the votes that the server took itself. It is the last column of the csv output
-* API: `/{format}/stations/local` (json, xml, csv): `stationuuid` and `local_votes` of every station that has local votes. Always the complete list, `limit` and `offset` do not apply. This is what the servers fetch from each other
-* DATABASE: new tables `StationVote` (one row per station and voter), `ServerSecret` (the salt of the voter hash) and `StationPeerNumbers` (the local votes of the other servers), new column `Station.LocalVotes`. The table `IPVoteCheck` is removed. A server of an older version that still runs on the same database during the upgrade can not take votes anymore
-* TEST: `scripts/vote-test.sh`, the votes with two servers
-
-### Changed
-* API: **`votes` of a station has a new meaning: the number of voters within `vote-window`** (default 90 days), on all servers together. Until now it was a number that did only ever grow. **The upgrade sets the votes of all stations to 0**, the old numbers are not kept. `topvote` and `order=votes` start empty and fill with the votes from then on
-* WORKER: votes are not synced between servers anymore. Every server counts its own votes and adds the `local_votes` that it fetches from every pull server. The pull does not load the list of all stations for the votes anymore (it took only the first `api-default-limit` stations of it, so most votes were never synced). All servers of a group must pull from each other, and all of them need this version: a server of an older version does not offer `/json/stations/local`, its votes are not counted by the others
-* API: a client has one vote per station. The first vote counts, voting again for the same station within `vote-window` is answered with the same message as before ("you are voting for the same station too often") and renews the vote. Until now every client could add a vote to the same station once in 24 hours
-* API: the address of a voter is not stored anymore, only a hash of it with a salt that is made by the server and stays in its database. Until now the address was stored for 24 hours
-* API: the address of a client (votes, clicks, ip blacklist, access log) is a parsed IP address now. Until now it was the complete text of the header `X-Forwarded-For`, so a client that sent the header itself with an invented value was a new client with every request. Now only the entry that the outermost trusted proxy wrote counts (`trusted-proxies`). An entry that is not an address, or a missing header, gives the address of the connection. An entry of `ip-blacklist` must be an address in the form the server prints it in the access log
-* API: a vote belongs to the IPv4 address or, for IPv6, to the /64 network of the address. A device changes the second half of its IPv6 address by itself, so the full address was a new voter every time
 
 ### Fixed
 * WORKER: the STATS line of the cleanup showed stations that were not checked as "Checks/Hour" and "Checks/Day". It now says "not checked locally in the last hour .., in the last day ..". The value "to do" was the same as "Checks/Day" and is gone

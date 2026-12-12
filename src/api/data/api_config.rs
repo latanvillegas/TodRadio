@@ -14,7 +14,6 @@ pub struct ApiConfig {
     pub checks_timeout_seconds: u64,
     pub click_valid_timeout_seconds: u64,
     pub clicks_timeout_seconds: u64,
-    pub vote_window_seconds: u64,
     pub mirror_pull_interval_seconds: u64,
     pub update_caches_interval_seconds: u64,
     pub server_name: String,
@@ -74,10 +73,6 @@ impl ApiConfig {
         xml.elem_text(
             "clicks_timeout_seconds",
             &config.clicks_timeout_seconds.to_string(),
-        )?;
-        xml.elem_text(
-            "vote_window_seconds",
-            &config.vote_window_seconds.to_string(),
         )?;
         xml.elem_text(
             "mirror_pull_interval_seconds",
@@ -146,7 +141,6 @@ impl From<Config> for ApiConfig {
             checks_timeout_seconds: item.checks_timeout.as_secs(),
             click_valid_timeout_seconds: item.click_valid_timeout.as_secs(),
             clicks_timeout_seconds: item.clicks_timeout.as_secs(),
-            vote_window_seconds: item.vote_window.as_secs(),
             mirror_pull_interval_seconds: item.mirror_pull_interval.as_secs(),
             update_caches_interval_seconds: item.update_caches_interval.as_secs(),
             server_name: item.source,

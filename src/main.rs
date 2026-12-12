@@ -75,7 +75,6 @@ where
 {
     let mut once_refresh_config = false;
     let mut once_pull = true;
-    let mut once_vote_fetch = true;
     let mut once_cleanup = true;
     let mut once_check = true;
     let mut once_refresh_caches = true;
@@ -83,7 +82,6 @@ where
 
     let mut last_time_refresh_config = Instant::now();
     let mut last_time_pull = Instant::now();
-    let mut last_time_vote_fetch = Instant::now();
     let mut last_time_cleanup = Instant::now();
     let mut last_time_check = Instant::now();
     let mut last_time_refresh_caches = Instant::now();
@@ -145,30 +143,6 @@ where
             );
         }
 
-        // The numbers the other servers counted themselves. Votes are not
-        // part of the pull above: every server offers its own number and
-        // adds up what it fetched from the others.
-        if config.servers_pull.len() > 0
-            && config.vote_fetch_interval.as_secs() > 0
-            && (once_vote_fetch
-                || last_time_vote_fetch.elapsed().as_secs()
-                    >= config.vote_fetch_interval.as_secs())
-        {
-            once_vote_fetch = false;
-            last_time_vote_fetch = Instant::now();
-            let answered = pull::fetch_local_numbers(&client, &conn_readwrite, &config.servers_pull);
-            if answered > 0 {
-                let result = conn_readwrite.update_stations_votes(
-                    config.vote_window.as_secs(),
-                    config.vote_peer_timeout.as_secs(),
-                    &config.servers_pull,
-                );
-                if let Err(err) = result {
-                    error!("Error updating votes: {}", err);
-                }
-            }
-        }
-
         if config.cleanup_interval.as_secs() > 0
             && (once_cleanup
                 || last_time_cleanup.elapsed().as_secs() >= config.cleanup_interval.as_secs())
@@ -188,9 +162,6 @@ where
                 config.max_station_history,
                 config.recheck_stations,
                 config.chunk_size_duplicates,
-                config.vote_window.as_secs(),
-                config.vote_peer_timeout.as_secs(),
-                &config.servers_pull,
             );
             if let Err(error) = result {
                 error!("Error: {}", error);

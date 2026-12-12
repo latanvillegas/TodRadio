@@ -9,7 +9,6 @@ pub mod cache;
 mod calls;
 pub mod data;
 pub mod parameters;
-pub mod voter;
 
 pub use api_response::ApiResponse;
 pub use calls::do_api_calls;

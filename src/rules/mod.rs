@@ -982,7 +982,6 @@ mod tests {
             geo_lat: None,
             geo_long: None,
             has_extended_info: None,
-            local_votes: 0,
             geo_distance: None,
         }
     }
