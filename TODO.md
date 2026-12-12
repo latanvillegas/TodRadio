@@ -187,7 +187,7 @@ scripts/real-stream-test.sh
 |---|---|---|
 | ADDFLOOD | About 15,700 stations were added by one automatic source in 29 hours (2026-12-01/02): what to do with them, and limits for `/json/add` | limits decided, what happens with the import is open, not started |
 | LISTS | The replace lists come from a central place. A server that can not load them must not damage data | LISTS-1 (no state is removed while the state replace list is missing) released with 0.8.1 (2026-12-11), the rest are proposals |
-| CHKSTUCK | A station that can not be written blocks the check of all stations (de1 since 2026-12-04, fi1 next) | found on 2026-12-11, the stations are deleted on both servers and the check runs again (CHKSTUCK-0), decided (2026-12-11), CHKSTUCK-1 is released with 0.8.1 (2026-12-11, runs on both servers), the rest is not started. Two more findings from the log of fi1 are written under CHKSTUCK-2 (proposals) |
+| CHKSTUCK | A station that can not be written blocks the check of all stations (de1 since 2026-12-04, fi1 next) | found on 2026-12-11, the stations are deleted on both servers and the check runs again (CHKSTUCK-0), decided (2026-12-11), CHKSTUCK-1 is released with 0.8.1 (2026-12-11, runs on both servers), the rest is not started. Two more findings from the log of fi1 and eight from the code of `playlist-decoder` and `av-stream-info-rust` (2026-12-12) are written under CHKSTUCK-2 (proposals) |
 | HARDEN | Data from outside is checked before it goes into the database, and one bad item never stops a job | rules and the main points decided (2026-12-11), details are proposals, not started |
 | ROLLOUT | Release what is implemented: a new server next to the old one, then replace it | 0.8.0 and 0.8.1 are released, fi1 ran as shadow server (phase 2), de1 is upgraded (phase 4, 2026-12-11), both run 0.8.1. Left: fi1 is set up again with IPv6 and goes into the pool (phase 3), it is still the install of the shadow server (2026-12-12) |
 | CS | Change source and sync fix | done, released with 0.8.0, runs on both servers. CS-6 (website) is done as WP-016. Left: CS-5, with CTRY |
@@ -1106,6 +1106,96 @@ station that is not needed goes against that.
      kind (name not found, refused, timeout while connecting, ...).
      "Nothing connected" of recommendation 1 can be built on it.
 
+#### Found in the code of the two libraries (2026-12-12, proposals)
+
+Read on 2026-12-12: `playlist-decoder` 0.10.1 (whole crate) and
+`src/request.rs`, `src/streamcheck.rs`, `src/lib.rs` of
+`av-stream-info-rust` 0.13.2. Both directories are the same as the
+crates on crates.io. Points 1 to 5 were tried with
+`playlist_decoder::decode` in a scratch project, points 6 and 7 are
+from reading only. Nothing is changed.
+
+`playlist-decoder`:
+
+1. **There is no "this is not a playlist".** `decode` looks for
+   `<playlist`, `<asx` and `[playlist]` anywhere in the content.
+   Everything else is read as m3u, and m3u takes every line that does
+   not start with `#` as a url (`src/m3u.rs`). JSON of 7 lines gives 7
+   "urls" (`{`, `"args": {},`, ..), an html page the same.
+   `av-stream-info-rust` joins them to the url of the answer, so they
+   are requests to the same host. Together with `get_type`
+   (`streamcheck.rs:131`: every answer with a `Content-Length` that is
+   no known stream type is a playlist) this is the root of CHKSTUCK.
+   - Proposal: the detection that is decided ("a content that starts
+     like m3u, pls, asx or xspf") becomes a function of this crate
+     (for example `detect(content) -> Option<PlaylistType>`), because
+     the formats are known here. `av-stream-info-rust` asks it before
+     it decodes. That makes CHKSTUCK-2 a change in three repositories
+     with two releases on crates.io: `playlist-decoder` ->
+     `av-stream-info-rust` -> backend.
+   - Proposal for the known risk of the decision (a bare list of urls
+     as `text/plain`): a content without a head is still a playlist if
+     every line that is not empty and no comment is an absolute
+     `http://` or `https://` url. JSON, html and text are refused all
+     the same, the bare lists keep working. Not decided.
+2. **The order of a playlist is lost, and it is another one on every
+   run.** `decode` collects the urls in a `HashSet` (`lib.rs:43`),
+   `pls::decode` in a `HashMap` (`pls.rs:14`). Six urls of an m3u came
+   back as 1 3 2 5 4 6, then as 4 2 1 6 3 5.
+   - `decode_playlist` in `av-stream-info-rust` takes the first 10 of
+     this order and the check returns the first stream that works. So
+     for a playlist with a main stream and fallback streams it is
+     chance which one is checked: `url_resolved`, codec and bitrate
+     can change from check to check without a change at the station,
+     and dead entries can be tried before the one that works (more
+     requests). Of a playlist with more than 10 entries a random part
+     is checked.
+   - Proposal: keep the order of the file (a `Vec`, a duplicate is
+     left out; pls sorted by the number of `File<n>`). Not counted how
+     many stations have a playlist with more than one entry.
+3. **xspf: `identifier` is returned as a url** (`lib.rs:52`). In xspf
+   it names the track (it can be a page of MusicBrainz), `location`
+   is the address. The check sends a request to it, to a third party
+   or as a relative path to the host of the station. Proposal: only
+   `location`.
+4. **Broken xml is no error.** `asx.rs:71` and `xspf.rs:81` print
+   `Error at position ..` to stdout with `println!` and return what
+   was found until then as `Ok`. In the worker this is a line without
+   level and without station. Proposal: no `println!`, the error or
+   the partial list is the choice of the caller.
+5. **m3u does not trim and returns empty lines.** `av-stream-info-rust`
+   filters the empty ones. Small.
+6. Small: `xspf.rs` looks for `asx/entry/ref` in attributes (copied
+   from `asx.rs`, never true). `src/bin/check.rs` tests
+   `is_content_hls` with an empty string. No README, no changelog, 7
+   tests, none with content that is no playlist. `repository` in
+   `Cargo.toml` points to GitHub.
+
+`av-stream-info-rust`, seen on the way, both count for CHKSTUCK-2:
+
+7. **Every request that works is followed by a second one with the
+   other scheme** (`request.rs:147`, `swap_scheme`, since `15d015c` of
+   2025-06-01): `http://host:8000/x` is asked again as
+   `https://host:8000/x`, to fill `HasHttp` / `HasHttps` of the
+   result. The backend does not read these two fields. So a check
+   that needs one request sends two, and the second waits for an
+   answer on a port that often does not speak the other protocol.
+   SCHEME, "What exists", says the check tests exactly one url per
+   station: that is not what the library does.
+   - To decide with CHKSTUCK-2: does this request count for
+     `check-max-requests`, and is it sent at all as long as nothing
+     reads the result (ground rule: as few requests as possible).
+     Proposal: off by default, a parameter for SCHEME to switch it on.
+8. **The size of an answer has a limit only without
+   `Content-Length`.** `request.rs:123`:
+   `max_bytes = content_length.unwrap_or(4096)`. With the header the
+   whole body is read into memory, before the type is known, whatever
+   it is: a file of 200 MB is read as far as `tcp-timeout` allows, per
+   check and per parallel check. This is the "limit for the size of an
+   answer" of point 3 above: the crate has none. Proposal: a fixed
+   upper limit (for example 64 KB, a playlist is small), as a
+   parameter.
+
 ### CHKSTUCK-3: Fill the round
 
 Point 4.
@@ -1131,6 +1221,24 @@ Point 6 (decided).
 - What to do with a station that does not answer: time limit per
   station, no second pass, fewer attempts. Which of them, and the
   values.
+- New on 2026-12-12 from the code of the libraries (see CHKSTUCK-2,
+  "Found in the code of the two libraries"):
+  - Is a bare list of absolute urls without a head still a playlist
+    (point 1)? It would take the known risk out of the decision of
+    2026-12-11.
+  - The playlist detection as a function of `playlist-decoder`, with
+    an own release of that crate, or only in `av-stream-info-rust`.
+  - The order of a playlist is kept (point 2), `identifier` of xspf
+    is no url (point 3).
+  - The second request with the other scheme (point 7): off until
+    SCHEME needs it, or counted for the limit.
+  - The value of the upper limit for the size of an answer (point 8).
+- Asked on 2026-12-12, not answered yet: CHK-1 shows status, content
+  type and final url per step, also for addresses inside of the
+  network of the server as long as CHKSTUCK-5 is missing. Does the
+  refusal of private addresses go into the library release 0.14.0
+  (decided: only reasons and steps), or does CHK-1 wait for the
+  library release after it?
 
 ### Not part of it
 
