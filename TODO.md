@@ -164,10 +164,10 @@ scripts/real-stream-test.sh
 |---|---|---|
 | ADDFLOOD | About 15,700 stations were added by one automatic source in 29 hours (2026-12-01/02): what to do with them, and limits for `/json/add` | limits decided, what happens with the import is open, not started |
 | LISTS | The replace lists come from a central place. A server that can not load them must not damage data | LISTS-1 (no state is removed while the state replace list is missing) released with 0.8.1 (2026-12-11), the rest are proposals |
-| CHKSTUCK | A station that can not be written blocks the check of all stations (de1 since 2026-12-04, fi1 next) | found on 2026-12-11, the stations are deleted on both servers and the check runs again (CHKSTUCK-0), decided (2026-12-11), CHKSTUCK-1 is released with 0.8.1 (2026-12-11, runs on fi1, de1 still has 0.7.51), the rest is not started. Two more findings from the log of fi1 are written under CHKSTUCK-2 (proposals) |
+| CHKSTUCK | A station that can not be written blocks the check of all stations (de1 since 2026-12-04, fi1 next) | found on 2026-12-11, the stations are deleted on both servers and the check runs again (CHKSTUCK-0), decided (2026-12-11), CHKSTUCK-1 is released with 0.8.1 (2026-12-11, runs on both servers), the rest is not started. Two more findings from the log of fi1 are written under CHKSTUCK-2 (proposals) |
 | HARDEN | Data from outside is checked before it goes into the database, and one bad item never stops a job | rules and the main points decided (2026-12-11), details are proposals, not started |
 | ROLLOUT | Release what is implemented: a new server next to the old one, then replace it | plan of the maintainer, problem cases collected, not started |
-| CS | Change source and sync fix | done and tested, not merged |
+| CS | Change source and sync fix | done, released with 0.8.0, runs on both servers. CS-6 (website) is done as WP-016. Left: CS-5, with CTRY |
 | NORM | Normalize stations when they are added | done |
 | V | Votes with time window | built and tested, merged into `master` on 2026-12-11, not released; `scripts/axum-stations-test.sh` without the comparison with rouille is decided and not started (see V, "State") |
 | CLICKS | Local click numbers instead of the sync of single clicks | CLICKS-0 (counters per day, `clickcount`, `clicktrend` and a new score from them) decided on 2026-12-11, own release after 0.8.1, not started. The rest is a proposal, do it together with V |
@@ -189,43 +189,43 @@ scripts/real-stream-test.sh
 | MEM | Read only instances that hold everything in memory | dropped by the maintainer for now, see FILES |
 | FILES | Pre generated files for big lists | done for the complete station list, off by default |
 | AXUM | Port all endpoints of rouille to axum | done, axum is the only web server |
-| NOROUILLE | Remove rouille, axum becomes the main endpoint | done and tested, not rolled out |
+| NOROUILLE | Remove rouille, axum becomes the main endpoint | done, released with 0.8.0, runs on both servers |
 | STREAMLIMIT | Time limits for list streams, so that slow clients can not take all places | wanted by the maintainer, details are proposals, not started |
 | DISKCACHE | Big answers of any endpoint in files | idea of the maintainer, assessed, not decided |
 | SCHEME | http and https as features of a station | in discussion, not decided |
 | BAK | Import of backups by CLI | decided, not started |
 | MET | More metrics for Grafana | accepted, label `url` bounded (MET-0) done, rest not started |
-| METUA | Metrics per client: who uses the API, by User-Agent | done and tested, defaults and the value `browser` are proposals, not rolled out |
+| METUA | Metrics per client: who uses the API, by User-Agent | done, released with 0.8.0, runs on both servers; defaults and the value `browser` are proposals |
 | TRUST | Trust levels for pull servers | idea, only when needed |
 | DOC | Outdated documentation and FAQ | not started |
 | DOCPAGE | New layout of the docs page, with recipes at the start | draft accepted by the maintainer, not started |
 | API | Memory of big answers, limit and paging | station list streamed in axum and cache rebuilt, not routed yet |
-| LANG | Language column as TEXT | done and tested, check the collation in production before the rollout |
-| STATE | State replace table, code from country and state | done and tested, first entries see STATE_AT, not rolled out |
-| STATE_AT | First state replace file, Austria | done, 9 entries, not rolled out |
-| STATE_DE | State replace entries for Germany | done, 127 entries, not rolled out |
-| STATE_CH | State replace entries for Switzerland | done, 21 entries, not rolled out |
-| STATE_IT | State replace entries for Italy | done, 34 entries, not rolled out |
-| STATE_FR | State replace entries for France | done, 60 entries and 6 general ones, not rolled out |
+| LANG | Language column as TEXT | done, released with 0.8.0, runs on both servers; the collation was checked on the dump of de1 before its upgrade (ROLLOUT) |
+| STATE | State replace table, code from country and state | done, released with 0.8.0, runs on both servers; the list is live on `db.radio-browser.info` |
+| STATE_AT | First state replace file, Austria | done, 9 entries, live on `db.radio-browser.info` |
+| STATE_DE | State replace entries for Germany | done, 127 entries, live on `db.radio-browser.info` |
+| STATE_CH | State replace entries for Switzerland | done, 21 entries, live on `db.radio-browser.info` |
+| STATE_IT | State replace entries for Italy | done, 34 entries, live on `db.radio-browser.info` |
+| STATE_FR | State replace entries for France | done, 60 entries and 6 general ones, live on `db.radio-browser.info` |
 | STATE_ES | State replace entries for Spain | done, open points settled by STATERULE |
-| STATE_PT | State replace entries for Portugal | done, 16 entries, not rolled out |
+| STATE_PT | State replace entries for Portugal | done, 16 entries, live on `db.radio-browser.info` |
 | STATE_BE | State replace entries for Belgium | done, open points settled by STATERULE |
-| STATE_NL | State replace entries for the Netherlands | done, 114 entries, not rolled out |
+| STATE_NL | State replace entries for the Netherlands | done, 114 entries, live on `db.radio-browser.info` |
 | STATE_GB | State replace entries for the United Kingdom | done, London and the counties become England (STATERULE) |
-| STATE_DK | State replace entries for Denmark | done, 37 entries, not rolled out |
+| STATE_DK | State replace entries for Denmark | done, 37 entries, live on `db.radio-browser.info` |
 | STATE_EU | State replace entries for the other 18 countries of the EU | done, open points settled by STATERULE |
 | STATE_US | State replace entries for the United States | done, codes and patterns are rules now (STATERULE) |
 | STATE_EUROPE | State replace entries for the other 14 countries of Europe | done, open points settled by STATERULE |
 | STATE_WORLD | State replace entries for the rest of the world (88 countries) | done, 616 entries |
-| ISOLIST | ISO 3166-2 list of iso-codes, state by rule instead of hourly SQL | done and tested, not rolled out |
-| STATERULE | The state is always a name of the list: assign or remove | done and tested, not rolled out |
+| ISOLIST | ISO 3166-2 list of iso-codes, state by rule instead of hourly SQL | done, released with 0.8.0, runs on both servers; the list is live on `db.radio-browser.info` (`iso_3166_2_new.csv`) |
+| STATERULE | The state is always a name of the list: assign or remove | done, released with 0.8.0, runs on both servers |
 | BATCH | Write in batches, split a failing batch | variant decided, details are proposals, not started |
 | SEQ | Order of changes per station | idea, lowest priority, only when needed |
 | CSV | csv that spreadsheet programs open correctly | decided, details are proposals, not started |
 | NDJSON | Output format JSON Lines, one station per line | wanted by the maintainer, details are proposals, not started |
 | GEOJSON | Output format GeoJSON for maps | wanted by the maintainer, details are proposals, not started |
 | GEOVAL | Only valid positions in the database | decided, not started |
-| FEED | Feed (RSS) for new stations | wanted by the maintainer, waits for CS, not started |
+| FEED | Feed (RSS) for new stations | wanted by the maintainer, not started (it waited for CS, which is released) |
 | OPENAPI | Machine readable description of the whole API (OpenAPI) | wanted by the maintainer, details are proposals, not started |
 | JOBS | State of the background jobs in the database | wanted by the maintainer, details are proposals, not started |
 | WORKER | Start the worker several times, with and without Kubernetes | way decided, details are proposals, split into two workers in discussion, not started |
@@ -237,8 +237,8 @@ scripts/real-stream-test.sh
 | POOL | How many servers, where, answers of the DNS by region, and what else has to be double so that the service counts as stable | order of the first DNS steps decided (2026-12-07), target Bunny DNS with deSEC is a direction, number of servers is a proposal, not started |
 | CDN | A cache network (for example Bunny CDN) in front of the big lists: is it worth it | decided against for now (2026-12-07), kept as a record |
 
-Suggested order: finish CS, then V (together with CLICKS, they share the
-endpoint and the table of V-3), then FAV. CTRY, DOC, MET and BAK are independent.
+Suggested order: CS is released and V is merged, so next CLICKS (it
+shares the endpoint and the table of V-3), then FAV. CTRY, DOC, MET and BAK are independent.
 MET-0 and MET-1 are small and useful early.
 
 The order of the maintainer (2026-12-07): first the zone as a file in
@@ -262,9 +262,9 @@ done at any time. HARDEN-1 is CHKSTUCK-1 and -2. HARDEN-4 is done
 together with BATCH.
 
 CHKSTUCK-0 (delete the test stations by hand) is done (2026-12-11). CHKSTUCK-1 (a station is always marked as checked, the
-log of the steps is cut) is released with 0.8.1 (2026-12-11). de1
-does not have it yet, see ROLLOUT. CHKSTUCK-2 needs a new
-version of `av-stream-info-rust`.
+log of the steps is cut) is released with 0.8.1 (2026-12-11) and runs
+on both servers. CHKSTUCK-2 needs a new version of
+`av-stream-info-rust`.
 
 BEARER-1 to BEARER-4 (field, filter, lookup, owner header) need nothing
 else. BEARER-5 (votes) comes after TAGV, it uses the same machinery.
@@ -284,7 +284,8 @@ CTRYV comes after TAGV and uses its machinery (see "Shared vote tables" in
 BEARER). It is independent of CTRY and of BEARER.
 
 NDJSON is independent of everything else and small. GEOVAL comes before
-GEOJSON. FEED comes after CS is merged and rolled out.
+GEOJSON. FEED waited for CS, which is released with 0.8.0 and runs on
+both servers, so it can start.
 
 HIDE-1 (the parameter with the word `broken`) needs nothing else. The
 other words come with BEARER-2 and STREAMGROUP-2.
@@ -2426,8 +2427,8 @@ Code is in `src/rules/mod.rs` (rules + unit tests), used by
 
 ### CS-1: Merge
 
-Everything is committed on the branch. Merge to master when the maintainer
-wants.
+Done. CS is on `master`, released with 0.8.0 (2026-12-10) and runs on
+both servers.
 
 ### CS-2 and CS-3: Tests with two servers (done)
 
@@ -2539,7 +2540,8 @@ with a change entry now (ISOLIST). `calc_country_field` is left.
 
 ### CS-6: Show the source on the website
 
-Other repository (`radiobrowser-web-angular`): show `source` in the change
+Done (WP-016 and WP-017 of the website). Other repository
+(`radiobrowser-web-angular`): show `source` in the change
 history of a station. The list of values and their meaning is in
 `static/docs.hbs`, section "Old versions of stations".
 
@@ -8023,8 +8025,10 @@ Useful also if streaming works, for the answers that stay in memory:
 
 ## LANG: Language column as TEXT
 
-**Done (2026-11-22).** The maintainer decided for `TEXT`. Before the
-rollout check the collation in production, see "What to take care of".
+**Done (2026-11-22), released with 0.8.0.** The maintainer decided for
+`TEXT`. The collation in production was checked on the dump of de1
+before its upgrade (2026-12-11, see ROLLOUT, "de1: before its
+upgrade"): `Language` is `utf8mb4_bin` before and after.
 
 ### Problem
 
