@@ -15,10 +15,12 @@ State (2026-12-11):
 - **V (votes with a time window) is built and tested and merged into
   `master`** (2026-12-11, merge commit `717f037`), not released. See
   V, "State".
-- **A hotfix waits on the branch `catparam`** (2026-12-12, from the
-  tag `0.8.1`, not merged): since 0.8.0 RadioDroid can not load its
-  lists of tags, countries and languages. It becomes 0.8.2, V becomes
-  0.8.3. See AXUM, "Found in production".
+- **The hotfix 0.8.2 is ready and merged, not tagged yet**
+  (2026-12-12): since 0.8.0 RadioDroid can not load its lists of tags,
+  countries and languages. The tag belongs on the commit `dd6f00e`
+  (branch `catparam`, from the tag `0.8.1`, without V), not on
+  `master`: `master` contains V. V becomes 0.8.3. See AXUM, "Found in
+  production".
 - The stream check library `av-stream-info-rust` and the Helm chart
   are own repositories of the maintainer. CHKSTUCK-2 is mostly work in
   the library. Proposal (2026-12-11): have both next to this
@@ -157,8 +159,7 @@ scripts/language-length-test.sh
 ```
 
 The forms of requests that old clients send (RadioDroid 0.86), one
-database, about 1 minute, 188 checks. On the branch `catparam` until it
-is merged, see AXUM, "Found in production":
+database, about 1 minute, 188 checks, see AXUM, "Found in production":
 
 ```bash
 scripts/client-requests-test.sh
@@ -200,7 +201,7 @@ scripts/real-stream-test.sh
 | PG | PostgreSQL and SQLite as database backends | decided except the driver, not started |
 | MEM | Read only instances that hold everything in memory | dropped by the maintainer for now, see FILES |
 | FILES | Pre generated files for big lists | done for the complete station list, off by default |
-| AXUM | Port all endpoints of rouille to axum | done, axum is the only web server. Found in production on 2026-12-12: the lists of categories refuse text values in a json body, RadioDroid can not load tags, countries and languages. Fixed on the branch `catparam` (from the tag `0.8.1`), becomes 0.8.2, not merged and not released |
+| AXUM | Port all endpoints of rouille to axum | done, axum is the only web server. Found in production on 2026-12-12: the lists of categories refuse text values in a json body, RadioDroid can not load tags, countries and languages. Fixed on the branch `catparam` (from the tag `0.8.1`), version 0.8.2, merged into `master` on 2026-12-12, the tag 0.8.2 belongs on `dd6f00e`, not tagged and not released yet |
 | NOROUILLE | Remove rouille, axum becomes the main endpoint | done, released with 0.8.0, runs on both servers |
 | STREAMLIMIT | Time limits for list streams, so that slow clients can not take all places | wanted by the maintainer, details are proposals, not started |
 | DISKCACHE | Big answers of any endpoint in files | idea of the maintainer, assessed, not decided |
@@ -6869,11 +6870,27 @@ before V, he releases it as 0.8.2, V becomes 0.8.3.
   (`git merge-tree`): one conflict, in `CHANGELOG.md` (both write
   under "Unreleased"). The merged state was not built.
 
+**State (2026-12-12, later):** the maintainer set the version 0.8.2
+on `catparam` (commit `9914586`, with updates of dependencies in
+`Cargo.lock`), the section 0.8.2 of `CHANGELOG.md` is the commit
+`dd6f00e` on top of it. `catparam` is merged into `master` (merge
+commit `a9a3dc7`, asked by the maintainer): in `CHANGELOG.md` the
+entries of V stay under "Unreleased", the hotfix is the section 0.8.2.
+Tested after it, with the new `Cargo.lock`:
+
+- `dd6f00e` (what gets the tag): `cargo test` 87 passed,
+  `scripts/client-requests-test.sh` 188 checks passed, the binary says
+  0.8.2.
+- `master` with the merge: `cargo test` 94 passed, the script 188
+  checks passed.
+
 **For the release (maintainer):**
 
-1. Version 0.8.2 in `Cargo.toml` and `CHANGELOG.md` on `catparam`,
-   tag, release. Try it on fi1 first.
-2. Merge `catparam` into `master` and solve `CHANGELOG.md`.
+1. The tag for the hotfix alone: `git tag 0.8.2 dd6f00e`, then push
+   `master` and the tag. **A tag on `master` would release V too**
+   (the migration `20261211_220004_Reset_Station_Votes` sets `Votes`
+   of all stations to 0, no way back). Try it on fi1 first.
+2. Done: `catparam` is merged into `master`.
 3. To see it in production: `api_calls_by_client` with
    `client="radiodroid2"` (METUA). Its share of `status="4xx"` must go
    down after the upgrade of a server.
