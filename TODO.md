@@ -9,7 +9,8 @@ State (2026-12-11):
 
 - Everything that is marked as done below is on `master`. 0.8.0
   (2026-12-10) and 0.8.1 (2026-12-11) are released.
-- Both servers run 0.8.1: fi1 (new server) since 2026-12-11 about
+- Both servers run 0.8.2 since 2026-12-12 (the hotfix for RadioDroid,
+  see below). 0.8.1: fi1 (new server) since 2026-12-11 about
   17:00 UTC, de1 (old server) since 2026-12-11 about 19:25 UTC. See
   ROLLOUT, "fi1: the shadow server" and "de1: before its upgrade".
 - **V (votes with a time window) is built and tested and merged into
@@ -17,9 +18,9 @@ State (2026-12-11):
   V, "State".
 - **The hotfix 0.8.2 is released** (2026-12-12, tag on `dd6f00e`,
   without V): since 0.8.0 RadioDroid could not load its lists of tags,
-  countries and languages. fi1 runs it since the morning of 2026-12-12
-  and answers the requests of the app. **de1 still runs 0.8.1**
-  (2026-12-12 08:31 UTC), its upgrade is the next step. V is on
+  countries and languages. fi1 and de1 run it since the morning of
+  2026-12-12 (de1 since about 08:33 UTC) and answer the requests of
+  the app. V is on
   `master`, not released, and becomes 0.8.3. See AXUM, "Found in
   production".
 - The stream check library `av-stream-info-rust` and the Helm chart
@@ -202,7 +203,7 @@ scripts/real-stream-test.sh
 | PG | PostgreSQL and SQLite as database backends | decided except the driver, not started |
 | MEM | Read only instances that hold everything in memory | dropped by the maintainer for now, see FILES |
 | FILES | Pre generated files for big lists | done for the complete station list, off by default |
-| AXUM | Port all endpoints of rouille to axum | done, axum is the only web server. Found in production on 2026-12-12: the lists of categories refuse text values in a json body, RadioDroid can not load tags, countries and languages. Fixed on the branch `catparam` (from the tag `0.8.1`), released as 0.8.2 on 2026-12-12 (tag on `dd6f00e`, without V), merged into `master`. fi1 runs it, de1 not yet |
+| AXUM | Port all endpoints of rouille to axum | done, axum is the only web server. Found in production on 2026-12-12: the lists of categories refuse text values in a json body, RadioDroid can not load tags, countries and languages. Fixed on the branch `catparam` (from the tag `0.8.1`), released as 0.8.2 on 2026-12-12 (tag on `dd6f00e`, without V), merged into `master`, runs on both servers |
 | NOROUILLE | Remove rouille, axum becomes the main endpoint | done, released with 0.8.0, runs on both servers |
 | STREAMLIMIT | Time limits for list streams, so that slow clients can not take all places | wanted by the maintainer, details are proposals, not started |
 | DISKCACHE | Big answers of any endpoint in files | idea of the maintainer, assessed, not decided |
@@ -6904,10 +6905,28 @@ public API:
   08:25:21, newest click 08:30:53.
 - de1 (0.8.1) still answers the three lists of the app with 400.
 
-Open: the upgrade of de1. Only then the error is gone for the users,
-de1 is the only server in the DNS pool. The three commits in
-`helm-charts` (the vote options, the comments, `Chart.yaml` 0.8.2) are
-not pushed yet (seen in the local repository).
+**de1 is upgraded too (2026-12-12).** Checked from outside from 08:33
+to 08:36 UTC, the same way as fi1:
+
+- de1 says 0.8.2 in 12 of 12 requests past the cache. No
+  `vote_window_seconds`, `topvote` unchanged (833,900 at the top).
+- The requests of RadioDroid to `tags`, `countrycodes` and
+  `languages`: 200 and the same lists as the GET request (1,000, 234
+  and 621 rows). The other forms as on fi1, 415 and 400 unchanged.
+- The worker goes on: newest check 08:32:13, newest change 08:32:12,
+  newest click 08:35:35.
+- Two things of the check itself, not of the server: a GET answer
+  from the cache (up to 10 minutes old) differs from a fresh POST
+  answer in single counts, compare with a query string that is not
+  cached. And after about 50 requests in one minute some answers came
+  back empty for a few seconds, most likely the rate limit of Traefik
+  (the status was not recorded). Slow requests were all answered.
+
+With this the error is gone for the users, de1 is the only server in
+the DNS pool. Left to see by the maintainer: the lists in the app
+itself, and `api_calls_by_client` (point 3 below). The three commits
+in `helm-charts` (the vote options, the comments, `Chart.yaml` 0.8.2)
+were not pushed when fi1 was checked (seen in the local repository).
 
 **For the release (maintainer):**
 
