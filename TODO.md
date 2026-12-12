@@ -15,11 +15,12 @@ State (2026-12-11):
 - **V (votes with a time window) is built and tested and merged into
   `master`** (2026-12-11, merge commit `717f037`), not released. See
   V, "State".
-- **The hotfix 0.8.2 is ready and merged, not tagged yet**
-  (2026-12-12): since 0.8.0 RadioDroid can not load its lists of tags,
-  countries and languages. The tag belongs on the commit `dd6f00e`
-  (branch `catparam`, from the tag `0.8.1`, without V), not on
-  `master`: `master` contains V. V becomes 0.8.3. See AXUM, "Found in
+- **The hotfix 0.8.2 is released** (2026-12-12, tag on `dd6f00e`,
+  without V): since 0.8.0 RadioDroid could not load its lists of tags,
+  countries and languages. fi1 runs it since the morning of 2026-12-12
+  and answers the requests of the app. **de1 still runs 0.8.1**
+  (2026-12-12 08:31 UTC), its upgrade is the next step. V is on
+  `master`, not released, and becomes 0.8.3. See AXUM, "Found in
   production".
 - The stream check library `av-stream-info-rust` and the Helm chart
   are own repositories of the maintainer. CHKSTUCK-2 is mostly work in
@@ -201,7 +202,7 @@ scripts/real-stream-test.sh
 | PG | PostgreSQL and SQLite as database backends | decided except the driver, not started |
 | MEM | Read only instances that hold everything in memory | dropped by the maintainer for now, see FILES |
 | FILES | Pre generated files for big lists | done for the complete station list, off by default |
-| AXUM | Port all endpoints of rouille to axum | done, axum is the only web server. Found in production on 2026-12-12: the lists of categories refuse text values in a json body, RadioDroid can not load tags, countries and languages. Fixed on the branch `catparam` (from the tag `0.8.1`), version 0.8.2, merged into `master` on 2026-12-12, the tag 0.8.2 belongs on `dd6f00e`, not tagged and not released yet |
+| AXUM | Port all endpoints of rouille to axum | done, axum is the only web server. Found in production on 2026-12-12: the lists of categories refuse text values in a json body, RadioDroid can not load tags, countries and languages. Fixed on the branch `catparam` (from the tag `0.8.1`), released as 0.8.2 on 2026-12-12 (tag on `dd6f00e`, without V), merged into `master`. fi1 runs it, de1 not yet |
 | NOROUILLE | Remove rouille, axum becomes the main endpoint | done, released with 0.8.0, runs on both servers |
 | STREAMLIMIT | Time limits for list streams, so that slow clients can not take all places | wanted by the maintainer, details are proposals, not started |
 | DISKCACHE | Big answers of any endpoint in files | idea of the maintainer, assessed, not decided |
@@ -6884,9 +6885,33 @@ Tested after it, with the new `Cargo.lock`:
 - `master` with the merge: `cargo test` 94 passed, the script 188
   checks passed.
 
+**Released and on fi1 (2026-12-12).** The maintainer set the tag 0.8.2
+on `dd6f00e` and upgraded fi1. Checked from outside at 08:31 UTC,
+public API:
+
+- fi1 says 0.8.2 (`/json/stats`; the first answer still said 0.8.1,
+  it came from the cache, with another query string it is 0.8.2). No
+  `vote_window_seconds` in `/json/config` and `topvote` unchanged
+  (57,008 votes at the top): V is not in it, as wanted.
+- The requests of RadioDroid 0.86 (POST, json body with text values)
+  to `tags`, `countrycodes` and `languages`, with `hidebroken` `true`
+  and `false`: 200, and the same body as the GET request (1,000, 234
+  and 618 rows). The lists of stations of the app: 200 as before.
+- `?hidebroken=1&limit=abc`, POST without content type, json
+  `{"limit":"1"}`, form body, `countries`, `states`, `codecs`, xml and
+  csv: 200. Another content type still 415, broken json still 400.
+- The worker of fi1 goes on: newest check 08:28:50, newest change
+  08:25:21, newest click 08:30:53.
+- de1 (0.8.1) still answers the three lists of the app with 400.
+
+Open: the upgrade of de1. Only then the error is gone for the users,
+de1 is the only server in the DNS pool. The three commits in
+`helm-charts` (the vote options, the comments, `Chart.yaml` 0.8.2) are
+not pushed yet (seen in the local repository).
+
 **For the release (maintainer):**
 
-1. The tag for the hotfix alone: `git tag 0.8.2 dd6f00e`, then push
+1. Done. The tag for the hotfix alone: `git tag 0.8.2 dd6f00e`, then push
    `master` and the tag. **A tag on `master` would release V too**
    (the migration `20261211_220004_Reset_Station_Votes` sets `Votes`
    of all stations to 0, no way back). Try it on fi1 first.
