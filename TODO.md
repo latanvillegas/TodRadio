@@ -2578,9 +2578,15 @@ decided: METUA.
 ### State (2026-12-12): built on the branch `migstart`, not merged
 
 Found on 2026-12-12 while the maintainer and I looked at what a
-deploy of `master` (the release 0.8.3) does. He asked for the three
-fixes after he saw them as a diff. One commit on the branch
-`migstart` (`63c371f`, from `master`). He merges.
+deploy of `master` (the release 0.8.3) does. One commit on the
+branch `migstart` (`d3e1ecc`, from `master`), 8 lines of code. He
+merges.
+
+**The first version was too big and is gone** (`63c371f`, only
+local): it rewrote the check with a new struct and added a guard
+that ended the process with the thread. The maintainer (2026-12-12):
+a fault is fixed in the line where it is, a change that is not
+necessary is not made. What is built now is that.
 
 **None of the three faults is in the migrations themselves.** The
 6 migrations of V run up and down without an error. Nothing here
@@ -2617,25 +2623,17 @@ inner loop variable had the name of the outer one. Since the commit
 `a7741a6` (2025-06-07, first release 0.7.34). So with
 `no-migrations` an older version starts on a newer database.
 
-Built: `migration_state()` returns two lists, `missing` and
-`unknown` (`compare_migrations`, 4 unit tests). With
-`no-migrations`:
+Built: the inner loop variable is `wanted` again (2 lines). With
+it an older version with `no-migrations` does not start on a newer
+database anymore, as the check was meant from the beginning. The
+message is the old one for both directions ("Migrations are needed
+but not allowed by parameter!").
 
-- Missing migrations stop the start as before. The message names
-  them.
-- Unknown migrations do not stop the start. The server writes an
-  error to the log with their names and runs. Reason: old pods run
-  on the new tables during every rollout (the migration job is a
-  `pre-upgrade` hook), and the gentle way back below needs it. The
-  price: an old version can half work on new tables for a long
-  time, as the votes do here.
-- It is `error!` and not `warn!` because the server logs only
-  errors without `-v` (`src/logger.rs`, level 0), a warning was not
-  seen in the first try.
-- **The other way, to refuse the start, was my question to the
-  maintainer on 2026-12-12. He did not answer it in words: he saw
-  the diff with "start and log" and asked to build it.** To refuse
-  is one line (`bail!` instead of `error!` in `mainloopitem`).
+To know with it: old pods that restart during a rollout do not come
+back, and the gentle way back below works for 0.8.2 only because
+0.8.2 still has the fault. To start on a newer database and only
+log it was my proposal, it needs the bigger change and is not
+built.
 
 **2. A start that fails did not end the process.** The server runs
 in a thread, the main thread waits for `SIGHUP`. A panic or an
@@ -2643,12 +2641,13 @@ error ended the thread only. Kubernetes saw a running pod. The
 `startupProbe` of the chart catches it for the API after 150
 seconds, the worker has no probe.
 
-Built: `ExitWithThread` in `src/main.rs`, a value in the thread of
-the server whose `Drop` ends the process with exit code 1. It works
-for every end of that thread, so also for: a port that is in use, a
-migration that fails at the start, a panic in the loop of
-`cli clean-up-worker`. The panics in `simple_migrate.rs` are still
-panics, the process ends after them now.
+Built: the two places that refuse the start because of the
+migrations (`src/main.rs`, `mainloopitem`, and `do_migrations` in
+`simple_migrate.rs`) log their text as an error and end the process
+with exit code 1 instead of a panic. Not covered, the process still
+stays there: a port that is in use, a migration statement that
+fails at the start (`apply_migration` panics), a panic in the loop
+of `cli clean-up-worker`.
 
 **3. The downgrade could not be switched on in the image.**
 `etc/config-example.toml` is the config file of the Docker image
@@ -2659,18 +2658,17 @@ file wins over the environment and the command line.
 
 Built: both lines are comments.
 
-**Tests (2026-12-12):** `cargo test` 98 passed (94 before). By
-hand with a throwaway database and the binary of the branch:
+**Tests (2026-12-12):** `cargo test` 94 passed, as before (no new
+unit tests). By hand with a throwaway database and the binary of
+the branch:
 
 | Case | Result |
 |---|---|
-| Empty database, `no-migrations` | exit 1, the message names the 110 migrations |
+| Empty database, `no-migrations` | exit 1 after 1 second, the message is in the log |
 | Complete database, `no-migrations` | runs, 200 |
-| Database with one unknown migration, `no-migrations`, `cli api` and `cli clean-up-worker` | runs, the error with the name is in the log |
-| The same database without `no-migrations` | the panic as before, then exit 1 after 1 second |
-| Database that misses one migration, `no-migrations` | exit 1, the message names it |
-| Downgrade with `ALLOW_DATABASE_DOWNGRADE=true` and with `-a`, the example config | the down migration runs |
-| A second process on a port that is in use | exit 1, the first one keeps running |
+| Database with one unknown migration, `no-migrations`, `cli api` and `cli clean-up-worker` | exit 1, the message is in the log |
+| The same database without `no-migrations`, `cli api` and `cli migrate` | exit 1, "Database downgrade would be neccessary" is in the log |
+| Downgrade with `ALLOW_DATABASE_DOWNGRADE=true`, the example config | the down migration runs, exit 0 |
 
 There is no script for these cases. Proposal (2026-12-12):
 `scripts/migration-start-test.sh` with them, one database.
@@ -2719,7 +2717,8 @@ To know with it:
 - `ignore-migration-errors` writes the row also if the statement
   failed.
 - The worker of the helm chart has no probe. With fault 2 fixed it
-  is not needed for a start that fails.
+  is not needed for a start that is refused because of the
+  migrations.
 - `helm-charts`, `values.yaml`: the comment of `logging.level` says
   "0(WARN)", in the code 0 is errors only and 1 is warnings.
 
