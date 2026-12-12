@@ -56,11 +56,19 @@ State (2026-12-11):
   agent is the service for radios that do not want to be listed at all. Never
   work around such a block (see BOT).
 - **The check sends as few requests to a station as possible.** A
-  station is rechecked every 4 days (`recheck-interval`), not more
-  often. Said by the maintainer on 2026-12-11: there were complaints
-  about a check every day and some stations blocked the address of
-  the server, so he promised 4 days. A shorter interval is only for a
-  short test. Requests that can not bring anything new (the same
+  station is rechecked every 2 days (`recheck-interval`), not more
+  often. **Decided by the maintainer on 2026-12-12: 2 days instead of
+  4**, he prefers it. The default of the helm chart is `2days` and
+  both servers are deployed again with it (fi1 has no own value
+  anymore, its `1day` of the test is gone). Before, said by the
+  maintainer on 2026-12-11: there were complaints about a check every
+  day and some stations blocked the address of the server, so he
+  promised 4 days. To know with it (2026-12-12): de1 and fi1 both
+  check, from two addresses, so the owner of a station sees two
+  checks in 2 days, one a day on average. That is the rate of the
+  complaints. Whether both servers check is still open (ROLLOUT,
+  "Open decisions"). Text below that speaks of 4 days was written
+  before this decision. Requests that can not bring anything new (the same
   request again, more attempts to a host that does not connect) are a
   bug, see CHKSTUCK-2.
 - **Pull means full trust.** A server that is pulled from can change any
@@ -2266,8 +2274,9 @@ The steps below are a proposal, in this order.
 3. The firewall of Hetzner in front of fi1 lets in ssh, http, https
    and 8443 (maintainer). To check: that the rules for http and
    https name IPv6 as source too (`::/0`).
-4. Values of fi1: `recheck_interval` is still `1day` from the test,
-   it has to go (4 days is the default of the chart).
+4. Values of fi1: done on 2026-12-12 by the maintainer, the `1day` of
+   the test is gone, the default of the chart counts (2 days since
+   that day).
 5. Check after the install with a client over IPv4 and one over
    IPv6: both get an answer, and the log of the API shows their
    public addresses. Not tested: that `externalTrafficPolicy: Local`
@@ -2342,7 +2351,8 @@ also for every later server.
     12 copies of the API, fi1 ran 2 on one host. Read the number of
     requests per second of de1 before, and decide the size of fi1.
   - Do both servers check the stations (see "Open decisions": two
-    checks in 4 days for the owner of a station)?
+    checks in 2 days for the owner of a station, since the interval
+    is 2 days from 2026-12-12 on)?
   - The order of 2026-12-07 was: first the zone as a file (POOL-1),
     then ACMEZONE, then the pool. Does it still hold, or does fi1 go
     into the pool before?
@@ -2439,10 +2449,11 @@ decided: METUA.
 - What to do if old devices can not read the answers sent as a stream
   (B3).
 - **Does fi1 check stations in the test phase?** Today both servers
-  check, each every 4 days, from two addresses. An owner of a station
-  sees two checks in 4 days. Is that inside of the promise (ground
-  rules), or does fi1 run without own checks or with a longer
-  interval until it replaces de1?
+  check, each every 2 days (4 days until 2026-12-12), from two
+  addresses. An owner of a station sees two checks in 2 days, one a
+  day on average. Is that fine (ground rules), or does fi1 run
+  without own checks or with a longer interval until it replaces
+  de1?
 
 ---
 
