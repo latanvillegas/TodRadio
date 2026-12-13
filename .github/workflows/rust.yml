@@ -1,8 +1,15 @@
 name: TodRadio validation
 on:
-  push:
-    branches: [dev]
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Validation mode
+        type: choice
+        options:
+          - validation
+          - phase03-candidate
+        default: validation
+        required: true
 permissions:
   contents: read
 concurrency:
@@ -10,7 +17,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   quality:
-    if: github.ref == 'refs/heads/dev'
+    if: github.ref == 'refs/heads/dev' && inputs.mode == 'validation'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -38,7 +45,7 @@ jobs:
           cargo install cargo-audit --version 0.23.0 --locked
           cargo audit
   integration:
-    if: github.ref == 'refs/heads/dev'
+    if: github.ref == 'refs/heads/dev' && inputs.mode == 'validation'
     strategy:
       fail-fast: false
       matrix:
@@ -54,3 +61,37 @@ jobs:
         env:
           DB_ENGINE: ${{ matrix.engine }}
         run: bash scripts/integration-compose.sh "$DB_ENGINE"
+
+  phase03-candidate:
+    if: github.ref == 'refs/heads/dev' && inputs.mode == 'phase03-candidate'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CARGO_TERM_COLOR: never
+      NO_PROXY: 127.0.0.1,localhost
+      no_proxy: 127.0.0.1,localhost
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Prepare toolchain
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal --component rustfmt --component clippy
+          rustup default 1.99.1
+          cargo install cargo-audit --version 0.23.0 --locked
+      - name: Prepare isolated candidate and evidence
+        run: |
+          mkdir -p "$RUNNER_TEMP/phase03-evidence"
+          git worktree add --detach "$RUNNER_TEMP/phase03-candidate" 2849ce4846e92384158d3f563e3623da361be730
+          cd "$RUNNER_TEMP/phase03-candidate"
+          python3 "$GITHUB_WORKSPACE/scripts/phase03-ci.py" "$RUNNER_TEMP/phase03-evidence"
+      - name: Preserve candidate patches
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: phase03-candidate-evidence
+          path: ${{ runner.temp }}/phase03-evidence/
+          if-no-files-found: warn
+          retention-days: 7
