@@ -332,7 +332,7 @@ fn mainloop() -> Result<()> {
     };
     logger::setup_logger(config.log_level, &config.log_dir, config.log_json)
         .map_err(|e| MainError::LoggerInitError(e.to_string()))?;
-    info!("Config: {:#?}", config);
+    info!("Configuration loaded");
     // clicktrend compares the clicks of the last 24 hours with the 24 hours before
     if config.delete
         && config.clicks_timeout.as_secs() > 0

@@ -1,3 +1,5 @@
+> **TodRadio development:** use [phase 02 infrastructure](docs/phase-02-infrastructure.md). The upstream setup commands below are historical and may contain unsafe development credentials or outdated deployment instructions. Do not use them to deploy TodRadio.
+
 # THIS PROJECT MOVED TO GITLAB
 [https://gitlab.com/radiobrowser/radiobrowser-api-rust](https://gitlab.com/radiobrowser/radiobrowser-api-rust)
 

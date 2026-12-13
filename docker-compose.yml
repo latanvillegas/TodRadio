@@ -1,40 +1,56 @@
-version: "3.0"
 services:
   api:
-    build: ./
-    image: segleralex/radiobrowser-api-rust:0.7.42
-    deploy:
-      replicas: 1
-    networks:
-      - mynet
+    build:
+      context: .
+    image: todradio-server:0.8.3-dev
+    pull_policy: build
+    init: true
+    depends_on:
+      dbserver:
+        condition: service_healthy
+      cacheserver:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: "mysql://radiouser:${TODRADIO_DB_PASSWORD:?Generate .env using scripts/init-local-env.py}@dbserver/radio"
     ports:
-      - 8080:8080
-    environment:
-       - DATABASE_URL=mysql://radiouser:password@dbserver/radio
-       - CACHETYPE=redis
-       - CACHETTL=60sec
-       - CACHEURL=redis://cacheserver:6379
-       - HOST=0.0.0.0
-  cacheserver:
-    image: redis
-    networks:
-      - mynet
+      - "127.0.0.1:${TODRADIO_PORT:-8080}:8080"
+    networks: [frontend, database]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --max-time, "5", "http://127.0.0.1:8080/json/stats"]
+      interval: 5s
+      timeout: 6s
+      retries: 30
+      start_period: 30s
   dbserver:
-    image: mariadb:10.4
-    deploy:
-      replicas: 1
+    image: mariadb:12.3.4@sha256:627879448e584e4483ca080e2278c504e222324a745185b4e313a4e9a5ae3bba
     environment:
-       - MYSQL_ROOT_PASSWORD=12345678
-       - MYSQL_USER=radiouser
-       - MYSQL_PASSWORD=password
-       - MYSQL_DATABASE=radio
-    networks:
-      - mynet
+      MYSQL_ROOT_PASSWORD: "${TODRADIO_DB_ROOT_PASSWORD:?Generate .env using scripts/init-local-env.py}"
+      MYSQL_DATABASE: radio
+      MYSQL_USER: radiouser
+      MYSQL_PASSWORD: "${TODRADIO_DB_PASSWORD:?Generate .env using scripts/init-local-env.py}"
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
     volumes:
-      - ./dbdata:/var/lib/mysql
-    command: ["mysqld","--character-set-server=utf8mb4","--collation-server=utf8mb4_unicode_ci"]
+      - dbdata:/var/lib/mysql
+    networks: [database]
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+  cacheserver:
+    image: redis:8.8.6-trixie@sha256:21936f689294e38107b841665d8c454d15d369a769c3ffdd36df16e82ac6c413
+    networks: [database]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 12
 networks:
-  mynet:
-    driver: "overlay"
-    driver_opts:
-      encrypted: ""
+  frontend: {}
+  database:
+    internal: true
+volumes:
+  dbdata: {}

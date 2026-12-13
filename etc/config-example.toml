@@ -60,7 +60,7 @@
 ## Database
 ## ========
 ## database connection string (mysql, mariadb)
-#database = "mysql://radiouser:password@localhost/radio"
+# Set DATABASE_URL securely, or configure a private database URL here.
 ## Ignore errors on database migration scripts
 ## ONLY use this if you know what you are doing
 #ignore-migration-errors = false

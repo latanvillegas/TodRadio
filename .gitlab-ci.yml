@@ -1,100 +1,17 @@
-stages:
-  - build
-  - upload
-  - release
-
-variables:
-  PKG_DIST: "radiobrowser-dist-${CI_COMMIT_TAG}.tar.gz"
-  PACKAGE_REGISTRY_URL: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/releases/${CI_COMMIT_TAG}"
-  RUST_VERSION: "1.99.1"
-
-build:release:
-  image: "rust:latest"
-  stage: build
+# No tag-based builds, registry uploads or releases. Manual pipeline on dev only.
+workflow:
   rules:
-    - if: '$CI_COMMIT_TAG && $CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+(\-\w{2,8})?$/'
+    - if: '$CI_COMMIT_BRANCH == "dev" && $CI_PIPELINE_SOURCE == "web"'
+    - when: never
+stages: [validate]
+validate:
+  stage: validate
+  image: rust:1.99.1-trixie@sha256:8a4e90c7946b74626488b1446f712c0fe0ed1a596cbd3d871684bc9c5433ae07
   script:
-    - rustc --version && cargo --version
-    - cargo build --release
-    - bash -x builddist.sh ${PKG_DIST}
-  artifacts:
-    paths:
-      - ${PKG_DIST}
-
-build:deb:
-  image: "${DISTRIBUTION}:${VERSION}"
-  stage: build
-  variables:
-    PKG_DEB: "radiobrowser-api-rust_${CI_COMMIT_TAG}_${DISTRIBUTION}_${VERSION}_amd64.deb"
-  rules:
-    - if: '$CI_COMMIT_TAG && $CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+(\-\w{2,8})?$/'
-  script:
-    - apt-get update && apt-get upgrade -y && apt-get install -y build-essential curl pkgconf libssl-dev
-    - curl https://sh.rustup.rs -sSf | sh -s -- -y --default-toolchain ${RUST_VERSION}
-    - |
-      rustc --version && cargo --version
-      source $HOME/.cargo/env
-      cargo install cargo-deb
-      cargo build --release
-      cargo deb -o ${PKG_DEB}
-  artifacts:
-    paths:
-      - ${PKG_DEB}
-  parallel:
-    matrix:
-      - DISTRIBUTION:
-          - "ubuntu"
-        VERSION:
-          #- "20.04"
-          - "22.04"
-          - "24.04"
-          - "26.04"
-
-build:docker:
-  image: docker:latest
-  stage: build
-  tags:
-    - saas-linux-medium-amd64
-  rules:
-    - if: '$CI_COMMIT_TAG && $CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+(\-\w{2,8})?$/'
-  services:
-    - docker:dind
-  before_script:
-    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" $CI_REGISTRY
-    - docker login -u "${DOCKER_HUB_USERNAME}" -p "${DOCKER_HUB_TOKEN}"
-  script:
-    - docker buildx create --use
-    - docker buildx build --pull --push --build-arg RUST_VERSION=${RUST_VERSION} -t "$CI_REGISTRY_IMAGE:${CI_COMMIT_TAG}" -t "$CI_REGISTRY_IMAGE:latest" -t "${DOCKER_HUB_IMAGE}:${CI_COMMIT_TAG}" -t "${DOCKER_HUB_IMAGE}:latest" --platform linux/amd64 .
-    #- docker buildx build --pull --push --build-arg RUST_VERSION=${RUST_VERSION} -t "$CI_REGISTRY_IMAGE:${CI_COMMIT_TAG}" -t "$CI_REGISTRY_IMAGE:latest" -t "${DOCKER_HUB_IMAGE}:${CI_COMMIT_TAG}" -t "${DOCKER_HUB_IMAGE}:latest" --platform linux/arm64/v8,linux/amd64 .
-
-upload:
-  stage: upload
-  image: curlimages/curl:latest
-  rules:
-    - if: '$CI_COMMIT_TAG && $CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+(\-\w{2,8})?$/'
-  script:
-    - |
-      curl --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file ${PKG_DIST} "${PACKAGE_REGISTRY_URL}/${PKG_DIST}"
-    - |
-      for i in *.deb; do
-        curl --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --upload-file ${i} "${PACKAGE_REGISTRY_URL}/${i}"
-      done
-
-release:
-  stage: release
-  image: registry.gitlab.com/gitlab-org/release-cli:latest
-  rules:
-    - if: '$CI_COMMIT_TAG && $CI_COMMIT_TAG =~ /^\d+\.\d+\.\d+(\-\w{2,8})?$/'
-  variables:
-    #PKG_DEB_1: "radiobrowser-api-rust_${CI_COMMIT_TAG}_ubuntu_20.04_amd64.deb"
-    PKG_DEB_2: "radiobrowser-api-rust_${CI_COMMIT_TAG}_ubuntu_22.04_amd64.deb"
-    PKG_DEB_3: "radiobrowser-api-rust_${CI_COMMIT_TAG}_ubuntu_24.04_amd64.deb"
-    PKG_DEB_4: "radiobrowser-api-rust_${CI_COMMIT_TAG}_ubuntu_26.04_amd64.deb"
-  script:
-    - |
-      release-cli create --name "Release $CI_COMMIT_TAG" --tag-name $CI_COMMIT_TAG \
-        --assets-link "{\"name\":\"${PKG_DIST}\",\"url\":\"${PACKAGE_REGISTRY_URL}/${PKG_DIST}\"}" \
-        --assets-link "{\"name\":\"${PKG_DEB_2}\",\"url\":\"${PACKAGE_REGISTRY_URL}/${PKG_DEB_2}\"}" \
-        --assets-link "{\"name\":\"${PKG_DEB_3}\",\"url\":\"${PACKAGE_REGISTRY_URL}/${PKG_DEB_3}\"}" \
-        --assets-link "{\"name\":\"${PKG_DEB_4}\",\"url\":\"${PACKAGE_REGISTRY_URL}/${PKG_DEB_4}\"}"
-#--assets-link "{\"name\":\"${PKG_DEB_1}\",\"url\":\"${PACKAGE_REGISTRY_URL}/${PKG_DEB_1}\"}" \
+    - rustup component add rustfmt clippy
+    - cargo fmt --all -- --check
+    - cargo clippy --locked --all-targets -- -D warnings
+    - cargo check --locked --all-targets
+    - cargo test --locked
+    - cargo install cargo-audit --version 0.23.0 --locked
+    - cargo audit

@@ -9,3 +9,10 @@ radio\.sql\.gz
 access\.log
 dist/
 *.log
+
+.env
+.env.*
+.secrets/
+dbdata/
+*.pem
+*.key

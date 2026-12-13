@@ -84,7 +84,10 @@ pub fn load_main_config() -> anyhow::Result<()> {
         }
     }
     
-    trace!("Final config: {:#?}", config);
+    if config.connection_string.trim().is_empty() {
+        anyhow::bail!("Database URL must be provided explicitly via DATABASE_URL or config file");
+    }
+    trace!("Configuration loaded");
     let m = INSTANCE_CONFIG.get_or_init(|| Mutex::new(config.clone()));
     *(m.lock().expect("Unable to lock mutex (INSTANCE_CONFIG)")) = config;
     

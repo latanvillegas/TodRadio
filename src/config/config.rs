@@ -107,11 +107,11 @@ pub struct ConfigOptions {
     pub log_json: bool,
 
     /// Database connection url
-    #[arg(short = 'd', long, env = "DATABASE_URL", default_value = "mysql://radiouser:password@localhost/radio")]
+    #[arg(short = 'd', long, env = "DATABASE_URL", hide_env_values = true, default_value = "")]
     pub database: String,
 
     /// Database connection url
-    #[arg(long, env = "DATABASE_READONLY_URL")]
+    #[arg(long, env = "DATABASE_READONLY_URL", hide_env_values = true)]
     pub database_readonly: Option<String>,
 
     /// Listening host ip

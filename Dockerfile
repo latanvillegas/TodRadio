@@ -1,25 +1,21 @@
-FROM ubuntu:noble
-ADD . /app
+ARG RUST_IMAGE=rust:1.99.1-trixie@sha256:8a4e90c7946b74626488b1446f712c0fe0ed1a596cbd3d871684bc9c5433ae07
+ARG RUNTIME_IMAGE=debian:trixie-20261123-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+FROM ${RUST_IMAGE} AS builder
 WORKDIR /app
-ARG RUST_VERSION
-RUN apt-get update && apt-get install -y build-essential curl pkgconf libssl-dev
-RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o rustup-init
-RUN sh rustup-init -y --default-toolchain=${RUST_VERSION}
-ENV PATH="/root/.cargo/bin:$PATH"
-RUN cargo build --release
-
-FROM ubuntu:noble
+RUN apt-get update && apt-get install -y --no-install-recommends pkg-config libssl-dev && rm -rf /var/lib/apt/lists/*
+COPY . .
+RUN cargo build --release --locked --bin radiobrowser-api-rust
+FROM ${RUNTIME_IMAGE} AS runtime
+RUN apt-get update && apt-get install -y --no-install-recommends libssl3t64 ca-certificates curl && rm -rf /var/lib/apt/lists/* \
+    && groupadd -g 10001 radiobrowser && useradd -u 10001 -g 10001 --no-create-home radiobrowser \
+    && install -d -o 10001 -g 10001 /var/log/radiobrowser /var/backups/radiobrowser /var/lib/radiobrowser
+COPY --from=builder /app/target/release/radiobrowser-api-rust /usr/bin/
+COPY --from=builder /app/static/ /usr/lib/radiobrowser/static/
+COPY --from=builder /app/etc/*.csv /etc/radiobrowser/
+COPY deploy/container.toml /etc/radiobrowser/config.toml
+COPY deploy/empty-updates.json deploy/empty-deletes.csv /etc/radiobrowser/
+WORKDIR /var/lib/radiobrowser
+USER 10001:10001
 EXPOSE 8080
-RUN apt-get update && apt-get install -y libssl3 ca-certificates && apt-get upgrade -y && apt-get clean autoclean && apt-get autoremove --yes && rm -rf /var/lib/{apt,dpkg,cache,log}/
-COPY --from=0 /app/target/release/radiobrowser-api-rust /usr/bin/
-COPY --from=0 /app/static/ /usr/lib/radiobrowser/static/
-COPY --from=0 /app/etc/config-example.toml /etc/radiobrowser/config.toml
-COPY --from=0 /app/etc/*.csv /etc/radiobrowser/
-RUN groupadd -r radiobrowser && \
- useradd -r -g radiobrowser radiobrowser && \
- mkdir -p /var/log/radiobrowser/ && \
- chown -R radiobrowser:radiobrowser /var/log/radiobrowser/ && \
- chmod go+r /etc/radiobrowser/config.toml
-ENV STATIC_FILES_DIR=/usr/lib/radiobrowser/static/
-USER radiobrowser:radiobrowser
-CMD [ "radiobrowser-api-rust", "-f", "/etc/radiobrowser/config.toml", "-vvv"]
+ENTRYPOINT ["/usr/bin/radiobrowser-api-rust"]
+CMD ["-f", "/etc/radiobrowser/config.toml"]

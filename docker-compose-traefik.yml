@@ -1,90 +1,16 @@
-version: "3.2"
+# Optional LOCAL HTTP reverse proxy; public TLS deployment is deliberately deferred.
+# Use with docker-compose.yml, never standalone. No Docker socket access.
 services:
-  api:
-    build: ./
-    image: segleralex/radiobrowser-api-rust:0.7.42
-    deploy:
-      replicas: 1
-      labels:
-        - "traefik.enable=true"
-        - "traefik.http.middlewares.compress.compress=true"
-        - "traefik.http.middlewares.secureheaders.headers.framedeny=true"
-        - "traefik.http.middlewares.secureheaders.headers.stsSeconds=63072000"
-        - "traefik.http.routers.apitls.rule=Host(`${SOURCE}`)"
-        - "traefik.http.routers.apitls.entrypoints=websecure"
-        - "traefik.http.routers.apitls.middlewares=compress,secureheaders"
-        - "traefik.http.services.apiservice.loadbalancer.server.port=8080"
-    networks:
-      - mynet
-    environment:
-       - SOURCE
-       - ENABLE_CHECK
-       - DATABASE_URL=mysql://radiouser:password@dbserver/radio
-       - HOST=0.0.0.0
-       - CACHETYPE=redis
-       - CACHETTL=60sec
-       - CACHEURL=redis://cacheserver:6379
-  cacheserver:
-    image: redis
-    networks:
-      - mynet
-  dbserver:
-    image: mariadb:10.4
-    deploy:
-      replicas: 1
-    environment:
-       - MYSQL_ROOT_PASSWORD=12345678
-       - MYSQL_USER=radiouser
-       - MYSQL_PASSWORD=password
-       - MYSQL_DATABASE=radio
-    networks:
-      - mynet
-    volumes:
-      - ./dbdata:/var/lib/mysql
-    command: ["mysqld","--character-set-server=utf8mb4","--collation-server=utf8mb4_unicode_ci"]
   reverse-proxy:
-    image: traefik:v2.3
-    # Enables the web UI and tells Traefik to listen to docker
+    image: traefik:v3.7.22@sha256:bf60d74737622fa3afae634d6d438eb3504befd8c31ea0d89728455e66f57cc2
     command:
-      #- "--api=true"
-      #- "--api.insecure=true"
-      #- "--log.level=INFO"
-      - "--providers.docker=true"
-      - "--providers.docker.swarmMode=true"
-      - "--providers.docker.exposedByDefault=false"
-      - "--entryPoints.web.address=:80"
-      - "--entrypoints.web.http.redirections.entrypoint.to=websecure"
-      - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
-      - "--entryPoints.websecure.address=:443"
-      - "--entrypoints.websecure.http.tls.certResolver=letsencrypt"
-      - "--certificatesresolvers.letsencrypt.acme.email=${EMAIL}"
-      - "--certificatesresolvers.letsencrypt.acme.storage=acme.json"
-      - "--certificatesresolvers.letsencrypt.acme.httpchallenge=true"
-      - "--certificatesresolvers.letsencrypt.acme.httpChallenge.entryPoint=web"
-      - "--providers.file.filename=/traefik-dyn-config.toml"
-    deploy:
-      placement:
-        constraints:
-          - node.role == manager
+      - --entrypoints.web.address=:8081
+      - --providers.file.filename=/etc/traefik/dynamic.toml
+      - --api.dashboard=false
     ports:
-      - target: 80
-        published: 80
-        protocol: tcp
-        mode: host
-      - target: 443
-        published: 443
-        protocol: tcp
-        mode: host
-      #- "8080:8080"
+      - "127.0.0.1:${TODRADIO_PROXY_PORT:-8081}:8081"
     volumes:
-      # So that Traefik can listen to the Docker events
-      - /var/run/docker.sock:/var/run/docker.sock
-      - ./acme.json:/acme.json
-      - ./traefik-dyn-config.toml:/traefik-dyn-config.toml
-    networks:
-      - mynet
-networks:
-  mynet:
-    driver: "overlay"
-    driver_opts:
-      encrypted: ""
+      - ./traefik-dyn-config.toml:/etc/traefik/dynamic.toml:ro
+    networks: [frontend]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]

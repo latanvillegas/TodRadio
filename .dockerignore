@@ -4,3 +4,10 @@ target/
 Dockerfile
 dist/
 access.log
+
+.env
+.env.*
+.secrets/
+dbdata/
+*.pem
+*.key

@@ -15,7 +15,7 @@ listen-port = 8080
 ## How many concurrent threads used by socket
 threads = 5
 ## Documentation url to be used if automatic way is not working (HTTP/1.0)
-server-url = "https://de1.api.radio-browser.info"
+server-url = "http://localhost:8080"
 
 ## Cache support
 ## =============
@@ -31,7 +31,7 @@ cache-ttl = "10secs"
 ## Database
 ## ========
 ## database connection string (mysql, mariadb)
-database = "mysql://radiouser:password@localhost/radio"
+# Set DATABASE_URL explicitly; do not store credentials in this file.
 ## Ignore errors on database migration scripts
 ## ONLY use this if you know what you are doing
 ignore-migration-errors = false
@@ -52,13 +52,13 @@ prometheus-exporter-prefix = "radio_browser"
 ## Stream check
 ## ============
 ## Enable the checking of stations
-enable-check = true
+enable-check = false
 ## Concurrent checks
 concurrency = 10
 ## Batchsize of stations to get from the database at a time
 stations = 100
 ## Enable delete logic for stations
-delete = true
+delete = false
 ## Interval in seconds to wait after every batch of checks
 pause = "60secs"
 ## Timeout for tcp connections
@@ -102,9 +102,9 @@ language-to-code-file = "./etc/language-to-code.csv"
 #replace-tag-file = "https://db.radio-browser.info/tag-replace.csv"
 replace-tag-file = "./etc/tag-replace.csv"
 # Stream deletion list (by uuid) CSV format
-stream-deletion-list = "https://db.radio-browser.info/delete.csv"
+stream-deletion-list = "./deploy/empty-deletes.csv"
 # Stream update list (by uuid) JSON format
-stream-update-list = "https://db.radio-browser.info/all.json"
+stream-update-list = "./deploy/empty-updates.json"
 ## File path to CSV for mapping country subdivision codes to country subdivision names
 #iso-3166-2-list = "https://db.radio-browser.info/iso_3166_2.csv"
 iso-3166-2-list = "./etc/iso_3166_2.csv"
@@ -117,7 +117,7 @@ update-caches-interval = "5mins"
 ## Cleanup
 ## =======
 ## Cleanup worker startup interval
-cleanup-interval = "1hour"
+cleanup-interval = "0secs"
 ## The same ip cannot do clicks for the same stream in this timespan
 click-valid-timeout = "1day"
 ## Broken streams are removed after this timespan, if they have never worked.
@@ -131,14 +131,14 @@ clicks-timeout = "30days"
 ## Unused streaming servers are removed after this timespan.
 unused-streaming-server-timeout = "1day"
 ## reload / redownload some config files
-refresh-config-interval = "1day"
+refresh-config-interval = "0secs"
 ## Delete older station history items, 0 deactivates deletion
-max-station-history = 5
+max-station-history = 0
 
 ## Backup
 ## ======
 ## Directory for storing backups
-backup-dir = "/var/backups/radiobrowser"
+backup-dir = ""
 ## Maximum age of the most recent backup before creating a new one
 backup-max-age = "10s"
 ## Maximum number of backups to keep (oldest will be deleted)
@@ -155,9 +155,7 @@ chunk-size-checks = 10000
 ## On values > 0 autodelete stations with same urls, order by clickcount DESC
 # max-duplicates = 0
 ## Mirror from these servers (list of URLs)
-mirror = [
-  "http://de1.api.radio-browser.info"
-]
+mirror = []
 
 enable-click-sync = false
 enable-check-sync = false
